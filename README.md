@@ -1,8 +1,8 @@
 # PDFBat
 
 Acrobat-style PDF tools inside Obsidian, so the vault is the only place you need to be.
-Version 0.2.0 ships **tier 1 page operations** and **tier 2 forms, page numbers and
-headers/footers**.
+Version 0.3.0 ships **tier 1 page operations**, **tier 2 forms**, and **tier 3 stamps,
+watermarks, page numbers and visual signatures**.
 
 ## What works today
 
@@ -28,12 +28,23 @@ Forms:
   fields, so the copy prints and shares the same way everywhere. You can also choose
   "Save flattened copy" straight from the fill dialog.
 
-Page numbers and running heads:
+Stamps, watermarks and signatures, all in one panel with a live placement preview:
 
-- **Add page numbers** - `Page {page} of {pages}` by default, editable.
-- **Add header or footer** - one line each, editable templates, any of six positions,
-  font size, margin, first stamped page and starting number. Placement is
+- **Add page numbers** - `Page {page} of {pages}` by default, editable, with a start
+  page and start number.
+- **Add a date stamp** - `{date}` is written as `YYYY-MM-DD`.
+- **Add header or footer** - one line each, any of seven positions (six edges plus the
+  centre), font size, margin.
+- **Add a stamp, watermark or signature** - image or logo stamps (PNG or JPEG from the
+  vault or a file), a diagonal text watermark with adjustable angle and opacity, and a
+  visual signature: an image with an optional typed name and date caption.
+- Everything can go on one page, an inclusive range, or every page, and placement is
   rotation-aware, so stamps stay upright on pages with `/Rotate 90/180/270`.
+
+> **The signature is a visual stamp, not a cryptographic signature.** It draws a picture
+> of a signature into a new PDF. It proves nothing about who signed the file, anyone can
+> copy it, and PDFBat cannot create or verify digital signatures or certificates. Those
+> are listed as boundaries in [docs/plan.md](docs/plan.md).
 
 Each command is available from the command palette and from the right-click menu on a
 PDF file. Page selection uses a grid of page numbers with a range box (`1-3, 7`),

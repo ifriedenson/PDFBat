@@ -12,7 +12,7 @@ export interface FilePickerOptions {
 }
 
 /** Pick one or more PDFs from the vault, in the order they are clicked. */
-export class PdfFilePickerModal extends Modal {
+export class FilePickerModal extends Modal {
 	private options: FilePickerOptions;
 	private chosen: TFile[];
 	private query = "";
@@ -43,11 +43,11 @@ export class PdfFilePickerModal extends Modal {
 
 		this.listEl = this.contentEl.createDiv({ cls: "pdfbat-file-list" });
 		this.listEl.setAttribute("role", "listbox");
-		this.listEl.setAttribute("aria-label", "PDF files");
+		this.listEl.setAttribute("aria-label", "Files");
 		if (this.options.multi) this.listEl.setAttribute("aria-multiselectable", "true");
 
 		this.emptyEl = this.contentEl.createEl("p", {
-			text: "No PDFs in this vault.",
+			text: "No files in this vault.",
 			cls: "pdfbat-muted",
 		});
 

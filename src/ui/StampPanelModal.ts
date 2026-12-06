@@ -1,0 +1,787 @@
+import { App, Modal, TFile } from "obsidian";
+import {
+	FONT_CHOICES,
+	PageGeometry,
+	POSITION_LABELS,
+	StampBox,
+	StampFont,
+	StampOptions,
+	StampPosition,
+	computeStampBox,
+	detectImageType,
+	renderTemplate,
+	todayISO,
+	visualSize,
+} from "../pdf/stamp";
+import { createLabeledInput, createLabeledSelect } from "./controls";
+
+export type StampKind = "text" | "image" | "watermark" | "signature";
+
+export interface StampPanelTemplates {
+	numbers?: string;
+	header?: string;
+	footer?: string;
+	date?: string;
+}
+
+export interface StampPanelOptions {
+	fileName: string;
+	pageCount: number;
+	/** Geometry of the first page, used for the placement preview. */
+	geometry: PageGeometry;
+	kind?: StampKind;
+	templates?: StampPanelTemplates;
+	onSubmit: (options: StampOptions) => void;
+}
+
+interface TextLineState {
+	key: "numbers" | "header" | "footer" | "date";
+	label: string;
+	template: string;
+	position: StampPosition;
+}
+
+const PREVIEW_HEIGHT = 240;
+
+/**
+ * One panel for text stamps, page numbers, date lines, image stamps,
+ * watermarks and visual signatures, with an approximate live preview.
+ */
+export class StampPanelModal extends Modal {
+	private options: StampPanelOptions;
+	private kind: StampKind;
+
+	private bodyEl!: HTMLElement;
+	private previewEl!: HTMLElement;
+	private confirmButton?: HTMLButtonElement;
+	private error = "";
+
+	private pagesMode: "all" | "single" | "range" = "all";
+	private singlePage = 1;
+	private rangeFrom = 1;
+	private rangeTo = 1;
+
+	private fontSize = 11;
+	private margin = 36;
+	private startNumber = 1;
+	private font: StampFont = "Helvetica";
+
+	private lines: TextLineState[];
+
+	private imagePath = "";
+	private imageName = "";
+	private imageBytes: Uint8Array | null = null;
+	private imageType: "png" | "jpg" = "png";
+	private imageUrl: string | null = null;
+	private imageAspect = 0.4;
+	private imageWidth = 150;
+	private imageOpacity = 1;
+	private imageAngle = 0;
+	private imagePosition: StampPosition = "bottom-right";
+
+	private signatureName = "";
+	private signatureDate = "{date}";
+	private signatureWidth = 180;
+	private signaturePosition: StampPosition = "bottom-right";
+
+	private watermarkText = "DRAFT";
+	private watermarkAngle = 45;
+	private watermarkOpacity = 0.15;
+	private watermarkSize = 60;
+	private watermarkPosition: StampPosition = "center";
+
+	constructor(app: App, options: StampPanelOptions) {
+		super(app);
+		this.options = options;
+		this.kind = options.kind ?? "text";
+		this.rangeTo = options.pageCount;
+
+		const templates = options.templates ?? {};
+		this.lines = [
+			{
+				key: "numbers",
+				label: "Page number",
+				template: templates.numbers ?? "Page {page} of {pages}",
+				position: "bottom-center",
+			},
+			{ key: "header", label: "Header", template: templates.header ?? "", position: "top-left" },
+			{ key: "footer", label: "Footer", template: templates.footer ?? "", position: "bottom-left" },
+			{ key: "date", label: "Date", template: templates.date ?? "", position: "top-right" },
+		];
+	}
+
+	override onOpen(): void {
+		this.modalEl.addClass("pdfbat-modal");
+		this.titleEl.setText("Stamp, watermark or signature");
+
+		const footer = this.contentEl.createDiv({ cls: "pdfbat-footer" });
+		const cancel = footer.createEl("button", { text: "Cancel", cls: "pdfbat-button" });
+		cancel.type = "button";
+		cancel.onclick = () => this.close();
+
+		this.confirmButton = footer.createEl("button", {
+			text: "Add to a new copy",
+			cls: "pdfbat-button mod-cta",
+		});
+		this.confirmButton.type = "button";
+		this.confirmButton.onclick = () => this.submit();
+
+		this.bodyEl = this.contentEl.createDiv({ cls: "pdfbat-form-body" });
+		this.render();
+	}
+
+	override onClose(): void {
+		this.revokeImageUrl();
+		this.contentEl.empty();
+	}
+
+	private render(): void {
+		this.bodyEl.empty();
+
+		createLabeledSelect(this.bodyEl, {
+			label: "Stamp type",
+			value: this.kind,
+			choices: [
+				{ value: "text", label: "Text: page numbers, header, footer, date" },
+				{ value: "image", label: "Image or logo" },
+				{ value: "watermark", label: "Diagonal watermark (text)" },
+				{ value: "signature", label: "Signature (image + name and date)" },
+			],
+			hint: "A new file is written next to the original; this one is never changed.",
+		}).onchange = (event) => {
+			this.kind = (event.target as HTMLSelectElement).value as StampKind;
+			this.error = "";
+			this.render();
+		};
+
+		if (this.kind === "text") this.renderTextKind();
+		else if (this.kind === "image") this.renderImageKind("image");
+		else if (this.kind === "signature") this.renderImageKind("signature");
+		else this.renderWatermarkKind();
+
+		this.renderPagesKind();
+
+		this.previewEl = this.bodyEl.createDiv({ cls: "pdfbat-preview-wrap" });
+		this.refreshPreview();
+
+		if (this.error) {
+			const note = this.bodyEl.createEl("p", { text: this.error, cls: "pdfbat-error" });
+			note.setAttribute("role", "alert");
+		}
+
+		this.updateConfirm();
+	}
+
+	private renderTextKind(): void {
+		const section = this.bodyEl.createDiv({ cls: "pdfbat-stamp-section" });
+		section.createEl("h3", { cls: "pdfbat-order-heading", text: "Text lines" });
+		section.createEl("p", {
+			text: "Placeholders: {page}, {pages}, {date}. Leave a line empty to skip it.",
+			cls: "pdfbat-muted",
+		});
+
+		for (const line of this.lines) {
+			const row = section.createDiv({ cls: "pdfbat-grid-fields" });
+
+			const template = createLabeledInput(row, {
+				label: `${line.label} text`,
+				value: line.template,
+				placeholder: line.key === "date" ? "{date}" : "Page {page} of {pages}",
+			});
+			template.oninput = () => {
+				line.template = template.value;
+				this.refreshPreview();
+				this.updateConfirm();
+			};
+
+			const position = createLabeledSelect(row, {
+				label: `${line.label} position`,
+				value: line.position,
+				choices: positionChoices(),
+			});
+			position.onchange = () => {
+				line.position = position.value as StampPosition;
+				this.refreshPreview();
+			};
+		}
+
+		const shared = section.createDiv({ cls: "pdfbat-grid-fields" });
+		const size = createLabeledInput(shared, {
+			label: "Font size (pt)",
+			type: "number",
+			value: this.fontSize,
+			min: 6,
+			max: 72,
+			step: 1,
+		});
+		size.oninput = () => {
+			this.fontSize = Number(size.value) || this.fontSize;
+			this.refreshPreview();
+		};
+
+		const margin = createLabeledInput(shared, {
+			label: "Margin (pt)",
+			type: "number",
+			value: this.margin,
+			min: 0,
+			max: 200,
+			step: 1,
+		});
+		margin.oninput = () => {
+			this.margin = Number(margin.value) || 0;
+			this.refreshPreview();
+		};
+
+		const start = createLabeledInput(shared, {
+			label: "Start numbering at",
+			type: "number",
+			value: this.startNumber,
+			min: 0,
+			step: 1,
+			hint: "The number printed on the first stamped page",
+		});
+		start.oninput = () => {
+			this.startNumber = Math.max(0, Number(start.value) || 0);
+			this.refreshPreview();
+		};
+
+		createLabeledSelect(shared, {
+			label: "Font",
+			value: this.font,
+			choices: Object.keys(FONT_CHOICES).map((name) => ({ value: name, label: name })),
+		}).onchange = (event) => {
+			this.font = (event.target as HTMLSelectElement).value as StampFont;
+		};
+	}
+
+	private renderImageKind(kind: "image" | "signature"): void {
+		const section = this.bodyEl.createDiv({ cls: "pdfbat-stamp-section" });
+		section.createEl("h3", {
+			cls: "pdfbat-order-heading",
+			text: kind === "signature" ? "Signature" : "Image or logo",
+		});
+
+		if (kind === "signature") {
+			const note = section.createEl("p", { cls: "pdfbat-note" });
+			note.setText(
+				"Visual stamp only: this draws a picture of a signature. It is not a cryptographic signature, proves nothing about who signed the file, and cannot be verified. PDFBat does not sign or validate digital signatures.",
+			);
+		}
+
+		this.renderImagePicker(section);
+
+		const grid = section.createDiv({ cls: "pdfbat-grid-fields" });
+		const width = createLabeledInput(grid, {
+			label: "Width (pt)",
+			type: "number",
+			value: kind === "signature" ? this.signatureWidth : this.imageWidth,
+			min: 20,
+			max: 2000,
+			step: 5,
+		});
+		width.oninput = () => {
+			const value = Number(width.value) || 20;
+			if (kind === "signature") this.signatureWidth = value;
+			else this.imageWidth = value;
+			this.refreshPreview();
+		};
+
+		const opacity = createLabeledInput(grid, {
+			label: "Opacity (0 to 1)",
+			type: "number",
+			value: this.imageOpacity,
+			min: 0,
+			max: 1,
+			step: 0.05,
+			hint: "1 is fully opaque",
+		});
+		opacity.oninput = () => {
+			this.imageOpacity = Math.min(1, Math.max(0, Number(opacity.value) || 0));
+			this.refreshPreview();
+		};
+
+		const angle = createLabeledInput(grid, {
+			label: "Angle (degrees)",
+			type: "number",
+			value: this.imageAngle,
+			min: -180,
+			max: 180,
+			step: 5,
+			hint: "0 is upright; 45 gives a diagonal image watermark",
+		});
+		angle.oninput = () => {
+			this.imageAngle = Number(angle.value) || 0;
+			this.refreshPreview();
+		};
+
+		createLabeledSelect(grid, {
+			label: "Position",
+			value: kind === "signature" ? this.signaturePosition : this.imagePosition,
+			choices: positionChoices(),
+		}).onchange = (event) => {
+			const value = (event.target as HTMLSelectElement).value as StampPosition;
+			if (kind === "signature") this.signaturePosition = value;
+			else this.imagePosition = value;
+			this.refreshPreview();
+		};
+
+		if (kind !== "signature") return;
+
+		const caption = section.createDiv({ cls: "pdfbat-grid-fields" });
+		const name = createLabeledInput(caption, {
+			label: "Typed name (optional)",
+			value: this.signatureName,
+			placeholder: "Isaac Friedenson",
+			hint: "Drawn under the image",
+		});
+		name.oninput = () => {
+			this.signatureName = name.value;
+			this.refreshPreview();
+		};
+
+		const date = createLabeledInput(caption, {
+			label: "Date line (optional)",
+			value: this.signatureDate,
+			placeholder: "{date}",
+			hint: "{date} becomes today's date",
+		});
+		date.oninput = () => {
+			this.signatureDate = date.value;
+			this.refreshPreview();
+		};
+	}
+
+	private renderWatermarkKind(): void {
+		const section = this.bodyEl.createDiv({ cls: "pdfbat-stamp-section" });
+		section.createEl("h3", { cls: "pdfbat-order-heading", text: "Diagonal watermark" });
+
+		const text = createLabeledInput(section, {
+			label: "Watermark text",
+			value: this.watermarkText,
+			placeholder: "DRAFT",
+			hint: "Use {date} for today's date",
+		});
+		text.oninput = () => {
+			this.watermarkText = text.value;
+			this.refreshPreview();
+			this.updateConfirm();
+		};
+
+		const grid = section.createDiv({ cls: "pdfbat-grid-fields" });
+		const angle = createLabeledInput(grid, {
+			label: "Angle (degrees)",
+			type: "number",
+			value: this.watermarkAngle,
+			min: -180,
+			max: 180,
+			step: 5,
+		});
+		angle.oninput = () => {
+			this.watermarkAngle = Number(angle.value) || 0;
+			this.refreshPreview();
+		};
+
+		const opacity = createLabeledInput(grid, {
+			label: "Opacity (0 to 1)",
+			type: "number",
+			value: this.watermarkOpacity,
+			min: 0,
+			max: 1,
+			step: 0.05,
+		});
+		opacity.oninput = () => {
+			this.watermarkOpacity = Math.min(1, Math.max(0, Number(opacity.value) || 0));
+			this.refreshPreview();
+		};
+
+		const size = createLabeledInput(grid, {
+			label: "Font size (pt)",
+			type: "number",
+			value: this.watermarkSize,
+			min: 8,
+			max: 200,
+			step: 1,
+		});
+		size.oninput = () => {
+			this.watermarkSize = Number(size.value) || 8;
+			this.refreshPreview();
+		};
+
+		createLabeledSelect(grid, {
+			label: "Position",
+			value: this.watermarkPosition,
+			choices: positionChoices(),
+		}).onchange = (event) => {
+			this.watermarkPosition = (event.target as HTMLSelectElement).value as StampPosition;
+			this.refreshPreview();
+		};
+	}
+
+	private renderImagePicker(section: HTMLElement): void {
+		const images = this.vaultImages();
+		const select = createLabeledSelect(section, {
+			label: "Image from this vault",
+			value: this.imagePath,
+			choices: [
+				{ value: "", label: images.length > 0 ? "(none)" : "(no PNG or JPEG files in this vault)" },
+				...images.map((file) => ({ value: file.path, label: file.name })),
+			],
+			hint: this.imageName ? `Selected: ${this.imageName}` : "PNG or JPEG",
+		});
+		select.onchange = () => {
+			void this.pickVaultImage(select.value);
+		};
+
+		const row = section.createDiv({ cls: "pdfbat-field" });
+		const label = row.createEl("label", {
+			cls: "pdfbat-field-label",
+			text: "Or choose an image file from this device",
+		});
+		const id = `pdfbat-image-file-${Date.now()}`;
+		label.htmlFor = id;
+		const input = row.createEl("input", { cls: "pdfbat-input pdfbat-file-input" });
+		input.type = "file";
+		input.accept = "image/png,image/jpeg";
+		input.id = id;
+		input.onchange = () => {
+			const file = input.files?.[0];
+			if (file) void this.loadImageFile(file);
+		};
+	}
+
+	private vaultImages(): TFile[] {
+		return this.app.vault
+			.getFiles()
+			.filter((file) => /\.(png|jpe?g)$/i.test(file.name))
+			.sort((a, b) => a.path.localeCompare(b.path));
+	}
+
+	private async pickVaultImage(path: string): Promise<void> {
+		if (!path) {
+			this.clearImage();
+			this.render();
+			return;
+		}
+		const file = this.app.vault.getAbstractFileByPath(path);
+		if (!(file instanceof TFile)) return;
+		const bytes = new Uint8Array(await this.app.vault.readBinary(file));
+		this.setImage(bytes, file.name, this.app.vault.getResourcePath(file), file.path);
+	}
+
+	private async loadImageFile(file: File): Promise<void> {
+		const bytes = new Uint8Array(await file.arrayBuffer());
+		this.setImage(bytes, file.name, URL.createObjectURL(file));
+	}
+
+	private setImage(bytes: Uint8Array, name: string, url: string, path = ""): void {
+		const type = detectImageType(bytes);
+		this.error = "";
+		if (!type) {
+			this.error = "That file is not a PNG or JPEG image.";
+			this.render();
+			return;
+		}
+		this.revokeImageUrl();
+		this.imageBytes = bytes;
+		this.imageType = type;
+		this.imageName = name;
+		this.imageUrl = url;
+		this.imagePath = path;
+
+		const probe = new Image();
+		probe.onload = () => {
+			if (probe.naturalWidth > 0) {
+				this.imageAspect = probe.naturalHeight / probe.naturalWidth;
+				this.refreshPreview();
+			}
+		};
+		probe.src = url;
+		this.render();
+	}
+
+	private clearImage(): void {
+		this.revokeImageUrl();
+		this.imageBytes = null;
+		this.imageName = "";
+		this.imagePath = "";
+	}
+
+	private revokeImageUrl(): void {
+		if (this.imageUrl && this.imageUrl.startsWith("blob:")) URL.revokeObjectURL(this.imageUrl);
+		this.imageUrl = null;
+	}
+
+	private renderPagesKind(): void {
+		const section = this.bodyEl.createDiv({ cls: "pdfbat-stamp-section" });
+		section.createEl("h3", { cls: "pdfbat-order-heading", text: "Pages" });
+
+		createLabeledSelect(section, {
+			label: "Apply to",
+			value: this.pagesMode,
+			choices: [
+				{ value: "all", label: `Every page (${this.options.pageCount})` },
+				{ value: "single", label: "One page" },
+				{ value: "range", label: "A range of pages" },
+			],
+		}).onchange = (event) => {
+			this.pagesMode = (event.target as HTMLSelectElement).value as "all" | "single" | "range";
+			this.render();
+		};
+
+		if (this.pagesMode === "single") {
+			const input = createLabeledInput(section, {
+				label: "Page",
+				type: "number",
+				value: this.singlePage,
+				min: 1,
+				max: this.options.pageCount,
+				step: 1,
+			});
+			input.oninput = () => {
+				this.singlePage = Math.min(
+					this.options.pageCount,
+					Math.max(1, Number(input.value) || 1),
+				);
+				this.updateConfirm();
+			};
+		}
+
+		if (this.pagesMode === "range") {
+			const grid = section.createDiv({ cls: "pdfbat-grid-fields" });
+			const from = createLabeledInput(grid, {
+				label: "From page",
+				type: "number",
+				value: this.rangeFrom,
+				min: 1,
+				max: this.options.pageCount,
+				step: 1,
+			});
+			from.oninput = () => {
+				this.rangeFrom = Math.min(
+					this.options.pageCount,
+					Math.max(1, Number(from.value) || 1),
+				);
+				this.updateConfirm();
+			};
+			const to = createLabeledInput(grid, {
+				label: "To page",
+				type: "number",
+				value: this.rangeTo,
+				min: 1,
+				max: this.options.pageCount,
+				step: 1,
+			});
+			to.oninput = () => {
+				this.rangeTo = Math.min(this.options.pageCount, Math.max(1, Number(to.value) || 1));
+				this.updateConfirm();
+			};
+		}
+	}
+
+	private refreshPreview(): void {
+		if (!this.previewEl) return;
+		this.previewEl.empty();
+
+		const geometry = this.options.geometry;
+		const visual = visualSize(geometry.width, geometry.height, geometry.rotation);
+		const scale = PREVIEW_HEIGHT / visual.height;
+
+		this.previewEl.createEl("p", {
+			text: "Approximate placement on page 1. The real stamp is drawn at full page size.",
+			cls: "pdfbat-muted",
+		});
+
+		const frame = this.previewEl.createDiv({ cls: "pdfbat-preview-page" });
+		frame.style.height = `${PREVIEW_HEIGHT}px`;
+		frame.style.width = `${Math.round(visual.width * scale)}px`;
+		frame.setAttribute("role", "img");
+		frame.setAttribute("aria-label", "Placement preview");
+
+		const place = (box: StampBox, node: HTMLElement) => {
+			node.style.position = "absolute";
+			node.style.left = `${(box.x + box.width / 2) * scale}px`;
+			node.style.top = `${(visual.height - (box.y + box.height / 2)) * scale}px`;
+			node.style.transform = `translate(-50%, -50%) rotate(${-box.angle}deg)`;
+			frame.appendChild(node);
+		};
+
+		if (this.kind === "text") {
+			for (const line of this.lines) {
+				if (line.template.trim().length === 0) continue;
+				const text = renderTemplate(line.template, 1, this.options.pageCount, todayISO());
+				const box = computeStampBox({
+					pageWidth: geometry.width,
+					pageHeight: geometry.height,
+					rotation: geometry.rotation,
+					position: line.position,
+					width: Math.max(10, text.length * this.fontSize * 0.5),
+					height: this.fontSize,
+					margin: this.margin,
+				});
+				const node = frame.createDiv({ cls: "pdfbat-preview-text", text });
+				node.style.fontSize = `${Math.max(6, this.fontSize * scale)}px`;
+				place(box, node);
+			}
+			return;
+		}
+
+		if (this.kind === "watermark") {
+			const text = renderTemplate(this.watermarkText, 1, this.options.pageCount, todayISO());
+			if (text.trim().length === 0) return;
+			const box = computeStampBox({
+				pageWidth: geometry.width,
+				pageHeight: geometry.height,
+				rotation: geometry.rotation,
+				position: this.watermarkPosition,
+				width: Math.max(10, text.length * this.watermarkSize * 0.5),
+				height: this.watermarkSize,
+				margin: this.margin,
+				angle: this.watermarkAngle,
+			});
+			const node = frame.createDiv({ cls: "pdfbat-preview-text", text });
+			node.style.fontSize = `${Math.max(6, this.watermarkSize * scale)}px`;
+			node.style.opacity = String(this.watermarkOpacity);
+			place(box, node);
+			return;
+		}
+
+		if (!this.imageUrl) {
+			frame.createDiv({ cls: "pdfbat-preview-empty", text: "Choose an image to see it here" });
+			return;
+		}
+
+		const width = this.kind === "signature" ? this.signatureWidth : this.imageWidth;
+		const height = width * this.imageAspect;
+		const box = computeStampBox({
+			pageWidth: geometry.width,
+			pageHeight: geometry.height,
+			rotation: geometry.rotation,
+			position: this.kind === "signature" ? this.signaturePosition : this.imagePosition,
+			width,
+			height,
+			margin: this.margin,
+			angle: this.imageAngle,
+		});
+
+		const image = frame.createEl("img", { cls: "pdfbat-preview-image" });
+		image.src = this.imageUrl;
+		image.alt = "";
+		image.style.width = `${box.width * scale}px`;
+		image.style.height = `${box.height * scale}px`;
+		image.style.opacity = String(this.imageOpacity);
+		place(box, image);
+
+		if (this.kind !== "signature") return;
+
+		const captionText = [this.signatureName.trim(), this.signatureDate.trim()]
+			.filter((part) => part.length > 0)
+			.join("  \u00b7  ");
+		if (captionText.length === 0) return;
+
+		const caption = frame.createDiv({ cls: "pdfbat-preview-text", text: captionText });
+		caption.style.fontSize = `${Math.max(6, 10 * scale)}px`;
+		caption.style.left = `${(box.x + box.width / 2) * scale}px`;
+		caption.style.top = `${(visual.height - box.y) * scale + 10}px`;
+		caption.style.transform = "translate(-50%, 0)";
+		caption.style.position = "absolute";
+		frame.appendChild(caption);
+	}
+
+	private pages(): number[] {
+		if (this.pagesMode === "single") {
+			return [Math.min(this.options.pageCount, Math.max(1, this.singlePage)) - 1];
+		}
+		if (this.pagesMode === "range") {
+			const from = Math.min(this.rangeFrom, this.rangeTo);
+			const to = Math.max(this.rangeFrom, this.rangeTo);
+			const pages: number[] = [];
+			for (let page = from; page <= to; page++) pages.push(page - 1);
+			return pages;
+		}
+		return Array.from({ length: this.options.pageCount }, (_, index) => index);
+	}
+
+	private canSubmit(): boolean {
+		if (this.kind === "text") {
+			return this.lines.some((line) => line.template.trim().length > 0);
+		}
+		if (this.kind === "watermark") return this.watermarkText.trim().length > 0;
+		return this.imageBytes !== null;
+	}
+
+	private updateConfirm(): void {
+		if (!this.confirmButton) return;
+		this.confirmButton.disabled = !this.canSubmit();
+	}
+
+	private submit(): void {
+		if (!this.canSubmit()) {
+			this.error =
+				this.kind === "image" || this.kind === "signature"
+					? "Choose an image first."
+					: "Add some text first.";
+			this.render();
+			return;
+		}
+
+		const base = {
+			pages: this.pages(),
+			fontSize: this.fontSize,
+			margin: this.margin,
+			startNumber: this.startNumber,
+			font: this.font,
+			date: todayISO(),
+		};
+
+		if (this.kind === "text") {
+			this.options.onSubmit({
+				...base,
+				lines: this.lines
+					.filter((line) => line.template.trim().length > 0)
+					.map((line) => ({ template: line.template, position: line.position })),
+			});
+		} else if (this.kind === "watermark") {
+			this.options.onSubmit({
+				...base,
+				fontSize: this.watermarkSize,
+				lines: [
+					{
+						template: this.watermarkText,
+						position: this.watermarkPosition,
+						angle: this.watermarkAngle,
+						opacity: this.watermarkOpacity,
+					},
+				],
+			});
+		} else {
+			const image = this.imageBytes;
+			if (!image) return;
+			const signature = this.kind === "signature";
+			this.options.onSubmit({
+				...base,
+				images: [
+					{
+						bytes: image,
+						type: this.imageType,
+						width: signature ? this.signatureWidth : this.imageWidth,
+						position: signature ? this.signaturePosition : this.imagePosition,
+						opacity: this.imageOpacity,
+						angle: this.imageAngle,
+						caption: signature
+							? { name: this.signatureName, date: this.signatureDate }
+							: undefined,
+					},
+				],
+			});
+		}
+
+		this.close();
+	}
+}
+
+function positionChoices(): { value: string; label: string }[] {
+	return (Object.keys(POSITION_LABELS) as StampPosition[]).map((position) => ({
+		value: position,
+		label: POSITION_LABELS[position],
+	}));
+}

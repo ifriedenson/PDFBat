@@ -1,9 +1,9 @@
 {
   "id": "pdf-bat",
   "name": "PDFBat",
-  	"version": "0.2.0",
+  	"version": "0.3.0",
   "minAppVersion": "1.4.0",
-  	"description": "Acrobat-style PDF tools inside your vault: page operations, form filling and flattening, page numbers and headers.",
+  	"description": "Acrobat-style PDF tools inside your vault: page operations, forms, page numbers, headers, stamps, watermarks and visual signatures.",
   "author": "Isaac Friedenson",
   "authorUrl": "https://github.com/ifriedenson",
   "isDesktopOnly": false

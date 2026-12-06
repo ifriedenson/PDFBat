@@ -355,6 +355,60 @@
 	min-height: 18px;
 }
 
+.pdfbat-note {
+	margin: 0;
+	padding: 8px 10px;
+	border-radius: var(--radius-s);
+	border: 1px solid var(--background-modifier-border);
+	background: var(--background-secondary);
+	font-size: var(--font-ui-small);
+	color: var(--text-muted);
+}
+
+.pdfbat-file-input {
+	padding: 9px 10px;
+}
+
+.pdfbat-preview-wrap {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	align-items: flex-start;
+	overflow-x: auto;
+}
+
+.pdfbat-preview-page {
+	position: relative;
+	max-width: 100%;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s);
+	background: var(--background-primary);
+	flex: 0 0 auto;
+}
+
+.pdfbat-preview-text {
+	position: absolute;
+	white-space: nowrap;
+	color: var(--text-normal);
+	pointer-events: none;
+}
+
+.pdfbat-preview-image {
+	position: absolute;
+	object-fit: contain;
+	pointer-events: none;
+}
+
+.pdfbat-preview-empty {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	font-size: var(--font-ui-smaller);
+	color: var(--text-faint);
+}
+
 .pdfbat-tile:focus-visible,
 .pdfbat-button:focus-visible,
 .pdfbat-icon-button:focus-visible,

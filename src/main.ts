@@ -16,12 +16,12 @@ import {
 	flattenForm as flattenFormPdf,
 	readFormFields,
 } from "./pdf/forms";
-import { StampOptions, stampPages } from "./pdf/stamp";
+import { StampOptions, pageGeometry, stampPages } from "./pdf/stamp";
 import { describePageLabel, uniqueFileName } from "./pdf/naming";
 import { PagePickerModal } from "./ui/PagePickerModal";
-import { PdfFilePickerModal } from "./ui/PdfFilePickerModal";
+import { FilePickerModal } from "./ui/FilePickerModal";
 import { FormAction, FormModal } from "./ui/FormModal";
-import { StampModal } from "./ui/StampModal";
+import { StampKind, StampPanelModal, StampPanelTemplates } from "./ui/StampPanelModal";
 
 function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
 	return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
@@ -81,6 +81,17 @@ export default class PdfBatPlugin extends Plugin {
 			name: "Add header or footer",
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.headerFooter(file)),
 		});
+		this.addCommand({
+			id: "pdfbat-date-stamp",
+			name: "Add a date stamp",
+			callback: () => void this.withPdf(this.activePdf(), (file) => this.dateStamp(file)),
+		});
+		this.addCommand({
+			id: "pdfbat-stamp",
+			name: "Add a stamp, watermark or signature",
+			callback: () =>
+				void this.withPdf(this.activePdf(), (file) => this.openStampPanel(file, { kind: "image" })),
+		});
 
 		this.registerEvent(
 			this.app.workspace.on("file-menu", (menu: Menu, file: TAbstractFile) => {
@@ -99,6 +110,11 @@ export default class PdfBatPlugin extends Plugin {
 					["Flatten form fields", () => void this.flattenFormFields(file)],
 					["Add page numbers\u2026", () => void this.pageNumbers(file)],
 					["Add header or footer\u2026", () => void this.headerFooter(file)],
+					["Add a date stamp\u2026", () => void this.dateStamp(file)],
+					[
+						"Add a stamp, watermark or signature\u2026",
+						() => void this.openStampPanel(file, { kind: "image" }),
+					],
 				];
 				for (const [title, onClick] of pageItems) {
 					menu.addItem((item) =>
@@ -141,7 +157,7 @@ export default class PdfBatPlugin extends Plugin {
 			new Notice("PDFBat: there are no PDFs in this vault yet.");
 			return;
 		}
-		new PdfFilePickerModal(this.app, {
+		new FilePickerModal(this.app, {
 			title: "Choose a PDF",
 			description: "Pick the PDF to work on.",
 			files,
@@ -203,7 +219,7 @@ export default class PdfBatPlugin extends Plugin {
 			new Notice("PDFBat: merging needs at least two PDFs in the vault.");
 			return;
 		}
-		new PdfFilePickerModal(this.app, {
+		new FilePickerModal(this.app, {
 			title: "Merge PDFs",
 			description: "Pick the PDFs in the order you want them. A new file is created next to the first one.",
 			files,
@@ -375,7 +391,7 @@ export default class PdfBatPlugin extends Plugin {
 			return;
 		}
 
-		new PdfFilePickerModal(this.app, {
+		new FilePickerModal(this.app, {
 			title: `Insert pages into ${file.name}`,
 			description: "Choose the PDF to take pages from.",
 			files: candidates,
@@ -501,55 +517,63 @@ export default class PdfBatPlugin extends Plugin {
 		}
 	}
 
-	private async pageNumbers(file: TFile): Promise<void> {
+	private async openStampPanel(
+		file: TFile,
+		preset: { kind?: StampKind; templates?: StampPanelTemplates } = {},
+	): Promise<void> {
 		try {
 			const bytes = await this.bytes(file);
 			const pageCount = await countPages(bytes);
-			new StampModal(this.app, {
-				title: `Page numbers for ${file.name}`,
-				description: `${pageCount} page${pageCount === 1 ? "" : "s"}. The numbers are drawn into a new copy; the original is untouched.`,
+			const geometry = (await pageGeometry(bytes))[0];
+			if (!geometry) {
+				new Notice("PDFBat: this PDF has no pages.");
+				return;
+			}
+			new StampPanelModal(this.app, {
+				fileName: file.name,
 				pageCount,
-				fields: [
-					{
-						key: "numbers",
-						label: "Page number",
-						defaultTemplate: "Page {page} of {pages}",
-						defaultPosition: "bottom-center",
-					},
-				],
-				onSubmit: (options) => void this.submitStamp(file, bytes, "page numbers", options),
+				geometry,
+				kind: preset.kind,
+				templates: preset.templates,
+				onSubmit: (options) => void this.submitStamp(file, bytes, options),
 			}).open();
 		} catch (error) {
 			this.fail(error);
 		}
 	}
 
+	private async pageNumbers(file: TFile): Promise<void> {
+		await this.openStampPanel(file, { kind: "text" });
+	}
+
 	private async headerFooter(file: TFile): Promise<void> {
-		try {
-			const bytes = await this.bytes(file);
-			const pageCount = await countPages(bytes);
-			new StampModal(this.app, {
-				title: `Header or footer for ${file.name}`,
-				description: `${pageCount} page${pageCount === 1 ? "" : "s"}. Leave a line empty to skip it. The result is a new file.`,
-				pageCount,
-				fields: [
-					{ key: "header", label: "Header", defaultTemplate: "", defaultPosition: "top-left" },
-					{ key: "footer", label: "Footer", defaultTemplate: "", defaultPosition: "bottom-left" },
-				],
-				onSubmit: (options) => void this.submitStamp(file, bytes, "header footer", options),
-			}).open();
-		} catch (error) {
-			this.fail(error);
-		}
+		await this.openStampPanel(file, {
+			kind: "text",
+			templates: { numbers: "", header: "", footer: "" },
+		});
+	}
+
+	private async dateStamp(file: TFile): Promise<void> {
+		await this.openStampPanel(file, {
+			kind: "text",
+			templates: { numbers: "", date: "{date}" },
+		});
 	}
 
 	private async submitStamp(
 		file: TFile,
 		bytes: Uint8Array,
-		label: string,
 		options: StampOptions,
 	): Promise<void> {
 		try {
+			const hasImage = (options.images?.length ?? 0) > 0;
+			const label = hasImage
+				? options.images?.[0]?.caption
+					? "signed"
+					: "stamped image"
+				: (options.lines ?? []).some((line) => (line.angle ?? 0) !== 0)
+					? "watermark"
+					: "stamped";
 			const output = await stampPages(bytes, options);
 			const saved = await this.saveNextTo(this.folderOf(file), file.basename, label, output);
 			new Notice(`PDFBat: created ${saved.name}`);

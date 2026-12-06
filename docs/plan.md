@@ -50,11 +50,12 @@ complete in the UI or the README.
 
 | # | Capability | Verdict | Status | Why / caveat |
 |---|---|---|---|---|
-| 19 | Text and image stamps, watermarks, headers and footers | Implementable | partially shipped (0.2.0) | Text headers and footers ship, including rotation-aware placement on pages with /Rotate 90, 180 or 270; image stamps, diagonal watermarks and opacity are still planned. |
+| 19 | Text and image stamps, watermarks, headers and footers | Implementable | shipped (0.3.0) | Text lines, image stamps, diagonal watermarks with angle and opacity, headers, footers and {date} lines draw on one page, a range or every page, upright on /Rotate 90, 180 and 270 pages. |
 | 20 | Page numbering and Bates stamping | Implementable | partially shipped (0.2.0) | Page numbers ship as a {page}/{pages} template with start page and start number; Bates zero-padding (ABC-000123) is not implemented yet. |
 | 21 | Digital signing with a certificate (PAdES / PKCS#7) | Partial | planned | A signature field and byte-range digest can be written, but CMS signing needs a crypto stack and a certificate the user owns, so it is a deliberate later step. |
 | 22 | Verify an existing signature | Boundary | - | Verification needs byte-range digest hashing plus a trust store and revocation checks; no JS library provides the PDF signing model. |
 | 23 | Certification signatures and DocMDP permissions | Boundary | - | Certification requires incremental updates with exact byte-range digests and permission dictionaries the way Adobe validates them, which pdf-lib does not model. |
+| 41 | Visual signature stamp (image, typed name, date line) | Implementable | shipped (0.3.0) | It draws a signature image with an optional name and date caption into a new file; it carries no cryptographic proof, which is exactly why rows 21-23 stay separate and why the panel says so. |
 
 ## Tier 4 - OCR and text extraction
 
@@ -85,9 +86,10 @@ complete in the UI or the README.
 
 ## Counts
 
-- **Implementable: 13** (7 page operations, 2 annotations/forms, 2 stamps/numbering, 2 metadata)
+- **Implementable: 14** (7 page operations, 2 annotations/forms, 3 stamps/numbering/signature, 2 metadata)
 - **Partial: 12**
 - **Boundary: 15**
+- 41 rows in total.
 
 ## Shipped scope
 
@@ -110,6 +112,15 @@ answers into the page so the result no longer has interactive fields.
 from a `{page}` / `{pages}` template, six positions, font size, margin, first stamped
 page and start number, with rotation-aware placement.
 
+### 0.3.0 - stamps, watermarks and visual signatures (tier 3, rows 19 and 41)
+
+Same `src/pdf/stamp.ts`, extended and retested: image and logo stamps (PNG or JPEG from
+the vault or a file), diagonal watermarks with adjustable angle and opacity, a `{date}`
+placeholder, stamping on one page, an inclusive range or every page, and a visual
+signature composed of an image with an optional typed name and date caption. All of it
+lives in one panel with an approximate live placement preview, including the rotated
+page orientation.
+
 Known gaps that must not be described as working:
 
 - XFA forms are refused with a message (row 17); only classic AcroForm fields are read.
@@ -118,7 +129,12 @@ Known gaps that must not be described as working:
 - Values that the standard PDF fonts cannot encode (for example Cyrillic, Greek or CJK
   text) are refused for both form fields and stamps, instead of being silently mangled.
 - Filled fields are redrawn with Helvetica (row 15); an original embedded face is lost.
-- No image stamps, diagonal watermarks or opacity controls yet (row 19).
+- The signature feature is a **visual stamp**: it is an image with a caption, it is
+  trivially copyable, and it is not a signature in the cryptographic sense. Rows 21-23
+  (signing with a certificate, verifying a signature, certification/DocMDP) remain
+  unbuilt and are described as a boundary wherever they are mentioned.
+- Images are stamped at their natural aspect ratio; there is no crop, background
+  removal or vector logo rendering.
 - No Bates zero-padding yet (row 20).
 - No thumbnails in the page grid (row 9).
 - No undo inside a modal; each run writes a new file, so the original is the undo.
