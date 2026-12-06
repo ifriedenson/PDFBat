@@ -13,6 +13,7 @@ import {
 	PDFTextField,
 } from "pdf-lib";
 import { PdfOpError, loadPdf } from "./ops";
+import { PdfAnnotationProxy, openPdfDocument } from "./pdfjs";
 import { assertStandardFontText } from "./text";
 
 export type FormFieldKind =
@@ -26,6 +27,8 @@ export type FormFieldKind =
 	| "signature"
 	| "other";
 
+export type FormFieldFormat = "number" | "date";
+
 export interface FormFieldInfo {
 	name: string;
 	/** Human label from the field's tooltip, falling back to the field name. */
@@ -37,6 +40,10 @@ export interface FormFieldInfo {
 	readOnly: boolean;
 	required: boolean;
 	multiline: boolean;
+	/** Format the field declares through an Acrobat format action, if any. */
+	format: FormFieldFormat | null;
+	/** Maximum text length declared by the field, or 0 when unlimited. */
+	maxLength: number;
 }
 
 export type FormValues = Record<string, string>;
@@ -70,34 +77,155 @@ function tooltipOf(field: PDFField): string | undefined {
 	return undefined;
 }
 
-/** True when the field carries an Acrobat date format action (/AA /F /JS containing AFDate). */
-function hasDateFormatAction(field: PDFField): boolean {
+/**
+ * The format an Acrobat format action declares: AFNumber_Format for numbers,
+ * AFDate_Format(Ex) for dates. Anything else (custom JavaScript, currency
+ * scripts PDFBat does not understand) is treated as no declared format.
+ */
+function declaredFormat(field: PDFField): FormFieldFormat | null {
 	const dict = fieldDict(field);
-	if (!dict) return false;
+	if (!dict) return null;
 	const actions = dict.lookup(PDFName.of("AA"));
-	if (!(actions instanceof PDFDict)) return false;
+	if (!(actions instanceof PDFDict)) return null;
 	const format = actions.lookup(PDFName.of("F"));
-	if (!(format instanceof PDFDict)) return false;
+	if (!(format instanceof PDFDict)) return null;
 	const script = format.lookup(PDFName.of("JS"));
-	if (script instanceof PDFString) {
-		try {
-			return script.decodeText().includes("AFDate");
-		} catch {
-			return false;
-		}
+	if (!(script instanceof PDFString)) return null;
+	try {
+		const source = script.decodeText();
+		if (source.includes("AFNumber_")) return "number";
+		if (source.includes("AFDate_")) return "date";
+	} catch {
+		return null;
 	}
-	return false;
+	return null;
+}
+
+function isRequiredByAnnotation(annotation: PdfAnnotationProxy, field?: PDFField): boolean {
+	if (typeof annotation.required === "boolean") return annotation.required;
+	return field?.isRequired() ?? false;
+}
+
+function isReadOnlyByAnnotation(annotation: PdfAnnotationProxy, field?: PDFField): boolean {
+	if (typeof annotation.readOnly === "boolean") return annotation.readOnly;
+	return field?.isReadOnly() ?? false;
+}
+
+function stringValue(value: unknown): string {
+	if (value === null || value === undefined) return "";
+	if (Array.isArray(value)) return value.length > 0 ? stringValue(value[0]) : "";
+	return String(value);
+}
+
+function annotationKind(annotation: PdfAnnotationProxy): FormFieldKind {
+	if (annotation.pushButton) return "button";
+	if (annotation.checkBox) return "checkbox";
+	if (annotation.radioButton) return "radio";
+	if (annotation.fieldType === "Tx") return "text";
+	if (annotation.fieldType === "Ch") return annotation.combo ? "dropdown" : "optionlist";
+	if (annotation.fieldType === "Sig") return "signature";
+	if (annotation.fieldType === "Btn") return "button";
+	return "other";
+}
+
+function annotationOptions(
+	kind: FormFieldKind,
+	annotation: PdfAnnotationProxy,
+	field?: PDFField,
+): string[] {
+	if (
+		field instanceof PDFRadioGroup ||
+		field instanceof PDFDropdown ||
+		field instanceof PDFOptionList
+	) {
+		return field.getOptions();
+	}
+	if (kind !== "radio" && kind !== "dropdown" && kind !== "optionlist") return [];
+	return (annotation.options ?? [])
+		.map((option) =>
+			typeof option === "string" ? option : (option.exportValue ?? option.displayValue ?? ""),
+		)
+		.filter((option) => option.length > 0);
+}
+
+function annotationValue(
+	kind: FormFieldKind,
+	annotation: PdfAnnotationProxy,
+	field?: PDFField,
+): string {
+	if (kind === "checkbox") {
+		// Some writers set /V without the widget's appearance state; pdf-lib reads both.
+		if (field instanceof PDFCheckBox && field.isChecked()) return "on";
+		const value = stringValue(annotation.fieldValue);
+		return value !== "" && value !== "Off" ? "on" : "off";
+	}
+	if (kind === "radio") {
+		// pdf.js reports the group's export value; pdf-lib knows the option labels.
+		if (field instanceof PDFRadioGroup) return field.getSelected() ?? "";
+		return stringValue(annotation.fieldValue);
+	}
+	if (kind === "dropdown" || kind === "optionlist") {
+		return stringValue(annotation.fieldValue);
+	}
+	if (kind === "text" || kind === "date") return stringValue(annotation.fieldValue);
+	return "";
+}
+
+function describeAnnotation(
+	name: string,
+	annotation: PdfAnnotationProxy,
+	field?: PDFField,
+): FormFieldInfo {
+	const tooltip = field ? tooltipOf(field) : undefined;
+	const label = tooltip && tooltip.trim().length > 0 ? tooltip.trim() : name;
+	const format = field ? declaredFormat(field) : null;
+	let kind = annotationKind(annotation);
+	if (kind === "text" && (format === "date" || looksLikeDateName(name, label))) kind = "date";
+
+	return {
+		name,
+		label,
+		kind,
+		value: annotationValue(kind, annotation, field),
+		options: annotationOptions(kind, annotation, field),
+		readOnly: isReadOnlyByAnnotation(annotation, field),
+		required: isRequiredByAnnotation(annotation, field),
+		multiline: annotation.multiLine ?? (field instanceof PDFTextField ? field.isMultiline() : false),
+		format,
+		maxLength: typeof annotation.maxLen === "number" && annotation.maxLen > 0 ? annotation.maxLen : 0,
+	};
+}
+
+function describeField(field: PDFField): FormFieldInfo {
+	const tooltip = tooltipOf(field);
+	const label = tooltip && tooltip.trim().length > 0 ? tooltip.trim() : field.getName();
+	const format = declaredFormat(field);
+	let kind = kindOf(field, label);
+	if (kind === "text" && format === "date") kind = "date";
+	return {
+		name: field.getName(),
+		label,
+		kind,
+		value: readValue(field),
+		options: readOptions(field),
+		readOnly: field.isReadOnly(),
+		required: field.isRequired(),
+		multiline: field instanceof PDFTextField ? field.isMultiline() : false,
+		format,
+		maxLength: field instanceof PDFTextField ? (field.getMaxLength() ?? 0) : 0,
+	};
 }
 
 const DATE_NAME = /(^|[^a-z])(date|dated|dob|birth|birthday)([^a-z]|$)/i;
 
-function looksLikeDate(field: PDFField, label: string): boolean {
-	if (DATE_NAME.test(field.getName()) || DATE_NAME.test(label)) return true;
-	return hasDateFormatAction(field);
+function looksLikeDateName(name: string, label: string): boolean {
+	return DATE_NAME.test(name) || DATE_NAME.test(label);
 }
 
 function kindOf(field: PDFField, label: string): FormFieldKind {
-	if (field instanceof PDFTextField) return looksLikeDate(field, label) ? "date" : "text";
+	if (field instanceof PDFTextField) {
+		return looksLikeDateName(field.getName(), label) ? "date" : "text";
+	}
 	if (field instanceof PDFCheckBox) return "checkbox";
 	if (field instanceof PDFRadioGroup) return "radio";
 	if (field instanceof PDFDropdown) return "dropdown";
@@ -135,23 +263,84 @@ async function openForm(bytes: Uint8Array): Promise<PDFDocument> {
 	return doc;
 }
 
-/** List every form field with its kind, current value and options. */
+/**
+ * List every form field with its kind, current value and options.
+ *
+ * The model is read from pdf.js's annotation layer, which exposes the field
+ * type, value, required/read-only flags and choice options without parsing
+ * AcroForm dictionaries by hand. pdf.js cannot write values, so writing and
+ * flattening below use pdf-lib's form API; pdf-lib also supplies tooltips and
+ * the radio option labels that pdf.js reports only as export values.
+ */
 export async function readFormFields(bytes: Uint8Array): Promise<FormFieldInfo[]> {
 	const doc = await openForm(bytes);
-	return doc.getForm().getFields().map((field) => {
-		const tooltip = tooltipOf(field);
-		const label = tooltip && tooltip.trim().length > 0 ? tooltip.trim() : field.getName();
-		return {
-			name: field.getName(),
-			label,
-			kind: kindOf(field, label),
-			value: readValue(field),
-			options: readOptions(field),
-			readOnly: field.isReadOnly(),
-			required: field.isRequired(),
-			multiline: field instanceof PDFTextField ? field.isMultiline() : false,
-		};
-	});
+	const libraryFields = doc.getForm().getFields();
+	const byName = new Map<string, FormFieldInfo>();
+
+	try {
+		const pdf = await openPdfDocument(bytes);
+		try {
+			for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
+				const page = await pdf.getPage(pageNumber);
+				for (const annotation of await page.getAnnotations()) {
+					const name = annotation.fieldName;
+					if (!name || byName.has(name)) continue;
+					byName.set(name, describeAnnotation(name, annotation, findField(libraryFields, name)));
+				}
+			}
+		} finally {
+			await pdf.destroy();
+		}
+	} catch (error) {
+		if (error instanceof PdfOpError) throw error;
+		const message = error instanceof Error ? error.message : String(error);
+		throw new PdfOpError(`Could not read the form fields (${message}).`);
+	}
+
+	// A field without a widget annotation is rare, but must not vanish.
+	for (const field of libraryFields) {
+		if (!byName.has(field.getName())) byName.set(field.getName(), describeField(field));
+	}
+
+	const ordered: FormFieldInfo[] = [];
+	const added = new Set<string>();
+	for (const field of libraryFields) {
+		const info = byName.get(field.getName());
+		if (info) {
+			ordered.push(info);
+			added.add(field.getName());
+		}
+	}
+	for (const [name, info] of byName) {
+		if (!added.has(name)) ordered.push(info);
+	}
+	return ordered;
+}
+
+function findField(fields: PDFField[], name: string): PDFField | undefined {
+	return fields.find((field) => field.getName() === name);
+}
+
+/** Check a value against the format and required flag the field declares. */
+export function validateFieldValue(field: FormFieldInfo, value: string): string | null {
+	if (value.trim() === "") return field.required ? "This field is required." : null;
+	if (field.format === "number") {
+		const cleaned = value
+			.trim()
+			.replace(/[,\s]/g, "")
+			.replace(/^[$\u00a3\u20ac]/, "");
+		if (!/^-?\d+(\.\d+)?$/.test(cleaned)) return `"${value}" is not a number.`;
+	}
+	if (field.format === "date") {
+		const iso = /^\d{4}-\d{2}-\d{2}$/.test(value.trim());
+		const slashed = /^\d{1,2}\/\d{1,2}\/\d{4}$/.test(value.trim());
+		if (!iso && !slashed) return "Use YYYY-MM-DD or MM/DD/YYYY.";
+		if (iso) {
+			const date = new Date(`${value.trim()}T00:00:00Z`);
+			if (Number.isNaN(date.getTime())) return "That is not a real date.";
+		}
+	}
+	return null;
 }
 
 function chooseOption(name: string, value: string, options: string[], editable: boolean): void {

@@ -1,11 +1,11 @@
 # PDFBat
 
 Acrobat-style PDF tools inside Obsidian, so the vault is the only place you need to be.
-Version 0.7.0 ships **tier 1 page operations** (including splitting into several files
-and duplicating pages), **tier 2 forms**, **tier 3 stamps, watermarks, page numbers and
-visual signatures**, **tier 4 text extraction and page images**, **turning a PDF's
-questions into MCQ Tracker practice notes**, and **images to PDF, image extraction,
-metadata editing and a real size reduction**.
+Version 0.8.0 ships **tier 1 page operations** (including splitting into several files
+and duplicating pages), **tier 2 forms with validation and flattening**, **tier 3 stamps,
+watermarks, page numbers and visual signatures**, **tier 4 text extraction and page
+images**, **turning a PDF's questions into MCQ Tracker practice notes**, and **images to
+PDF, image extraction, metadata editing and a real size reduction**.
 
 ## What works today
 
@@ -30,12 +30,15 @@ Page operations:
 
 Forms:
 
-- **Fill form fields** - every AcroForm field is detected and shown with a matching
-  control: text inputs, checkboxes, radio groups, dropdowns and option lists, with
-  `input type="date"` for fields carrying a date format. Values are written as
-  `YYYY-MM-DD` for dates.
+- **Fill form fields** - the field model comes from pdf.js's annotation layer: text,
+  checkbox, radio group, dropdown, list box, push button and signature, each shown with
+  its type, its current value and whether it is required or read-only. Text, checkboxes,
+  radios, dropdowns and list boxes are real controls; number fields declared with
+  `AFNumber_Format` and dates declared with `AFDate_Format(Ex)` are checked before saving;
+  a live line counts how many editable fields you have filled.
 - **Flatten form fields** - bake the answers into the page and remove the interactive
-  fields, so the copy prints and shares the same way everywhere. You can also choose
+  fields, so the copy prints and shares the same way everywhere. The typed text is real
+  page content afterwards (pdf.js finds it in the text layer). You can also choose
   "Save flattened copy" straight from the fill dialog.
 
 Stamps, watermarks and signatures, all in one panel with a live placement preview:

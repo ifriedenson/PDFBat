@@ -17,9 +17,25 @@ export interface PdfTextItem {
 	hasEOL?: boolean;
 }
 
+export interface PdfAnnotationProxy {
+	fieldName?: string;
+	fieldType?: string;
+	fieldValue?: unknown;
+	checkBox?: boolean;
+	radioButton?: boolean;
+	pushButton?: boolean;
+	combo?: boolean;
+	multiLine?: boolean;
+	required?: boolean;
+	readOnly?: boolean;
+	options?: Array<string | { exportValue?: string; displayValue?: string }>;
+	maxLen?: number;
+}
+
 export interface PdfPageProxy {
 	getViewport(params: { scale: number }): { width: number; height: number };
 	getTextContent(): Promise<{ items: PdfTextItem[] }>;
+	getAnnotations(): Promise<PdfAnnotationProxy[]>;
 	render(params: { canvasContext: unknown; viewport: unknown }): { promise: Promise<void> };
 }
 

@@ -35,6 +35,7 @@ complete in the UI or the README.
 | 45 | Build a PDF from images | Implementable | shipped (0.6.0) | One page per PNG/JPEG in the order the user picked; fit-to-image, A4 or Letter; auto/portrait/landscape; 0-200 pt margin. |
 | 46 | Split into several files | Implementable | shipped (0.7.0) | A range list ("1-3, 7, 9-", open ends allowed) gives one new PDF per part; "every N pages" gives consecutive files with a short last one. Overlapping parts are kept as separate files rather than merged. |
 | 47 | Duplicate pages | Implementable | shipped (0.7.0) | Copies the selected pages and inserts them right after the last selected page in a new file; the originals and their resources are untouched. |
+| 48 | Flatten filled form fields | Implementable | shipped (0.8.0) | pdf-lib redraws each field appearance, places it in the page content and removes the interactive fields. Tests flatten a form with every field kind and prove pdf.js reads the typed answer from the flattened page text with no annotations left. |
 
 ## Tier 2 - Annotations and forms
 
@@ -44,11 +45,11 @@ complete in the UI or the README.
 | 11 | Edit or delete annotations made elsewhere | Partial | planned | Their objects can be found and removed, but third-party authoring apps use private keys and appearance streams we cannot faithfully regenerate. |
 | 12 | Flatten annotations into page content | Partial | planned | Already-drawn appearances can be reused, but appearance streams that rely on viewer widgets or fonts we cannot resolve stay as annotations. |
 | 13 | True redaction (remove the text under a black box) | Boundary | - | Removing content means parsing and rewriting the page content stream and every image XObject it draws, which no JS library provides; a black rectangle leaves the text extractable and is cosmetic only. |
-| 14 | Fill existing AcroForm fields | Implementable | shipped (0.2.0) | pdf-lib reads and writes text, checkbox, radio, dropdown and option-list values; fields carrying an Acrobat date format are typed as dates in the UI. |
+| 14 | Fill existing AcroForm fields | Implementable | shipped (0.2.0; expanded 0.8.0) | The field model is read from pdf.js's annotation layer, not hand-parsed AcroForm dictionaries: text, date, checkbox, radio group, dropdown, list box, push button and signature, with required and read-only flags, current values and options. pdf-lib writes the values. Fields declaring AFNumber_Format or AFDate_Format(Ex) are validated in the dialog, and a live count shows how many editable fields are filled. |
 | 15 | Regenerate appearances for filled fields | Partial | partially shipped (0.2.0) | Every filled field is redrawn with Helvetica so its value is visible in all viewers, but a field that used an embedded or CJK font is redrawn in the standard font instead of its original face. |
 | 16 | Create new form fields | Partial | planned | New widgets can be written, but matching Acrobat's field appearance and tab order across viewers is best-effort. |
 | 17 | XFA forms | Boundary | - | XFA is an XML form program interpreted by Adobe's renderer; no JS library evaluates XFA layout, so values cannot be mapped onto the printed form. |
-| 18 | PDF JavaScript actions and validation scripts | Boundary | - | Running them needs a sandboxed PDF JavaScript engine with Acrobat's JS API, which does not exist outside Acrobat. |
+| 18 | PDF JavaScript actions and validation scripts | Boundary | - | Running them needs a sandboxed PDF JavaScript engine with Acrobat's JS API, which does not exist outside Acrobat. PDFBat recognises AFNumber_Format and AFDate_Format(Ex) to validate those two field formats in the dialog (0.8.0), but does not execute any script, calculation or custom validation. |
 
 ## Tier 3 - Signatures, stamps, watermarks, page numbering
 
@@ -98,10 +99,10 @@ complete in the UI or the README.
 
 ## Counts
 
-- **Implementable: 19** (10 page operations, 2 annotations/forms, 3 stamps/numbering/signature, 2 metadata, 1 page rendering, 1 question import)
+- **Implementable: 20** (10 page operations, 3 annotations/forms, 3 stamps/numbering/signature, 2 metadata, 1 page rendering, 1 question import)
 - **Partial: 12**
 - **Boundary: 16**
-- 47 rows in total.
+- 48 rows in total.
 
 ## Shipped scope
 
@@ -207,6 +208,28 @@ Watermark and page-number tests read the text layer: the watermark appears on ev
 selected page and is absent from a skipped cover; numbering with a start number prints
 real page numbers when page 1 is skipped.
 
+### 0.8.0 - form reading, validation and flattening (rows 14, 18, 48)
+
+`readFormFields` in `src/pdf/forms.ts` now takes its model from pdf.js's annotation
+layer (`page.getAnnotations()`): field type, current value, required and read-only
+flags, multiline, max length and choice options. pdf.js cannot write values, so
+writing and flattening still go through pdf-lib's form API; pdf-lib also supplies the
+tooltip labels and radio option names that pdf.js reports only as export values. A
+field that has no widget annotation is not dropped - it falls back to the library
+model.
+
+`declaredFormat` recognises Acrobat's AFNumber_Format and AFDate_Format(Ex) actions and
+`validateFieldValue` checks them: numbers accept thousands separators and a leading
+currency symbol, dates accept YYYY-MM-DD or MM/DD/YYYY. The fill dialog blocks a fill
+with a missing required field or a badly formatted value, allows flattening an
+incomplete form, shows each field's type and required state, and counts the filled
+editable fields live.
+
+Flattening was re-proved on real bytes rather than assumed: a form with text, date,
+number, checkbox, radio, dropdown, list box, required, read-only and push-button fields
+is flattened, `readFormFields` returns nothing afterwards, and pdf.js text extraction
+finds the typed text in the page content.
+
 Known gaps that must not be described as working:
 
 - XFA forms are refused with a message (row 17); only classic AcroForm fields are read.
@@ -246,6 +269,18 @@ Known gaps that must not be described as working:
   JBIG2, ICCBased, Indexed and 1-bit images, reporting the count.
 - Metadata editing writes the Info dictionary only. An XMP packet already in the file is
   left as it was, so a viewer that prefers XMP can still show old values.
+- Field validation covers only AFNumber_Format and AFDate_Format(Ex). Custom format or
+  validation JavaScript, calculations and field actions are not run, so a value a form
+  script would reject can still be typed.
+- Filled fields are redrawn with Helvetica (row 15), so a field that used an embedded or
+  CJK face changes appearance when filled or flattened.
+- Flattening draws pdf-lib's appearances. Hand-authored appearances are reused as they
+  are, but a field whose display depends on a viewer script is flattened as it looks in
+  PDFBat, not as Acrobat would compute it.
+- Signature fields are listed but cannot be signed; push buttons are listed and are
+  flattened as their existing appearance.
+- Required is enforced only by the fill dialog, not written into the PDF, so another
+  viewer will not refuse the saved copy.
 - Duplicate always inserts the copies as one block after the last selected page; it
   cannot interleave copies or place them at an arbitrary position (use Insert pages from
   another PDF for that, which needs a second file).
