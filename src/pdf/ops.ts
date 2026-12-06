@@ -121,6 +121,19 @@ export async function deletePages(bytes: Uint8Array, pages: number[]): Promise<U
 	return doc.save();
 }
 
+/**
+ * Copy the selected pages and insert the copies right after the last selected page,
+ * keeping the caller's order. The original pages stay exactly as they were.
+ */
+export async function duplicatePages(bytes: Uint8Array, pages: number[]): Promise<Uint8Array> {
+	const doc = await openForEditing(bytes);
+	const wanted = checkIndices(pages, doc.getPageCount());
+	const copied = await doc.copyPages(doc, wanted);
+	let at = Math.max(...wanted) + 1;
+	for (const page of copied) doc.insertPage(at++, page);
+	return doc.save();
+}
+
 /** Rotate the selected pages by 90, 180 or 270 degrees (clockwise, added to existing rotation). */
 export async function rotatePages(
 	bytes: Uint8Array,

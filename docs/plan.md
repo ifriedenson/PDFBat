@@ -23,8 +23,8 @@ complete in the UI or the README.
 
 | # | Capability | Verdict | Status | Why / caveat |
 |---|---|---|---|---|
-| 1 | Merge PDFs | Implementable | shipped | pdf-lib copies page objects and their resources into a new document. |
-| 2 | Split / extract a page range into a new file | Implementable | shipped | Page selection is copied into a fresh document; the source is re-read, never written. |
+| 1 | Merge PDFs | Implementable | shipped | pdf-lib copies page objects and their resources into a new document. The picker shows each file's page count and the running total before Merge is pressed (0.7.0). |
+| 2 | Split / extract a page range into a new file | Implementable | shipped | Page selection is copied into a fresh document; the source is re-read, never written. Multi-part splitting is row 46. |
 | 3 | Reorder pages | Implementable | shipped | Page objects are moved in place, so annotations and resources travel with them. |
 | 4 | Rotate pages | Implementable | shipped | Rotation is a per-page `/Rotate` entry, added to the existing angle. |
 | 5 | Delete pages | Implementable | shipped | Removing pages from the page tree is a supported operation. |
@@ -33,6 +33,8 @@ complete in the UI or the README.
 | 8 | N-up, booklet and poster imposition | Partial | planned | Needs a layout engine that transforms and places page content streams (XObjects) with correct scaling; doable but it is a small typesetter, not a toggle. |
 | 9 | Page thumbnails in the picker | Partial | planned | The renderer is now bundled for page export (row 42), so thumbnails are feasible without a new dependency; the grid still shows page numbers only. |
 | 45 | Build a PDF from images | Implementable | shipped (0.6.0) | One page per PNG/JPEG in the order the user picked; fit-to-image, A4 or Letter; auto/portrait/landscape; 0-200 pt margin. |
+| 46 | Split into several files | Implementable | shipped (0.7.0) | A range list ("1-3, 7, 9-", open ends allowed) gives one new PDF per part; "every N pages" gives consecutive files with a short last one. Overlapping parts are kept as separate files rather than merged. |
+| 47 | Duplicate pages | Implementable | shipped (0.7.0) | Copies the selected pages and inserts them right after the last selected page in a new file; the originals and their resources are untouched. |
 
 ## Tier 2 - Annotations and forms
 
@@ -52,7 +54,7 @@ complete in the UI or the README.
 
 | # | Capability | Verdict | Status | Why / caveat |
 |---|---|---|---|---|
-| 19 | Text and image stamps, watermarks, headers and footers | Implementable | shipped (0.3.0) | Text lines, image stamps, diagonal watermarks with angle and opacity, headers, footers and {date} lines draw on one page, a range or every page, upright on /Rotate 90, 180 and 270 pages. |
+| 19 | Text and image stamps, watermarks, headers and footers | Implementable | shipped (0.3.0) | Text lines, image stamps, diagonal watermarks with angle and opacity, headers, footers and {date} lines draw on one page, a range, every page, or a page through the end, with an optional "Skip page 1" for covers (0.7.0). Upright on /Rotate 90, 180 and 270 pages. |
 | 20 | Page numbering and Bates stamping | Implementable | partially shipped (0.2.0) | Page numbers ship as a {page}/{pages} template with start page and start number; Bates zero-padding (ABC-000123) is not implemented yet. |
 | 21 | Digital signing with a certificate (PAdES / PKCS#7) | Partial | planned | A signature field and byte-range digest can be written, but CMS signing needs a crypto stack and a certificate the user owns, so it is a deliberate later step. |
 | 22 | Verify an existing signature | Boundary | - | Verification needs byte-range digest hashing plus a trust store and revocation checks; no JS library provides the PDF signing model. |
@@ -96,10 +98,10 @@ complete in the UI or the README.
 
 ## Counts
 
-- **Implementable: 17** (8 page operations, 2 annotations/forms, 3 stamps/numbering/signature, 2 metadata, 1 page rendering, 1 question import)
+- **Implementable: 19** (10 page operations, 2 annotations/forms, 3 stamps/numbering/signature, 2 metadata, 1 page rendering, 1 question import)
 - **Partial: 12**
 - **Boundary: 16**
-- 45 rows in total.
+- 47 rows in total.
 
 ## Shipped scope
 
@@ -182,6 +184,29 @@ re-saves with object streams. The test proves the output is smaller, still parse
 pdf.js, and contains a smaller valid JPEG. If nothing can be re-encoded, or the result
 is not smaller, the UI says so and writes no file.
 
+### 0.7.0 - page surgery (rows 1, 2, 19, 46, 47)
+
+`src/pdf/split.ts`, tested in `tests/page-surgery.test.ts`: parses a range list into
+independent parts and copies each into its own document, or chunks the document every N
+pages. Tests assert part counts, the first page text of each part, short final chunks,
+open-ended ranges, overlapping parts and that the source hash never changes.
+
+`duplicatePages` in `src/pdf/ops.ts`: copies the selected pages with pdf-lib and inserts
+them after the last selected page. Tests read the text layer back to prove order
+(`Page 1, Page 2, Page 2, Page 3`).
+
+Merge now counts pages of every vault PDF before the picker opens, shows the count per
+file, and shows the running total for the chosen set, so the outcome is known before
+confirming. The merge test checks the merged text order and that both sources keep their
+hash.
+
+Rotation tests assert the `/Rotate` entry changes stepwise (270 + 90 = 0, 270 + 180 = 90)
+and that pdf.js renders the rotated page at 792x612 while its neighbour stays 612x792.
+
+Watermark and page-number tests read the text layer: the watermark appears on every
+selected page and is absent from a skipped cover; numbering with a start number prints
+real page numbers when page 1 is skipped.
+
 Known gaps that must not be described as working:
 
 - XFA forms are refused with a message (row 17); only classic AcroForm fields are read.
@@ -221,6 +246,14 @@ Known gaps that must not be described as working:
   JBIG2, ICCBased, Indexed and 1-bit images, reporting the count.
 - Metadata editing writes the Info dictionary only. An XMP packet already in the file is
   left as it was, so a viewer that prefers XMP can still show old values.
+- Duplicate always inserts the copies as one block after the last selected page; it
+  cannot interleave copies or place them at an arbitrary position (use Insert pages from
+  another PDF for that, which needs a second file).
+- Split writes each part as a separate file with no combined "also make one merged copy"
+  option, and overlapping ranges are not detected or merged.
+- Merge and split copy pages with pdf-lib, so object numbers and the file layout are
+  rewritten even though page content streams are copied as they were. Signatures that
+  cover the whole file are therefore invalidated, the same as any Acrobat save.
 - Size reduction only touches plain 8-bit DeviceRGB/DeviceGray JPEGs without a mask.
   CMYK, ICCBased, transparent and non-JPEG images are skipped rather than colour-shifted,
   and pixel dimensions are never changed (no downsampling), so a scan of large JPEGs may

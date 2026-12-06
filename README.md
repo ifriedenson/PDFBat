@@ -1,10 +1,11 @@
 # PDFBat
 
 Acrobat-style PDF tools inside Obsidian, so the vault is the only place you need to be.
-Version 0.6.0 ships **tier 1 page operations**, **tier 2 forms**, **tier 3 stamps,
-watermarks, page numbers and visual signatures**, **tier 4 text extraction and page
-images**, **turning a PDF's questions into MCQ Tracker practice notes**, and **images to
-PDF, image extraction, metadata editing and a real size reduction**.
+Version 0.7.0 ships **tier 1 page operations** (including splitting into several files
+and duplicating pages), **tier 2 forms**, **tier 3 stamps, watermarks, page numbers and
+visual signatures**, **tier 4 text extraction and page images**, **turning a PDF's
+questions into MCQ Tracker practice notes**, and **images to PDF, image extraction,
+metadata editing and a real size reduction**.
 
 ## What works today
 
@@ -13,8 +14,15 @@ Every operation reads the PDF, writes a **new file next to the original** (with 
 
 Page operations:
 
-- **Merge PDFs** - pick two or more PDFs in the order you want them.
+- **Merge PDFs** - pick two or more PDFs in the order you want them; each file shows its
+  page count and the dialog totals them before you confirm.
 - **Extract or split out pages** - choose pages or ranges; the result is a new PDF.
+- **Split into several PDFs** - a range list like `1-3, 7, 9-` writes one file per part
+  (`Report - pages 1-3.pdf`), and "every N pages" writes consecutive files with a shorter
+  last one. The dialog previews the file names before you split; existing files are never
+  overwritten.
+- **Duplicate pages** - copy the selected pages, inserted right after the last one you
+  picked, in a new file.
 - **Reorder pages** - click pages in the new order, or use the arrows.
 - **Rotate pages** - 90, 180 or 270 degrees, for any selection of pages.
 - **Delete pages** - the selected pages are removed from the copy.
@@ -96,6 +104,9 @@ Everyday document jobs:
   The notice reports how many were skipped and why.
 - **Edit document metadata** - title, author, subject, keywords, creator and producer,
   pre-filled with the current values, written to a new file.
+- **Watermarks and page numbers** - text, position, size and opacity, on every page, one
+  page, a range or a page through the end, with **Skip page 1** for covers (numbering then
+  prints real page numbers, not 1 on page 2).
 - **Reduce PDF size** - re-encodes plain JPEG images at a quality you choose and re-saves
   the file. Text, vectors and other images are copied unchanged. If no eligible image is
   found, or the result is not smaller, PDFBat writes nothing and tells you the sizes

@@ -13,7 +13,7 @@ import {
 	todayISO,
 	visualSize,
 } from "../pdf/stamp";
-import { createLabeledInput, createLabeledSelect } from "./controls";
+import { createLabeledCheckbox, createLabeledInput, createLabeledSelect } from "./controls";
 
 export type StampKind = "text" | "image" | "watermark" | "signature";
 
@@ -56,10 +56,12 @@ export class StampPanelModal extends Modal {
 	private confirmButton?: HTMLButtonElement;
 	private error = "";
 
-	private pagesMode: "all" | "single" | "range" = "all";
+	private pagesMode: "all" | "single" | "range" | "from" = "all";
 	private singlePage = 1;
 	private rangeFrom = 1;
 	private rangeTo = 1;
+	private fromPage = 1;
+	private skipFirstPage = false;
 
 	private fontSize = 11;
 	private margin = 36;
@@ -522,11 +524,46 @@ export class StampPanelModal extends Modal {
 				{ value: "all", label: `Every page (${this.options.pageCount})` },
 				{ value: "single", label: "One page" },
 				{ value: "range", label: "A range of pages" },
+				{ value: "from", label: "From a page to the end" },
 			],
 		}).onchange = (event) => {
-			this.pagesMode = (event.target as HTMLSelectElement).value as "all" | "single" | "range";
+			this.pagesMode = (event.target as HTMLSelectElement).value as
+				| "all"
+				| "single"
+				| "range"
+				| "from";
 			this.render();
 		};
+
+		if (this.pagesMode === "from") {
+			const input = createLabeledInput(section, {
+				label: "Start at page",
+				type: "number",
+				value: this.fromPage,
+				min: 1,
+				max: this.options.pageCount,
+				step: 1,
+			});
+			input.oninput = () => {
+				this.fromPage = Math.min(
+					this.options.pageCount,
+					Math.max(1, Number(input.value) || 1),
+				);
+				this.updateConfirm();
+			};
+		}
+
+		if (this.options.pageCount > 1) {
+			const skip = createLabeledCheckbox(section, {
+				label: "Skip page 1",
+				checked: this.skipFirstPage,
+				hint: "Leaves a cover page unmarked. With one page selected this marks nothing.",
+			});
+			skip.onchange = () => {
+				this.skipFirstPage = skip.checked;
+				this.updateConfirm();
+			};
+		}
 
 		if (this.pagesMode === "single") {
 			const input = createLabeledInput(section, {
@@ -688,17 +725,22 @@ export class StampPanelModal extends Modal {
 	}
 
 	private pages(): number[] {
+		let pages: number[];
 		if (this.pagesMode === "single") {
-			return [Math.min(this.options.pageCount, Math.max(1, this.singlePage)) - 1];
-		}
-		if (this.pagesMode === "range") {
+			pages = [Math.min(this.options.pageCount, Math.max(1, this.singlePage)) - 1];
+		} else if (this.pagesMode === "range") {
 			const from = Math.min(this.rangeFrom, this.rangeTo);
 			const to = Math.max(this.rangeFrom, this.rangeTo);
-			const pages: number[] = [];
+			pages = [];
 			for (let page = from; page <= to; page++) pages.push(page - 1);
-			return pages;
+		} else if (this.pagesMode === "from") {
+			const from = Math.min(this.options.pageCount, Math.max(1, this.fromPage));
+			pages = [];
+			for (let page = from; page <= this.options.pageCount; page++) pages.push(page - 1);
+		} else {
+			pages = Array.from({ length: this.options.pageCount }, (_, index) => index);
 		}
-		return Array.from({ length: this.options.pageCount }, (_, index) => index);
+		return this.skipFirstPage ? pages.filter((page) => page !== 0) : pages;
 	}
 
 	private canSubmit(): boolean {
@@ -715,6 +757,13 @@ export class StampPanelModal extends Modal {
 	}
 
 	private submit(): void {
+		if (this.pages().length === 0) {
+			this.error =
+				"Those page settings select no pages. Page 1 is skipped and it is the only page chosen.";
+			this.render();
+			return;
+		}
+
 		if (!this.canSubmit()) {
 			this.error =
 				this.kind === "image" || this.kind === "signature"
@@ -728,7 +777,8 @@ export class StampPanelModal extends Modal {
 			pages: this.pages(),
 			fontSize: this.fontSize,
 			margin: this.margin,
-			startNumber: this.startNumber,
+			// Skipping the cover should still print real page numbers, so page 2 prints "2".
+			startNumber: this.startNumber + (this.skipFirstPage ? 1 : 0),
 			font: this.font,
 			date: todayISO(),
 		};

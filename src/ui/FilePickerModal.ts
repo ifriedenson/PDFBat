@@ -8,6 +8,10 @@ export interface FilePickerOptions {
 	min?: number;
 	confirmLabel: string;
 	preselected?: TFile[];
+	/** Short note printed under a file, e.g. "12 pages". */
+	detail?: (file: TFile) => string | undefined;
+	/** Running line above the buttons describing the current selection. */
+	summary?: (chosen: TFile[]) => string;
 	onSubmit: (files: TFile[]) => void;
 }
 
@@ -19,6 +23,7 @@ export class FilePickerModal extends Modal {
 	private listEl!: HTMLElement;
 	private confirmBtn?: HTMLButtonElement;
 	private emptyEl!: HTMLElement;
+	private summaryEl?: HTMLElement;
 
 	constructor(app: App, options: FilePickerOptions) {
 		super(app);
@@ -48,6 +53,11 @@ export class FilePickerModal extends Modal {
 
 		this.emptyEl = this.contentEl.createEl("p", {
 			text: "No files in this vault.",
+			cls: "pdfbat-muted",
+		});
+
+		this.summaryEl = this.contentEl.createEl("p", {
+			text: this.options.summary ? this.options.summary(this.chosen) : "",
 			cls: "pdfbat-muted",
 		});
 
@@ -100,6 +110,8 @@ export class FilePickerModal extends Modal {
 			if (file.parent && file.parent.path !== "/") {
 				text.createDiv({ cls: "pdfbat-file-path", text: file.parent.path });
 			}
+			const detail = this.options.detail?.(file);
+			if (detail) text.createDiv({ cls: "pdfbat-file-detail", text: detail });
 
 			const activate = () => this.toggle(file);
 			row.onclick = activate;
@@ -129,6 +141,9 @@ export class FilePickerModal extends Modal {
 		if (!this.confirmBtn) return;
 		const min = this.options.min ?? 1;
 		this.confirmBtn.disabled = this.chosen.length < min;
+		if (this.summaryEl) {
+			this.summaryEl.setText(this.options.summary ? this.options.summary(this.chosen) : "");
+		}
 	}
 
 	private submit(): void {

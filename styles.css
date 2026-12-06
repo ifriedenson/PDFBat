@@ -238,6 +238,11 @@
 	white-space: nowrap;
 }
 
+.pdfbat-file-detail {
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+}
+
 .pdfbat-footer {
 	display: flex;
 	justify-content: flex-end;

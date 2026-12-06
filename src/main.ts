@@ -4,6 +4,7 @@ import {
 	Rotation,
 	countPages,
 	deletePages,
+	duplicatePages,
 	extractPages,
 	insertPages,
 	mergePdfs,
@@ -28,6 +29,8 @@ import { ExtractedText, NoteImageLink, PageText, buildNoteMarkdown, extractPdfTe
 import { CanvasFactory, renderPageImages } from "./pdf/page-images";
 import { PagePickerModal } from "./ui/PagePickerModal";
 import { FilePickerModal } from "./ui/FilePickerModal";
+import { splitPdf } from "./pdf/split";
+import { SplitModal, SplitValues } from "./ui/SplitModal";
 import { FormAction, FormModal } from "./ui/FormModal";
 import { StampKind, StampPanelModal, StampPanelTemplates } from "./ui/StampPanelModal";
 import { ExtractModal, ExtractNoteValues } from "./ui/ExtractModal";
@@ -66,6 +69,16 @@ export default class PdfBatPlugin extends Plugin {
 			id: "pdfbat-extract",
 			name: "Extract or split out pages",
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.extract(file)),
+		});
+		this.addCommand({
+			id: "pdfbat-split",
+			name: "Split into several PDFs",
+			callback: () => void this.withPdf(this.activePdf(), (file) => this.splitFile(file)),
+		});
+		this.addCommand({
+			id: "pdfbat-duplicate",
+			name: "Duplicate pages",
+			callback: () => void this.withPdf(this.activePdf(), (file) => this.duplicate(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-reorder",
@@ -161,6 +174,8 @@ export default class PdfBatPlugin extends Plugin {
 				const pageItems: [string, () => void][] = [
 					["Merge with other PDFs\u2026", () => void this.merge(file)],
 					["Extract or split out pages\u2026", () => void this.extract(file)],
+					["Split into several PDFs\u2026", () => void this.splitFile(file)],
+					["Duplicate pages\u2026", () => void this.duplicate(file)],
 					["Reorder pages\u2026", () => void this.reorder(file)],
 					["Rotate pages\u2026", () => void this.rotate(file)],
 					["Delete pages\u2026", () => void this.deletePagesIn(file)],
@@ -286,14 +301,37 @@ export default class PdfBatPlugin extends Plugin {
 			new Notice("PDFBat: merging needs at least two PDFs in the vault.");
 			return;
 		}
+		const counts = new Map<string, number>();
+		await Promise.all(
+			files.map(async (file) => {
+				try {
+					counts.set(file.path, await countPages(await this.bytes(file)));
+				} catch {
+					counts.set(file.path, -1);
+				}
+			}),
+		);
+		const unreadable = files.filter((file) => (counts.get(file.path) ?? -1) < 0).length;
 		new FilePickerModal(this.app, {
 			title: "Merge PDFs",
-			description: "Pick the PDFs in the order you want them. A new file is created next to the first one.",
+			description: `Pick the PDFs in the order you want them. A new file is created next to the first one.${unreadable ? ` ${unreadable} file${unreadable === 1 ? " could" : "s could"} not be read and will fail if picked.` : ""}`,
 			files,
 			multi: true,
 			min: 2,
 			confirmLabel: "Merge",
 			preselected: active ? [active] : [],
+			detail: (file) => {
+				const pages = counts.get(file.path) ?? -1;
+				return pages < 0 ? "could not be read" : `${pages} page${pages === 1 ? "" : "s"}`;
+			},
+			summary: (chosen) => {
+				if (chosen.length === 0) return "Click PDFs to add them in order.";
+				const total = chosen.reduce(
+					(sum, file) => sum + Math.max(0, counts.get(file.path) ?? 0),
+					0,
+				);
+				return `${chosen.length} PDF${chosen.length === 1 ? "" : "s"}, ${total} page${total === 1 ? "" : "s"} in total.`;
+			},
 			onSubmit: (chosen) => void this.runMerge(chosen),
 		}).open();
 	}
@@ -437,6 +475,72 @@ export default class PdfBatPlugin extends Plugin {
 							this.folderOf(file),
 							file.basename,
 							`${describePageLabel(result.pages)} removed`,
+							output,
+						);
+						new Notice(`PDFBat: created ${saved.name}`);
+						await this.open(saved);
+					} catch (error) {
+						this.fail(error);
+					}
+				})(),
+			}).open();
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async splitFile(file: TFile): Promise<void> {
+		try {
+			const bytes = await this.bytes(file);
+			const pageCount = await countPages(bytes);
+			new SplitModal(this.app, {
+				fileName: file.name,
+				pageCount,
+				baseName: file.basename,
+				defaultFolder: this.folderOf(file),
+				onSubmit: (values) => void this.runSplit(file, bytes, values),
+			}).open();
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async runSplit(file: TFile, bytes: Uint8Array, values: SplitValues): Promise<void> {
+		try {
+			const outputs = await splitPdf(bytes, values.parts);
+			const folder = normalizeFolder(values.folder) || this.folderOf(file);
+			if (folder) await this.ensureFolder(folder);
+			const created: string[] = [];
+			for (const output of outputs) {
+				const saved = await this.saveNextTo(folder, file.basename, output.label, output.bytes);
+				created.push(saved.name);
+			}
+			new Notice(
+				`PDFBat: created ${created.length} file${created.length === 1 ? "" : "s"}: ${created.join(", ")}`,
+				10000,
+			);
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async duplicate(file: TFile): Promise<void> {
+		try {
+			const bytes = await this.bytes(file);
+			const pageCount = await countPages(bytes);
+			new PagePickerModal(this.app, {
+				title: `Duplicate pages in ${file.name}`,
+				description: `${pageCount} pages. The copies are inserted right after the last page you pick, in a new file.`,
+				pageCount,
+				mode: "select",
+				confirmLabel: "Duplicate",
+				onSubmit: (result) => void (async () => {
+					try {
+						const output = await duplicatePages(bytes, result.pages);
+						const saved = await this.saveNextTo(
+							this.folderOf(file),
+							file.basename,
+							`${describePageLabel(result.pages)} duplicated`,
 							output,
 						);
 						new Notice(`PDFBat: created ${saved.name}`);
