@@ -14,10 +14,25 @@ import { PdfOpError } from "./ops";
 export interface PdfTextItem {
 	str: string;
 	transform: number[];
+	width?: number;
+	height?: number;
 	hasEOL?: boolean;
 }
 
+export interface PdfOutlineItem {
+	title: string;
+	dest?: string | unknown[] | null;
+	items?: PdfOutlineItem[];
+}
+
 export interface PdfAnnotationProxy {
+	subtype?: string;
+	rect?: number[];
+	/** pdf.js exposes the comment text as contentsObj.str on annotation data. */
+	contents?: string | { str?: string };
+	contentsObj?: { str?: string };
+	color?: number[];
+	title?: string;
 	fieldName?: string;
 	fieldType?: string;
 	fieldValue?: unknown;
@@ -43,6 +58,9 @@ export interface PdfDocumentProxy {
 	numPages: number;
 	getPage(pageNumber: number): Promise<PdfPageProxy>;
 	getMetadata(): Promise<{ info?: { Title?: string; Author?: string } }>;
+	getOutline(): Promise<PdfOutlineItem[] | null>;
+	getDestination(id: string): Promise<unknown[] | null>;
+	getPageIndex(ref: unknown): Promise<number>;
 	destroy(): Promise<void>;
 }
 

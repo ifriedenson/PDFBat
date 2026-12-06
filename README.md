@@ -1,11 +1,12 @@
 # PDFBat
 
 Acrobat-style PDF tools inside Obsidian, so the vault is the only place you need to be.
-Version 0.9.0 ships **tier 1 page operations** (splitting, duplicating and cropping
+Version 0.10.0 ships **tier 1 page operations** (splitting, duplicating and cropping
 pages), **tier 2 forms with validation and flattening**, **tier 3 stamps, watermarks,
-page numbers and visual signatures**, **tier 4 text extraction and page images**,
-**turning a PDF's questions into MCQ Tracker practice notes**, and **images to PDF, image
-extraction, metadata editing and a real size reduction**.
+page numbers and visual signatures**, **tier 4 text extraction, page images and
+annotations**, **outline and highlight notes for studying**, **turning a PDF's questions
+into MCQ Tracker practice notes**, and **images to PDF, image extraction, metadata
+editing and a real size reduction**.
 
 ## What works today
 
@@ -117,6 +118,17 @@ Everyday document jobs:
 - **Watermarks and page numbers** - text, position, size and opacity, on every page, one
   page, a range or a page through the end, with **Skip page 1** for covers (numbering then
   prints real page numbers, not 1 on page 2).
+- **Highlight or annotate** - tick whole lines from the text layer (no unreliable drag
+  selection), then highlight, underline or strike out in yellow, green, pink or blue with
+  an optional note. Sticky notes and free text boxes can be placed by position, and the
+  dialog lists annotations the file already has. Marks are real PDF annotations in a new
+  copy.
+- **Extract outline to a note** - writes a nested Markdown list from the PDF's bookmarks,
+  each heading linked to `file.pdf#page=N`. If there are no bookmarks you can guess
+  headings from font size and numbering, clearly labelled as a guess, or write a note
+  saying there is none.
+- **Write highlights summary** - one Markdown list of every annotation with its page,
+  colour, quoted text and note, ready to paste into study notes.
 - **Reduce PDF size** - re-encodes plain JPEG images at a quality you choose and re-saves
   the file. Text, vectors and other images are copied unchanged. If no eligible image is
   found, or the result is not smaller, PDFBat writes nothing and tells you the sizes

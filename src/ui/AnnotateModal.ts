@@ -1,0 +1,354 @@
+import { App, Modal } from "obsidian";
+import {
+	ANNOTATION_COLORS,
+	AnnotationColor,
+	MarkStyle,
+	PdfAnnotationRecord,
+	TextLineInfo,
+} from "../pdf/annotate";
+import { POSITION_LABELS, StampPosition } from "../pdf/stamp";
+import { createLabeledInput, createLabeledSelect } from "./controls";
+
+export type AnnotateMode = "text" | "note" | "freetext";
+
+export type AnnotateValues =
+	| { kind: "text"; style: MarkStyle; color: AnnotationColor; note: string; lines: TextLineInfo[] }
+	| {
+			kind: "note";
+			page: number;
+			text: string;
+			color: AnnotationColor;
+			position: StampPosition;
+	  }
+	| {
+			kind: "freetext";
+			page: number;
+			text: string;
+			color: AnnotationColor;
+			position: StampPosition;
+			width: number;
+			height: number;
+	  };
+
+export interface AnnotateModalOptions {
+	fileName: string;
+	pageCount: number;
+	lines: TextLineInfo[];
+	existing: PdfAnnotationRecord[];
+	onSubmit: (values: AnnotateValues) => void;
+}
+
+const STYLE_LABELS: Record<MarkStyle, string> = {
+	highlight: "Highlight",
+	underline: "Underline",
+	strikeout: "Strike out",
+};
+
+export class AnnotateModal extends Modal {
+	private options: AnnotateModalOptions;
+	private mode: AnnotateMode = "text";
+	private page = 1;
+	private style: MarkStyle = "highlight";
+	private color: AnnotationColor = "yellow";
+	private note = "";
+	private noteText = "";
+	private notePosition: StampPosition = "top-right";
+	private boxPosition: StampPosition = "top-left";
+	private boxWidth = 200;
+	private boxHeight = 90;
+	private selected = new Set<string>();
+	private bodyEl!: HTMLElement;
+	private errorEl!: HTMLElement;
+
+	constructor(app: App, options: AnnotateModalOptions) {
+		super(app);
+		this.options = options;
+	}
+
+	override onOpen(): void {
+		this.modalEl.addClass("pdfbat-modal");
+		this.titleEl.setText("Highlight or annotate");
+
+		this.contentEl.createEl("p", {
+			text: `${this.options.fileName}: marks are written as real PDF annotations into a new copy. Select whole lines from the text layer rather than dragging, so every mark lands on the words you chose.`,
+			cls: "pdfbat-description",
+		});
+
+		this.bodyEl = this.contentEl.createDiv({ cls: "pdfbat-form-body" });
+		this.render();
+
+		this.errorEl = this.contentEl.createEl("p", { text: "", cls: "pdfbat-error" });
+		this.errorEl.setAttribute("role", "alert");
+
+		const footer = this.contentEl.createDiv({ cls: "pdfbat-footer" });
+		const cancel = footer.createEl("button", { text: "Cancel", cls: "pdfbat-button" });
+		cancel.type = "button";
+		cancel.onclick = () => this.close();
+
+		const confirm = footer.createEl("button", {
+			text: "Annotate a new copy",
+			cls: "pdfbat-button mod-cta",
+		});
+		confirm.type = "button";
+		confirm.onclick = () => this.submit();
+	}
+
+	override onClose(): void {
+		this.contentEl.empty();
+	}
+
+	private render(): void {
+		this.bodyEl.empty();
+		createLabeledSelect(this.bodyEl, {
+			label: "What to add",
+			value: this.mode,
+			choices: [
+				{ value: "text", label: "Mark text: highlight, underline or strike out" },
+				{ value: "note", label: "A sticky note at a position" },
+				{ value: "freetext", label: "A free text box" },
+			],
+		}).onchange = (event) => {
+			this.mode = (event.target as HTMLSelectElement).value as AnnotateMode;
+			this.render();
+		};
+
+		if (this.mode === "text") this.renderTextMode();
+		else this.renderBoxMode(this.mode === "note" ? "note" : "freetext");
+	}
+
+	private renderTextMode(): void {
+		const grid = this.bodyEl.createDiv({ cls: "pdfbat-grid-fields" });
+		const pageInput = createLabeledInput(grid, {
+			label: "Page",
+			type: "number",
+			value: this.page,
+			min: 1,
+			max: this.options.pageCount,
+			step: 1,
+			hint: `${this.options.pageCount} page${this.options.pageCount === 1 ? "" : "s"}`,
+		});
+		pageInput.oninput = () => {
+			this.page = Math.min(this.options.pageCount, Math.max(1, Number(pageInput.value) || 1));
+			this.render();
+		};
+
+		createLabeledSelect(grid, {
+			label: "Style",
+			value: this.style,
+			choices: (Object.keys(STYLE_LABELS) as MarkStyle[]).map((style) => ({
+				value: style,
+				label: STYLE_LABELS[style],
+			})),
+		}).onchange = (event) => {
+			this.style = (event.target as HTMLSelectElement).value as MarkStyle;
+		};
+
+		createLabeledSelect(grid, {
+			label: "Colour",
+			value: this.color,
+			choices: (Object.keys(ANNOTATION_COLORS) as AnnotationColor[]).map((color) => ({
+				value: color,
+				label: ANNOTATION_COLORS[color].label,
+			})),
+		}).onchange = (event) => {
+			this.color = (event.target as HTMLSelectElement).value as AnnotationColor;
+		};
+
+		const pageLines = this.options.lines.filter((line) => line.page === this.page);
+		const list = this.bodyEl.createDiv({ cls: "pdfbat-line-list" });
+		if (pageLines.length === 0) {
+			list.createEl("p", {
+				text: "This page has no selectable text lines (it may be a scan). Use a sticky note or a text box instead.",
+				cls: "pdfbat-muted",
+			});
+		} else {
+			const all = list.createDiv({ cls: "pdfbat-readonly-row" });
+			const allToggle = all.createEl("input", { cls: "pdfbat-checkbox" });
+			allToggle.type = "checkbox";
+			allToggle.id = "pdfbat-lines-all";
+			allToggle.checked = pageLines.every((line) => this.selected.has(this.lineKey(line)));
+			const allLabel = all.createEl("label", {
+				cls: "pdfbat-choice-label",
+				text: `Select all ${pageLines.length} lines on page ${this.page}`,
+			});
+			allLabel.htmlFor = allToggle.id;
+			allToggle.onchange = () => {
+				for (const line of pageLines) {
+					if (allToggle.checked) this.selected.add(this.lineKey(line));
+					else this.selected.delete(this.lineKey(line));
+				}
+				this.render();
+			};
+
+			for (const line of pageLines) {
+				const row = list.createDiv({ cls: "pdfbat-choice" });
+				const input = row.createEl("input", { cls: "pdfbat-checkbox" });
+				input.type = "checkbox";
+				input.id = `pdfbat-line-${this.page}-${line.index}`;
+				input.checked = this.selected.has(this.lineKey(line));
+				input.onchange = () => {
+					if (input.checked) this.selected.add(this.lineKey(line));
+					else this.selected.delete(this.lineKey(line));
+				};
+
+				const label = row.createEl("label", { cls: "pdfbat-choice-label", text: line.text });
+				label.htmlFor = input.id;
+			}
+		}
+
+		createLabeledInput(this.bodyEl, {
+			label: "Note (optional)",
+			value: this.note,
+			placeholder: "Why this matters",
+			hint: "Attached to every mark as the annotation comment.",
+		}).oninput = (event) => {
+			this.note = (event.target as HTMLInputElement).value;
+		};
+
+		this.renderExisting();
+	}
+
+	private lineKey(line: TextLineInfo): string {
+		return `${line.page}:${line.index}`;
+	}
+
+	private renderBoxMode(kind: "note" | "freetext"): void {
+		const grid = this.bodyEl.createDiv({ cls: "pdfbat-grid-fields" });
+		const pageInput = createLabeledInput(grid, {
+			label: "Page",
+			type: "number",
+			value: this.page,
+			min: 1,
+			max: this.options.pageCount,
+			step: 1,
+		});
+		pageInput.oninput = () => {
+			this.page = Math.min(this.options.pageCount, Math.max(1, Number(pageInput.value) || 1));
+		};
+
+		createLabeledSelect(grid, {
+			label: "Position",
+			value: kind === "note" ? this.notePosition : this.boxPosition,
+			choices: (Object.keys(POSITION_LABELS) as StampPosition[]).map((position) => ({
+				value: position,
+				label: POSITION_LABELS[position],
+			})),
+		}).onchange = (event) => {
+			const value = (event.target as HTMLSelectElement).value as StampPosition;
+			if (kind === "note") this.notePosition = value;
+			else this.boxPosition = value;
+		};
+
+		createLabeledSelect(grid, {
+			label: "Colour",
+			value: this.color,
+			choices: (Object.keys(ANNOTATION_COLORS) as AnnotationColor[]).map((color) => ({
+				value: color,
+				label: ANNOTATION_COLORS[color].label,
+			})),
+		}).onchange = (event) => {
+			this.color = (event.target as HTMLSelectElement).value as AnnotationColor;
+		};
+
+		if (kind === "freetext") {
+			const size = this.bodyEl.createDiv({ cls: "pdfbat-grid-fields" });
+			const width = createLabeledInput(size, {
+				label: "Width (pt)",
+				type: "number",
+				value: this.boxWidth,
+				min: 40,
+				max: 560,
+				step: 10,
+			});
+			width.oninput = () => {
+				this.boxWidth = Math.min(560, Math.max(40, Number(width.value) || this.boxWidth));
+			};
+			const height = createLabeledInput(size, {
+				label: "Height (pt)",
+				type: "number",
+				value: this.boxHeight,
+				min: 30,
+				max: 400,
+				step: 10,
+			});
+			height.oninput = () => {
+				this.boxHeight = Math.min(400, Math.max(30, Number(height.value) || this.boxHeight));
+			};
+		}
+
+		createLabeledInput(this.bodyEl, {
+			label: kind === "note" ? "Note text" : "Text box contents",
+			value: this.noteText,
+			placeholder: kind === "note" ? "Check this paragraph" : "Write here",
+			hint:
+				kind === "note"
+					? "A sticky note icon is placed at the chosen position."
+					: "Drawn with Helvetica, so standard Latin text only.",
+		}).oninput = (event) => {
+			this.noteText = (event.target as HTMLInputElement).value;
+		};
+
+		this.renderExisting();
+	}
+
+	private renderExisting(): void {
+		const section = this.bodyEl.createDiv({ cls: "pdfbat-stamp-section" });
+		section.createEl("h3", { cls: "pdfbat-order-heading", text: "Annotations already in this file" });
+		if (this.options.existing.length === 0) {
+			section.createEl("p", { text: "None yet.", cls: "pdfbat-muted" });
+			return;
+		}
+		const list = section.createDiv({ cls: "pdfbat-annotation-list" });
+		for (const record of this.options.existing) {
+			const text = record.quote || record.contents || "(no text)";
+			list.createEl("p", {
+				text: `Page ${record.page} - ${record.subtype}: ${text}`,
+				cls: "pdfbat-muted",
+			});
+		}
+	}
+
+	private submit(): void {
+		if (this.mode === "text") {
+			const lines = this.options.lines.filter((line) => this.selected.has(this.lineKey(line)));
+			if (lines.length === 0) {
+				this.errorEl.setText("Tick at least one line to mark.");
+				return;
+			}
+			this.options.onSubmit({
+				kind: "text",
+				style: this.style,
+				color: this.color,
+				note: this.note,
+				lines,
+			});
+		} else if (this.mode === "note") {
+			if (this.noteText.trim().length === 0) {
+				this.errorEl.setText("Type the note first.");
+				return;
+			}
+			this.options.onSubmit({
+				kind: "note",
+				page: this.page,
+				text: this.noteText,
+				color: this.color,
+				position: this.notePosition,
+			});
+		} else {
+			if (this.noteText.trim().length === 0) {
+				this.errorEl.setText("Type the text box contents first.");
+				return;
+			}
+			this.options.onSubmit({
+				kind: "freetext",
+				page: this.page,
+				text: this.noteText,
+				color: this.color,
+				position: this.boxPosition,
+				width: this.boxWidth,
+				height: this.boxHeight,
+			});
+		}
+		this.close();
+	}
+}

@@ -20,6 +20,17 @@ import {
 import { StampOptions, pageGeometry, stampPages, todayISO } from "./pdf/stamp";
 import { CropInput, cropPages } from "./pdf/crop";
 import {
+	addStickyNote,
+	addTextBox,
+	addTextMarks,
+	annotationsMarkdown,
+	positionPoint,
+	positionRect,
+	readAnnotations,
+	readTextLines,
+} from "./pdf/annotate";
+import { OutlineEntry, guessHeadings, headingsToOutline, outlineMarkdown, readOutline } from "./pdf/outline";
+import {
 	describePageLabel,
 	pageImageName,
 	uniqueFileName,
@@ -40,6 +51,8 @@ import {
 	StampPanelTemplates,
 } from "./ui/StampPanelModal";
 import { CropModal, CropValues } from "./ui/CropModal";
+import { AnnotateModal, AnnotateValues } from "./ui/AnnotateModal";
+import { OutlineModal, OutlineMode } from "./ui/OutlineModal";
 import { ExtractModal, ExtractNoteValues } from "./ui/ExtractModal";
 import { PageImagesModal, PageImagesValues } from "./ui/PageImagesModal";
 import { parseQuestions, pagesFromMarkdown } from "./questions/parse";
@@ -122,6 +135,21 @@ export default class PdfBatPlugin extends Plugin {
 			id: "pdfbat-crop",
 			name: "Crop pages",
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.crop(file)),
+		});
+		this.addCommand({
+			id: "pdfbat-annotate",
+			name: "Highlight or annotate text",
+			callback: () => void this.withPdf(this.activePdf(), (file) => this.annotate(file)),
+		});
+		this.addCommand({
+			id: "pdfbat-outline",
+			name: "Extract the outline to a note",
+			callback: () => void this.withPdf(this.activePdf(), (file) => this.extractOutline(file)),
+		});
+		this.addCommand({
+			id: "pdfbat-highlights",
+			name: "Write a highlights summary note",
+			callback: () => void this.withPdf(this.activePdf(), (file) => this.writeHighlights(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-form-fill",
@@ -215,6 +243,9 @@ export default class PdfBatPlugin extends Plugin {
 						() => void this.openStampPanel(file, { kind: "image" }),
 					],
 					["Sign a PDF\u2026", () => void this.openStampPanel(file, { kind: "signature" })],
+					["Highlight or annotate\u2026", () => void this.annotate(file)],
+					["Extract outline to a note\u2026", () => void this.extractOutline(file)],
+					["Write highlights summary\u2026", () => void this.writeHighlights(file)],
 					["Extract text to a Markdown note\u2026", () => void this.extractText(file)],
 					["Export pages as images\u2026", () => void this.exportPages(file)],
 					["Turn into MCQ Tracker questions\u2026", () => void this.toQuestions(file)],
@@ -511,6 +542,159 @@ export default class PdfBatPlugin extends Plugin {
 		} catch (error) {
 			this.fail(error);
 		}
+	}
+
+	private async annotate(file: TFile): Promise<void> {
+		try {
+			const bytes = await this.bytes(file);
+			const [lines, existing, pageCount] = await Promise.all([
+				readTextLines(bytes),
+				readAnnotations(bytes),
+				countPages(bytes),
+			]);
+			new AnnotateModal(this.app, {
+				fileName: file.name,
+				pageCount,
+				lines,
+				existing,
+				onSubmit: (values) => void this.runAnnotate(file, bytes, values),
+			}).open();
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async runAnnotate(
+		file: TFile,
+		bytes: Uint8Array,
+		values: AnnotateValues,
+	): Promise<void> {
+		try {
+			let output: Uint8Array;
+			let count = 1;
+			let label = "annotated";
+
+			if (values.kind === "text") {
+				output = await addTextMarks(
+					bytes,
+					values.lines.map((line) => ({
+						page: line.page,
+						rect: line.rect,
+						quads: line.quads,
+						quote: line.text,
+					})),
+					values.style,
+					values.color,
+					values.note,
+				);
+				count = values.lines.length;
+				label = values.style === "highlight" ? "highlighted" : "annotated";
+			} else if (values.kind === "note") {
+				const geometry = (await pageGeometry(bytes))[values.page - 1];
+				if (!geometry) throw new PdfOpError(`Page ${values.page} does not exist.`);
+				const point = positionPoint(geometry.width, geometry.height, values.position);
+				output = await addStickyNote(bytes, values.page, point, values.text, values.color);
+			} else {
+				const geometry = (await pageGeometry(bytes))[values.page - 1];
+				if (!geometry) throw new PdfOpError(`Page ${values.page} does not exist.`);
+				const box = positionRect(
+					geometry.width,
+					geometry.height,
+					values.position,
+					values.width,
+					values.height,
+				);
+				output = await addTextBox(bytes, values.page, box, values.text, values.color);
+			}
+
+			const saved = await this.saveNextTo(this.folderOf(file), file.basename, label, output);
+			new Notice(
+				`PDFBat: added ${count} annotation${count === 1 ? "" : "s"} to ${saved.name}`,
+			);
+			await this.open(saved);
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private countOutline(entries: OutlineEntry[]): number {
+		return entries.reduce((sum, entry) => sum + 1 + this.countOutline(entry.children), 0);
+	}
+
+	private async extractOutline(file: TFile): Promise<void> {
+		try {
+			const bytes = await this.bytes(file);
+			const outline = await readOutline(bytes);
+			const headings = outline.length === 0 ? await guessHeadings(bytes) : [];
+			new OutlineModal(this.app, {
+				fileName: file.name,
+				bookmarkCount: this.countOutline(outline),
+				headingCount: headings.length,
+				onSubmit: (mode) => void this.writeOutline(file, outline, headings, mode),
+			}).open();
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async writeOutline(
+		file: TFile,
+		outline: OutlineEntry[],
+		headings: Awaited<ReturnType<typeof guessHeadings>>,
+		mode: OutlineMode,
+	): Promise<void> {
+		try {
+			const markdown =
+				mode === "bookmarks"
+					? outlineMarkdown(file.name, outline)
+					: mode === "guess"
+						? outlineMarkdown(file.name, headingsToOutline(headings), { guessed: true })
+						: outlineMarkdown(file.name, [], { none: true });
+			const saved = await this.saveMarkdownNextTo(
+				this.folderOf(file),
+				file.basename,
+				"outline",
+				markdown,
+			);
+			new Notice(`PDFBat: wrote ${saved.name}`);
+			await this.open(saved);
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async writeHighlights(file: TFile): Promise<void> {
+		try {
+			const records = await readAnnotations(await this.bytes(file));
+			if (records.length === 0) {
+				new Notice("PDFBat: this PDF has no annotations, so there is nothing to summarise.");
+				return;
+			}
+			const saved = await this.saveMarkdownNextTo(
+				this.folderOf(file),
+				file.basename,
+				"highlights",
+				annotationsMarkdown(file.name, records),
+			);
+			new Notice(
+				`PDFBat: listed ${records.length} annotation${records.length === 1 ? "" : "s"} in ${saved.name}`,
+			);
+			await this.open(saved);
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async saveMarkdownNextTo(
+		folder: string,
+		baseName: string,
+		label: string,
+		markdown: string,
+	): Promise<TFile> {
+		const join = (name: string) => normalizePath(folder ? `${folder}/${name}` : name);
+		const exists = (name: string) => Boolean(this.app.vault.getAbstractFileByPath(join(name)));
+		const name = uniqueFileName(baseName, label, "md", exists);
+		return this.app.vault.create(join(name), markdown);
 	}
 
 	private async crop(file: TFile): Promise<void> {

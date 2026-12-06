@@ -36,12 +36,14 @@ complete in the UI or the README.
 | 46 | Split into several files | Implementable | shipped (0.7.0) | A range list ("1-3, 7, 9-", open ends allowed) gives one new PDF per part; "every N pages" gives consecutive files with a short last one. Overlapping parts are kept as separate files rather than merged. |
 | 47 | Duplicate pages | Implementable | shipped (0.7.0) | Copies the selected pages and inserts them right after the last selected page in a new file; the originals and their resources are untouched. |
 | 48 | Flatten filled form fields | Implementable | shipped (0.8.0) | pdf-lib redraws each field appearance, places it in the page content and removes the interactive fields. Tests flatten a form with every field kind and prove pdf.js reads the typed answer from the flattened page text with no annotations left. |
+| 49 | Extract the PDF outline to a Markdown note | Implementable | shipped (0.10.0) | pdf.js reads the real bookmark tree and resolves each destination to a page; the note keeps the nesting and links each heading to `file.pdf#page=N`. When there are no bookmarks, headings can be guessed from font size and numbering, clearly labelled as a guess, or the note can say there is none. |
+| 50 | Write a highlights summary note | Implementable | shipped (0.10.0) | Lists every annotation with its page, subtype, colour, quoted text and attached note. PDFBat's own marks store the selected text in a custom key so the quote survives alongside a note; other annotations use their comment text. |
 
 ## Tier 2 - Annotations and forms
 
 | # | Capability | Verdict | Status | Why / caveat |
 |---|---|---|---|---|
-| 10 | Add highlights, sticky notes, ink and text boxes | Implementable | planned | Annotations are dictionaries with fixed keys; pdf-lib can draw the marks directly into page content. |
+| 10 | Add highlights, sticky notes and text boxes | Implementable | shipped (0.10.0) | Text is picked per line from the pdf.js text layer (not by drag), then written as real Highlight/Underline/StrikeOut annotations with rects, quad points, one of four colours and an optional note. Sticky notes and FreeText boxes with a generated appearance are written too, and existing annotations are listed in the dialog. |
 | 11 | Edit or delete annotations made elsewhere | Partial | planned | Their objects can be found and removed, but third-party authoring apps use private keys and appearance streams we cannot faithfully regenerate. |
 | 12 | Flatten annotations into page content | Partial | planned | Already-drawn appearances can be reused, but appearance streams that rely on viewer widgets or fonts we cannot resolve stay as annotations. |
 | 13 | True redaction (remove the text under a black box) | Boundary | - | Removing content means parsing and rewriting the page content stream and every image XObject it draws, which no JS library provides; a black rectangle leaves the text extractable and is cosmetic only. |
@@ -99,10 +101,10 @@ complete in the UI or the README.
 
 ## Counts
 
-- **Implementable: 20** (10 page operations, 3 annotations/forms, 3 stamps/numbering/signature, 2 metadata, 1 page rendering, 1 question import)
+- **Implementable: 22** (10 page operations, 3 annotations/forms, 3 stamps/numbering/signature, 2 metadata, 1 page rendering, 1 question import, 2 study notes)
 - **Partial: 12**
 - **Boundary: 16**
-- 48 rows in total.
+- 50 rows in total.
 
 ## Shipped scope
 
@@ -249,6 +251,26 @@ Password protection was investigated and stays a Boundary (row 34): pdf-lib has 
 encryption writer, only a decrypt path, and the bundle contains no other pure-JS PDF
 writer. No library was added.
 
+### 0.10.0 - studying a PDF (rows 10, 49, 50)
+
+`src/pdf/annotate.ts`, tested in `tests/annotate.test.ts`: groups pdf.js text runs into
+lines with page-space rectangles, then writes Highlight, Underline and StrikeOut
+annotations with /Rect, /QuadPoints, /C and an optional /Contents note, plus a Text
+sticky note and a FreeText box with a generated appearance stream. The tests round-trip
+these through pdf.js's annotation layer: subtype, rect, colour and contents, and the
+source SHA-256 never changes.
+
+The annotate dialog deliberately does not offer drag selection. It lists the text layer
+per page and the user ticks whole lines, so a mark cannot land on the wrong words. It
+also lists annotations already in the file.
+
+`src/pdf/outline.ts`, tested in `tests/outline.test.ts`: reads the real bookmark tree
+with page destinations, writes nested Markdown links, and can guess headings by
+font size and numbering when there are no bookmarks, with a banner saying it is a guess.
+
+`annotationsMarkdown` writes the highlights summary: page, subtype, colour, quote and
+note for every annotation.
+
 Known gaps that must not be described as working:
 
 - XFA forms are refused with a message (row 17); only classic AcroForm fields are read.
@@ -300,6 +322,17 @@ Known gaps that must not be described as working:
   flattened as their existing appearance.
 - Required is enforced only by the fill dialog, not written into the PDF, so another
   viewer will not refuse the saved copy.
+- Highlights mark whole text lines, not arbitrary character selections: there is no
+  drag-selection or word-level picking, so a single marked word must be its own line in
+  the text layer. Scans without a text layer cannot be highlighted; use a sticky note.
+- PDFBat's marks are annotations, not page content: viewers that ignore annotations show
+  nothing, and rows 11-12 (editing/flattening foreign annotations) are still open.
+- Free text boxes are drawn with Helvetica in a generated appearance, so non-Latin text
+  is refused, and a viewer that regenerates the appearance may lay it out differently.
+- The quote for a foreign highlight is whatever its comment text says; PDFBat cannot
+  reliably recover the text under another app's quad points.
+- Guessed headings are a heuristic on font size and numbering. They are labelled as a
+  guess in the note and are never claimed to be the real outline.
 - Cropping is not redaction. The hidden text, images and annotations outside the
   CropBox are still in the file and can be selected, copied or extracted; use a real
   redaction tool if content must be removed.
