@@ -43,6 +43,43 @@ export function describePageLabel(pages: number[], maxLength = 40): string {
 }
 
 /**
+ * "page-01.png" style names, zero-padded so they sort correctly in a folder.
+ */
+export function pageImageName(page: number, pageCount: number, extension: string): string {
+	const digits = Math.max(2, String(Math.max(1, pageCount)).length);
+	return `page-${String(page).padStart(digits, "0")}.${extension}`;
+}
+
+/** "Base - label" with a "(1)", "(2)" ... suffix until the folder name is free. */
+export function uniqueFolderName(
+	base: string,
+	label: string,
+	exists: (name: string) => boolean,
+): string {
+	const stem = `${sanitizeBase(base)} - ${sanitizeLabel(label)}`;
+	for (let attempt = 0; attempt < 1000; attempt++) {
+		const name = `${stem}${attempt === 0 ? "" : ` (${attempt})`}`;
+		if (!exists(name)) return name;
+	}
+	throw new Error(`Could not find a free folder name for "${stem}".`);
+}
+
+/** Add "(1)", "(2)" ... before the extension until the file name is free. */
+export function uniqueFileNameInFolder(
+	name: string,
+	exists: (name: string) => boolean,
+): string {
+	const dot = name.lastIndexOf(".");
+	const stem = dot > 0 ? name.slice(0, dot) : name;
+	const extension = dot > 0 ? name.slice(dot + 1) : "";
+	for (let attempt = 0; attempt < 1000; attempt++) {
+		const candidate = `${stem}${attempt === 0 ? "" : ` (${attempt})`}${extension ? `.${extension}` : ""}`;
+		if (!exists(candidate)) return candidate;
+	}
+	throw new Error(`Could not find a free file name for "${name}".`);
+}
+
+/**
  * Build "Base - label.ext" and add a "(1)", "(2)", ... suffix until the name is free.
  * `exists` is injected so the naming rule can be tested without a vault.
  */

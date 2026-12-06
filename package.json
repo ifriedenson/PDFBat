@@ -1,6 +1,6 @@
 {
   "name": "pdf-bat",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Acrobat-style PDF page tools inside Obsidian.",
   "main": "main.js",
   "scripts": {
@@ -20,9 +20,11 @@
   "author": "Isaac Friedenson",
   "license": "MIT",
   "dependencies": {
-    "pdf-lib": "^1.17.1"
+    "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "^3.11.174"
   },
   "devDependencies": {
+    "@napi-rs/canvas": "^1.2.1",
     "@types/node": "^20.14.10",
     "esbuild": "^0.23.0",
     "obsidian": "^1.7.2",

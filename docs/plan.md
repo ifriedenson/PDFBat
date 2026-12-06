@@ -30,7 +30,7 @@ complete in the UI or the README.
 | 6 | Insert pages from another PDF | Implementable | shipped | Pages are copied in from a second document at a chosen index. |
 | 7 | Crop / change page boxes (MediaBox, CropBox, BleedBox) | Implementable | planned | Page boxes are plain rectangles; trimming is box maths. |
 | 8 | N-up, booklet and poster imposition | Partial | planned | Needs a layout engine that transforms and places page content streams (XObjects) with correct scaling; doable but it is a small typesetter, not a toggle. |
-| 9 | Page thumbnails in the picker | Partial | planned | Requires rasterising pages with pdf.js plus a worker, which roughly triples the bundle; the grid currently shows page numbers only. |
+| 9 | Page thumbnails in the picker | Partial | planned | The renderer is now bundled for page export (row 42), so thumbnails are feasible without a new dependency; the grid still shows page numbers only. |
 
 ## Tier 2 - Annotations and forms
 
@@ -61,11 +61,12 @@ complete in the UI or the README.
 
 | # | Capability | Verdict | Status | Why / caveat |
 |---|---|---|---|---|
-| 24 | Extract the text layer into a note or Markdown | Partial | planned | pdf.js can read text runs per page, but reading order and columns need heuristics, so output is close to, not identical with, the page. |
-| 25 | OCR scanned pages | Partial | planned | Tesseract compiled to WebAssembly works, but it is a multi-megabyte download and seconds per page, which conflicts with a small plugin. |
-| 26 | Extract embedded images | Partial | planned | Plain JPEG and Flate image XObjects extract cleanly; JBIG2 and JPX need decoders we would have to bundle. |
-| 27 | Make a scanned PDF searchable (invisible text layer) | Boundary | - | It needs OCR word boxes plus an invisible text layer positioned with exact font transforms, i.e. a typesetting pipeline on top of OCR that no JS library provides. |
+| 24 | Extract the text layer into a note or Markdown | Partial | shipped (0.4.0) | pdf.js reads the text runs per page; lines are grouped by baseline and ordered top to bottom, left to right, with paragraph breaks on large gaps. A multi-column page is therefore read as one column, and a font without a ToUnicode map (row 28) extracts as nothing. |
+| 25 | OCR scanned pages | Boundary | - | The smallest usable Tesseract WebAssembly build plus English language data is tens of megabytes that would ship with every install, and fetching models at runtime would download third-party binaries without consent (and fail offline). PDFBat therefore does not OCR; a scan produces a note that says it has no text layer. |
+| 26 | Extract embedded images | Partial | planned | Plain JPEG and Flate image XObjects extract cleanly; JBIG2 and JPX need decoders we would have to bundle. Exporting whole pages as PNG/JPG (row 42) is the supported alternative. |
+| 27 | Make a scanned PDF searchable (invisible text layer) | Boundary | - | It needs OCR word boxes plus an invisible text layer positioned with exact font transforms, i.e. a typesetting pipeline on top of OCR that no JS library provides, and PDFBat has no OCR (row 25). |
 | 28 | Repair text extraction for fonts without a ToUnicode map | Boundary | - | Without a ToUnicode CMap the glyph-id to character mapping is gone; recovery needs per-font glyph analysis, not a PDF parser. |
+| 42 | Render pages to PNG/JPG files | Implementable | shipped (0.4.0) | pdf.js draws each page to a canvas at the chosen scale, and the PNG or JPEG bytes are written to a new folder; one page, an inclusive range or every page. |
 
 ## Tier 5 - Compression, metadata, encryption, print
 
@@ -86,10 +87,10 @@ complete in the UI or the README.
 
 ## Counts
 
-- **Implementable: 14** (7 page operations, 2 annotations/forms, 3 stamps/numbering/signature, 2 metadata)
-- **Partial: 12**
-- **Boundary: 15**
-- 41 rows in total.
+- **Implementable: 15** (7 page operations, 2 annotations/forms, 3 stamps/numbering/signature, 2 metadata, 1 page rendering)
+- **Partial: 11**
+- **Boundary: 16**
+- 42 rows in total.
 
 ## Shipped scope
 
@@ -121,6 +122,20 @@ signature composed of an image with an optional typed name and date caption. All
 lives in one panel with an approximate live placement preview, including the rotated
 page orientation.
 
+### 0.4.0 - text out of the PDF, pages as images (tier 4, rows 24 and 42)
+
+`src/pdf/extract.ts` and `src/pdf/pdfjs.ts`, tested in `tests/extract.test.ts`: read the
+text layer of every page with the bundled pdf.js, group runs into lines by baseline,
+order them top to bottom and left to right, break paragraphs at large vertical gaps,
+and write a Markdown note with frontmatter (title, source link, page count), a heading
+and a `## Page N` marker per page. A PDF with no text at all produces a note that says
+in plain words that it has no text layer and is a scan, and a notice says the same.
+
+`src/pdf/page-images.ts`, tested in `tests/page-images.test.ts`: render one page, an
+inclusive range or every page to PNG or JPEG at a chosen scale (0.5-4, i.e. 36-288
+dpi), with a quality setting for JPEG, into a new folder. The extraction dialog can
+export the images too and embeds each one under its page marker with `![[...]]`.
+
 Known gaps that must not be described as working:
 
 - XFA forms are refused with a message (row 17); only classic AcroForm fields are read.
@@ -135,6 +150,15 @@ Known gaps that must not be described as working:
   unbuilt and are described as a boundary wherever they are mentioned.
 - Images are stamped at their natural aspect ratio; there is no crop, background
   removal or vector logo rendering.
+- **OCR is not included** (row 25). No models are bundled and nothing is downloaded at
+  runtime. A scan gets a note that says it has no text layer, not guessed text.
+- Reading order is reconstructed from text baselines: a two-column page is read as one
+  column, and text in a font without a ToUnicode map extracts as nothing (row 28).
+- Text that depends on predefined CJK CMaps may not extract, because pdf.js is bundled
+  without the optional CMap files.
+- The bundled pdf.js makes `main.js` about 2 MB. That is the cost of real text
+  extraction and page rendering; it is still pure JavaScript with no native modules,
+  and it runs the parser on the main thread, so exporting many pages blocks briefly.
 - No Bates zero-padding yet (row 20).
 - No thumbnails in the page grid (row 9).
 - No undo inside a modal; each run writes a new file, so the original is the undo.

@@ -16,12 +16,22 @@ import {
 	flattenForm as flattenFormPdf,
 	readFormFields,
 } from "./pdf/forms";
-import { StampOptions, pageGeometry, stampPages } from "./pdf/stamp";
-import { describePageLabel, uniqueFileName } from "./pdf/naming";
+import { StampOptions, pageGeometry, stampPages, todayISO } from "./pdf/stamp";
+import {
+	describePageLabel,
+	pageImageName,
+	uniqueFileName,
+	uniqueFileNameInFolder,
+	uniqueFolderName,
+} from "./pdf/naming";
+import { ExtractedText, NoteImageLink, buildNoteMarkdown, extractPdfText } from "./pdf/extract";
+import { CanvasFactory, renderPageImages } from "./pdf/page-images";
 import { PagePickerModal } from "./ui/PagePickerModal";
 import { FilePickerModal } from "./ui/FilePickerModal";
 import { FormAction, FormModal } from "./ui/FormModal";
 import { StampKind, StampPanelModal, StampPanelTemplates } from "./ui/StampPanelModal";
+import { ExtractModal, ExtractNoteValues } from "./ui/ExtractModal";
+import { PageImagesModal, PageImagesValues } from "./ui/PageImagesModal";
 
 function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
 	return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
@@ -92,6 +102,16 @@ export default class PdfBatPlugin extends Plugin {
 			callback: () =>
 				void this.withPdf(this.activePdf(), (file) => this.openStampPanel(file, { kind: "image" })),
 		});
+		this.addCommand({
+			id: "pdfbat-extract-text",
+			name: "Extract text to a Markdown note",
+			callback: () => void this.withPdf(this.activePdf(), (file) => this.extractText(file)),
+		});
+		this.addCommand({
+			id: "pdfbat-export-pages",
+			name: "Export pages as images",
+			callback: () => void this.withPdf(this.activePdf(), (file) => this.exportPages(file)),
+		});
 
 		this.registerEvent(
 			this.app.workspace.on("file-menu", (menu: Menu, file: TAbstractFile) => {
@@ -115,6 +135,8 @@ export default class PdfBatPlugin extends Plugin {
 						"Add a stamp, watermark or signature\u2026",
 						() => void this.openStampPanel(file, { kind: "image" }),
 					],
+					["Extract text to a Markdown note\u2026", () => void this.extractText(file)],
+					["Export pages as images\u2026", () => void this.exportPages(file)],
 				];
 				for (const [title, onClick] of pageItems) {
 					menu.addItem((item) =>
@@ -582,4 +604,179 @@ export default class PdfBatPlugin extends Plugin {
 			this.fail(error);
 		}
 	}
+
+	private canvasFactory: CanvasFactory = (width, height) => {
+		const canvas = document.createElement("canvas");
+		canvas.width = width;
+		canvas.height = height;
+		return canvas;
+	};
+
+	private async ensureFolder(folder: string): Promise<void> {
+		if (!folder) return;
+		let current = "";
+		for (const part of folder.split("/").filter(Boolean)) {
+			current = current ? `${current}/${part}` : part;
+			if (!this.app.vault.getAbstractFileByPath(current)) {
+				await this.app.vault.createFolder(current);
+			}
+		}
+	}
+
+	private async extractText(file: TFile): Promise<void> {
+		try {
+			const bytes = await this.bytes(file);
+			const extracted = await extractPdfText(bytes);
+			if (extracted.empty) {
+				new Notice(
+					"PDFBat: this PDF has no text layer \u2014 it is a scan. The note will say so.",
+					8000,
+				);
+			}
+			new ExtractModal(this.app, {
+				fileName: file.name,
+				pageCount: extracted.pageCount,
+				defaultFolder: this.folderOf(file),
+				defaultBaseName: file.basename,
+				onSubmit: (values) => void this.writeNote(file, bytes, extracted, values),
+			}).open();
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async writeNote(
+		file: TFile,
+		bytes: Uint8Array,
+		extracted: ExtractedText,
+		values: ExtractNoteValues,
+	): Promise<void> {
+		try {
+			const folder = normalizeFolder(values.folder);
+			await this.ensureFolder(folder);
+
+			const noteBase = values.baseName.trim() || file.basename;
+			const noteExists = (name: string) =>
+				Boolean(this.app.vault.getAbstractFileByPath(joinPath(folder, name)));
+			const noteName = uniqueFileName(noteBase, "text", "md", noteExists);
+
+			let links: NoteImageLink[] | undefined;
+			if (values.exportImages) {
+				new Notice("PDFBat: exporting page images\u2026");
+				const requested = values.imagesFolder.trim();
+				let imagesFolder: string;
+				if (requested.includes("/")) {
+					imagesFolder = normalizeFolder(requested);
+				} else if (requested) {
+					imagesFolder = joinPath(folder, requested);
+				} else {
+					const folderExists = (name: string) =>
+						Boolean(this.app.vault.getAbstractFileByPath(joinPath(folder, name)));
+					imagesFolder = joinPath(folder, uniqueFolderName(noteBase, "pages", folderExists));
+				}
+				await this.ensureFolder(imagesFolder);
+
+				const pages = Array.from({ length: extracted.pageCount }, (_, index) => index);
+				const rendered = await renderPageImages(
+					bytes,
+					{
+						pages,
+						scale: values.scale,
+						format: values.imageFormat,
+						quality: values.quality,
+					},
+					this.canvasFactory,
+				);
+
+				links = [];
+				for (const image of rendered) {
+					const wanted = pageImageName(image.page, extracted.pageCount, values.imageFormat);
+					const free = uniqueFileNameInFolder(wanted, (candidate) =>
+						Boolean(this.app.vault.getAbstractFileByPath(joinPath(imagesFolder, candidate))),
+					);
+					const path = joinPath(imagesFolder, free);
+					await this.app.vault.createBinary(path, toArrayBuffer(image.bytes));
+					links.push({ page: image.page, link: path });
+				}
+			}
+
+			const title = (extracted.title || file.basename).trim();
+			const markdown = buildNoteMarkdown({
+				title,
+				sourceLink: `[[${file.path}]]`,
+				extracted,
+				images: links,
+				date: todayISO(),
+			});
+
+			const created = await this.app.vault.create(joinPath(folder, noteName), markdown);
+			new Notice(`PDFBat: created ${created.path}`);
+			await this.app.workspace.getLeaf("tab").openFile(created);
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async exportPages(file: TFile): Promise<void> {
+		try {
+			const bytes = await this.bytes(file);
+			const pageCount = await countPages(bytes);
+			new PageImagesModal(this.app, {
+				fileName: file.name,
+				pageCount,
+				defaultFolder: joinPath(this.folderOf(file), `${file.basename} - pages`),
+				onSubmit: (values) => void this.runExport(file, bytes, pageCount, values),
+			}).open();
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async runExport(
+		file: TFile,
+		bytes: Uint8Array,
+		pageCount: number,
+		values: PageImagesValues,
+	): Promise<void> {
+		try {
+			const folder =
+				normalizeFolder(values.folder) ||
+				joinPath(this.folderOf(file), `${file.basename} - pages`);
+			await this.ensureFolder(folder);
+
+			new Notice("PDFBat: rendering pages\u2026");
+			const rendered = await renderPageImages(
+				bytes,
+				{
+					pages: values.pages,
+					scale: values.scale,
+					format: values.format,
+					quality: values.quality,
+				},
+				this.canvasFactory,
+			);
+
+			for (const image of rendered) {
+				const wanted = pageImageName(image.page, pageCount, values.format);
+				const free = uniqueFileNameInFolder(wanted, (candidate) =>
+					Boolean(this.app.vault.getAbstractFileByPath(joinPath(folder, candidate))),
+				);
+				await this.app.vault.createBinary(joinPath(folder, free), toArrayBuffer(image.bytes));
+			}
+
+			new Notice(
+				`PDFBat: exported ${rendered.length} page image${rendered.length === 1 ? "" : "s"} to ${folder}.`,
+			);
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+}
+
+function normalizeFolder(path: string): string {
+	return path.trim().replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
+}
+
+function joinPath(folder: string, name: string): string {
+	return normalizePath(folder ? `${folder}/${name}` : name);
 }

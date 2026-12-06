@@ -1,8 +1,9 @@
 # PDFBat
 
 Acrobat-style PDF tools inside Obsidian, so the vault is the only place you need to be.
-Version 0.3.0 ships **tier 1 page operations**, **tier 2 forms**, and **tier 3 stamps,
-watermarks, page numbers and visual signatures**.
+Version 0.4.0 ships **tier 1 page operations**, **tier 2 forms**, **tier 3 stamps,
+watermarks, page numbers and visual signatures**, and **tier 4 text extraction and
+page images**.
 
 ## What works today
 
@@ -46,6 +47,22 @@ Stamps, watermarks and signatures, all in one panel with a live placement previe
 > copy it, and PDFBat cannot create or verify digital signatures or certificates. Those
 > are listed as boundaries in [docs/plan.md](docs/plan.md).
 
+Text and page images:
+
+- **Extract text to a Markdown note** - a new note next to the PDF (or in a folder you
+  choose) with the document title, a `## Page N` marker per page, and the text in
+  reading order. The PDF itself is never modified.
+- **Export pages as images** - one page, an inclusive range or every page as PNG or
+  JPEG, at 0.5x-4x scale (36-288 dpi) with a JPEG quality setting, into a new folder.
+  The extraction dialog can do both at once and embeds each image under its page.
+- A PDF with no text layer gets a note that says plainly that it is a scan, and a
+  notice says the same when the extraction starts.
+
+> **No OCR.** PDFBat does not recognise words in scans. Tesseract would mean tens of
+> megabytes of models in every install, or downloading models at runtime, so row 25 of
+> [docs/plan.md](docs/plan.md) is a boundary: the plugin reports that a scan has no text
+> layer and stops there rather than guessing.
+
 Each command is available from the command palette and from the right-click menu on a
 PDF file. Page selection uses a grid of page numbers with a range box (`1-3, 7`),
 multi-select, and per-page move-left/move-right for reordering. Every control meets a
@@ -75,6 +92,8 @@ npm run verify     # typecheck + tests + build (what CI runs)
 ```
 
 `main.js` is generated and git-ignored; `manifest.json` and `styles.css` are source.
+Text extraction and page rendering use pdf.js, bundled into `main.js`; there are no
+native modules, no worker files and nothing is downloaded at runtime.
 
 ## Releasing
 
