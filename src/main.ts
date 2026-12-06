@@ -75,6 +75,9 @@ import { ImagesToPdfModal, ImagesToPdfValues } from "./ui/ImagesToPdfModal";
 import { ExtractImagesModal, ExtractImagesValues } from "./ui/ExtractImagesModal";
 import { MetadataModal } from "./ui/MetadataModal";
 import { CompressModal, CompressValues } from "./ui/CompressModal";
+import { PDFBAT_PANEL_VIEW, PdfPanelView } from "./ui/PdfPanelView";
+import { PanelActionId } from "./ui/panel-actions";
+import { PdfBatSettingTab } from "./ui/SettingsTab";
 
 function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
 	return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
@@ -82,10 +85,18 @@ function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
 
 export default class PdfBatPlugin extends Plugin {
 	private savedSignature: SavedSignature | null = null;
+	private panelOpenOnPdf = true;
 
 	override async onload(): Promise<void> {
 		console.log(`PDFBat ${this.manifest.version} loaded`);
 		await this.loadSettings();
+
+		this.registerView(
+			PDFBAT_PANEL_VIEW,
+			(leaf) => new PdfPanelView(leaf, this),
+		);
+		this.addSettingTab(new PdfBatSettingTab(this.app, this, this));
+		this.addRibbonIcon("file-text", "Open the PDFBat panel", () => void this.openPanel());
 
 		this.addCommand({
 			id: "pdfbat-merge",
@@ -231,6 +242,24 @@ export default class PdfBatPlugin extends Plugin {
 			id: "pdfbat-compress",
 			name: "Reduce PDF size",
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.reduceSize(file)),
+		});
+		this.addCommand({
+			id: "pdfbat-panel",
+			name: "Open the PDF panel",
+			callback: () => void this.openPanel(),
+		});
+
+		this.registerEvent(
+			this.app.workspace.on("file-open", () => {
+				this.refreshPanel();
+				void this.maybeOpenPanel();
+			}),
+		);
+		this.registerEvent(
+			this.app.workspace.on("active-leaf-change", () => this.refreshPanel()),
+		);
+		this.app.workspace.onLayoutReady(() => {
+			if (this.panelOpenOnPdf && this.activePdf()) void this.openPanel(false);
 		});
 
 		this.registerEvent(
@@ -1098,7 +1127,10 @@ export default class PdfBatPlugin extends Plugin {
 
 	private async loadSettings(): Promise<void> {
 		try {
-			const data = (await this.loadData()) as { signature?: SavedSignature } | null;
+			const data = (await this.loadData()) as
+				| { signature?: SavedSignature; panelOpenOnPdf?: boolean }
+				| null;
+			this.panelOpenOnPdf = data?.panelOpenOnPdf !== false;
 			const saved = data?.signature;
 			if (
 				saved &&
@@ -1113,13 +1145,124 @@ export default class PdfBatPlugin extends Plugin {
 		}
 	}
 
-	private async saveSignature(signature: SavedSignature): Promise<void> {
-		this.savedSignature = signature;
+	private async persistSettings(): Promise<void> {
 		try {
-			await this.saveData({ signature });
+			await this.saveData({
+				...(this.savedSignature ? { signature: this.savedSignature } : {}),
+				panelOpenOnPdf: this.panelOpenOnPdf,
+			});
 		} catch (error) {
 			const message = error instanceof Error ? error.message : String(error);
-			new Notice(`PDFBat: could not save the signature for reuse (${message}).`);
+			new Notice(`PDFBat: could not save settings (${message}).`);
+		}
+	}
+
+	private async saveSignature(signature: SavedSignature): Promise<void> {
+		this.savedSignature = signature;
+		await this.persistSettings();
+	}
+
+	panelOpensOnPdf(): boolean {
+		return this.panelOpenOnPdf;
+	}
+
+	async setPanelOpensOnPdf(value: boolean): Promise<void> {
+		this.panelOpenOnPdf = value;
+		await this.persistSettings();
+	}
+
+	savedSignatureName(): string | null {
+		return this.savedSignature?.name ?? null;
+	}
+
+	async clearSavedSignature(): Promise<void> {
+		this.savedSignature = null;
+		await this.persistSettings();
+		new Notice("PDFBat: cleared the saved signature.");
+	}
+
+	async openPanel(reveal = true): Promise<void> {
+		let leaf = this.app.workspace.getLeavesOfType(PDFBAT_PANEL_VIEW)[0];
+		if (!leaf) {
+			leaf = this.app.workspace.getRightLeaf(false) ?? this.app.workspace.getLeaf(false);
+			await leaf.setViewState({ type: PDFBAT_PANEL_VIEW, active: false });
+		}
+		if (reveal) await this.app.workspace.revealLeaf(leaf);
+		else await (leaf.view as PdfPanelView).refresh();
+	}
+
+	private async maybeOpenPanel(): Promise<void> {
+		if (!this.panelOpenOnPdf || !this.activePdf()) return;
+		if (this.app.workspace.getLeavesOfType(PDFBAT_PANEL_VIEW).length > 0) return;
+		await this.openPanel(false);
+	}
+
+	private refreshPanel(): void {
+		for (const leaf of this.app.workspace.getLeavesOfType(PDFBAT_PANEL_VIEW)) {
+			void (leaf.view as PdfPanelView).refresh();
+		}
+	}
+
+	/** The panel's buttons call the same methods as the commands, never a copy. */
+	runPanelAction(action: PanelActionId, file: TFile): void {
+		switch (action) {
+			case "find":
+				void this.findInPdf(file);
+				break;
+			case "outline":
+				void this.extractOutline(file);
+				break;
+			case "highlights":
+				void this.writeHighlights(file);
+				break;
+			case "split":
+				void this.splitFile(file);
+				break;
+			case "insert":
+				void this.insert(file);
+				break;
+			case "delete":
+				void this.deletePagesIn(file);
+				break;
+			case "duplicate":
+				void this.duplicate(file);
+				break;
+			case "rotate":
+				void this.rotate(file);
+				break;
+			case "crop":
+				void this.crop(file);
+				break;
+			case "extract-text":
+				void this.extractText(file);
+				break;
+			case "export-pages":
+				void this.exportPages(file);
+				break;
+			case "extract-images":
+				void this.extractImages(file);
+				break;
+			case "questions":
+				void this.toQuestions(file);
+				break;
+			case "images-to-pdf":
+				void this.combineImages(file);
+				break;
+			case "form-fill":
+				void this.fillFormFields(file);
+				break;
+			case "sign":
+				void this.openStampPanel(file, { kind: "signature" });
+				break;
+			case "watermark":
+				void this.openStampPanel(file, { kind: "image" });
+				break;
+			case "metadata":
+				void this.editMetadata(file);
+				break;
+			case "compress":
+				void this.reduceSize(file);
+				break;
 		}
 	}
 

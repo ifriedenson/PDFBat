@@ -1,13 +1,25 @@
 # PDFBat
 
 Acrobat-style PDF tools inside Obsidian, so the vault is the only place you need to be.
-Version 0.11.0 ships **tier 1 page operations** (splitting, duplicating and cropping
+Version 0.12.0 ships **tier 1 page operations** (splitting, duplicating and cropping
 pages), **tier 2 forms with validation and flattening**, **tier 3 stamps, watermarks,
 page numbers and visual signatures**, **tier 4 text extraction, page images, annotations
 and PDF search**, **outline and highlight notes for studying**, **flattening annotations
 so viewers that hide them still show them**, **turning a PDF's questions into MCQ
-Tracker practice notes**, and **images to PDF, image extraction, metadata editing and a
-real size reduction**.
+Tracker practice notes**, **images to PDF, image extraction, metadata editing and a real
+size reduction**, and **a PDF panel that gives all of it a home**.
+
+## The PDF panel
+
+Open a PDF and the PDFBat panel shows its page count, file size and metadata, a page
+thumbnail grid, the bookmark outline, and every annotation grouped by page with its
+quote and colour. If the PDF has no text layer, no form fields or no outline, the panel
+says so instead of showing an empty section, and a non-PDF file is explained rather
+than breaking. Actions are grouped the way Acrobat groups them — Read, Edit, Convert,
+Finish — and each button runs the same command as the palette, never a copy.
+Accessible names and 44 px targets are used throughout. The panel opens with the active
+PDF by default; you can turn that off in Settings, which is also where the saved
+signature lives and can be cleared.
 
 ## What works today
 

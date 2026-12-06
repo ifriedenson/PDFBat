@@ -40,6 +40,7 @@ complete in the UI or the README.
 | 50 | Write a highlights summary note | Implementable | shipped (0.10.0) | Lists every annotation with its page, subtype, colour, quoted text and attached note. PDFBat's own marks store the selected text in a custom key so the quote survives alongside a note; other annotations use their comment text. |
 | 51 | Find in PDF and highlight a hit | Implementable | shipped (0.11.0) | Searches the pdf.js text layer with case-sensitivity and whole-word switches, lists every hit with its page and surrounding line, and turns ticked hits into highlights in a new copy. A hit's rectangle is built from the run positions around the matched characters, so it is narrower than the line. Tests cover case, whole word, escaping, rect placement and a pdf.js round-trip of the highlight. |
 | 52 | Freehand ink drawing | Boundary | planned | A real Ink annotation with /InkList stroke points can be written, but honest input needs an interactive drawing canvas with pointer and touch capture whose coordinate mapping cannot be verified in this environment. Tracing a bitmap into strokes would be a picture, not stroke data, so it is not shipped. |
+| 53 | PDF panel and settings | Implementable | shipped (0.12.0) | One side panel for the active PDF: page count, file size, metadata, a thumbnail grid, the bookmark tree, annotations grouped by page with quote and colour, and the Read/Edit/Convert/Finish actions. It calls the plugin's existing methods, so no logic is copied. Empty sections say what is missing (no text layer, no form fields, no outline), and a non-PDF active file gets an explanation. A settings tab holds the panel's open-on-activation switch and the saved signature with a Clear button. |
 
 ## Tier 2 - Annotations and forms
 
@@ -103,10 +104,10 @@ complete in the UI or the README.
 
 ## Counts
 
-- **Implementable: 24** (10 page operations, 3 annotations/forms, 3 stamps/numbering/signature, 2 metadata, 1 page rendering, 1 question import, 2 study notes, 1 search, 1 annotation flattening)
+- **Implementable: 25** (10 page operations, 3 annotations/forms, 3 stamps/numbering/signature, 2 metadata, 1 page rendering, 1 question import, 2 study notes, 1 search, 1 annotation flattening, 1 panel)
 - **Partial: 11**
 - **Boundary: 17**
-- 52 rows in total.
+- 53 rows in total.
 
 ## Shipped scope
 
@@ -295,6 +296,24 @@ The find dialog lists up to 500 hits (all hits are still counted), and ink is le
 boundary: writing real /InkList points is possible, but a drawing surface we cannot
 test on desktop and touch would be a fake guarantee.
 
+### 0.12.0 - one panel for the active PDF (row 53)
+
+`src/pdf/panel.ts`, tested in `tests/panel.test.ts`: reads the page count, byte size,
+metadata, bookmark tree, annotations, text layer and form fields from the same bytes
+and reports absences as empty values, so the view can state them rather than draw an
+empty section. The tests use a PDF with real metadata, a real bookmark tree, a real form
+field and real PDFBat annotations, then check the grouping, quotes, colours, field value
+and that a blank PDF reports no text layer, no outline, no annotations and no fields.
+
+`src/ui/PdfPanelView.ts` draws that data as a sidebar view with a thumbnail grid (first
+48 pages, all pages reachable through the page-number control), the outline as a
+nested list, annotations grouped by page with a colour swatch, and 19 action buttons
+under Read, Edit, Convert and Finish. Every button calls `runPanelAction`, which calls
+the same plugin methods as the commands. The view is registered with the plugin, opened
+from a ribbon icon and the "Open the PDF panel" command, and refreshed on file-open and
+active-leaf-change. `src/ui/SettingsTab.ts` holds the open-on-PDF-activation toggle and
+the saved signature with a Clear button.
+
 Known gaps that must not be described as working:
 
 - XFA forms are refused with a message (row 17); only classic AcroForm fields are read.
@@ -346,6 +365,15 @@ Known gaps that must not be described as working:
   flattened as their existing appearance.
 - Required is enforced only by the fill dialog, not written into the PDF, so another
   viewer will not refuse the saved copy.
+- The panel shows thumbnails for the first 48 pages only; later pages are reachable
+  through Open page, not thumbnails.
+- Jumping to a page uses Obsidian's `file.pdf#page=N` link handling. The Obsidian API
+  exposes no guaranteed PDF scroll method, so this has not been verified in Obsidian.
+- The panel renders thumbnails once when it opens or the active file changes; it does
+  not watch the PDF for outside edits.
+- No DOM test environment is set up, so the panel's visible layout, focus order and the
+  44 px targets are checked by code and CSS review, not an automated sweep. The existing
+  accessible-name patterns are reused for every control.
 - Find searches only PDFs with a text layer. Scans without OCR find nothing.
 - A find hit's rectangle comes from the text runs under the matched characters, so on
   justified or tightly kerned text it can be a little wider or narrower than the glyphs.
