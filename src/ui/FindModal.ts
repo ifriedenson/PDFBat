@@ -189,7 +189,7 @@ export class FindModal extends Modal {
 
 		const shown = Math.min(count, RENDER_LIMIT);
 		for (let index = 0; index < shown; index++) {
-			const hit = this.hits[index]!;
+			const hit = this.hits[index];
 			const row = this.resultsEl.createDiv({ cls: "pdfbat-choice pdfbat-find-hit" });
 			const id = `pdfbat-find-hit-${index}`;
 			const checkbox = row.createEl("input", { cls: "pdfbat-checkbox" });

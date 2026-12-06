@@ -3,6 +3,37 @@
 All notable changes to PDFBat. Every entry is a released version; the detailed
 capability contract lives in [docs/plan.md](docs/plan.md).
 
+## 0.16.0
+
+Store-readiness release: the automated community-plugin scan's five errors are fixed and
+its warnings cleared where they were real. No PDF behaviour changed.
+
+- **No runtime script injection.** `pdfjs-dist` is upgraded from 3.11.174 to 4.2.67,
+  whose build contains no dynamic `<script>` loader at all. Building no longer needs the
+  worker entry point; the worker is bundled and exposed as `globalThis.pdfjsWorker`, so
+  pdf.js runs on the main thread with no Worker, blob URL or script element. The build
+  patches pdf.js 4's single top-level `await` (an identity on a plain object) so the
+  plugin stays CommonJS, and fails loudly if that line ever changes.
+- **iOS parse error fixed.** The whole-word search no longer uses a regex lookbehind;
+  boundaries are checked per hit, so iOS before 16.4 can parse the file.
+- **Settings follow Obsidian's rules.** A `Setting(...).setHeading()` replaces a manual
+  heading, the configuration folder comes from `Vault#configDir`, and
+  `getSettingDefinitions()` plus `getControlValue`/`setControlValue` make both settings
+  appear in Obsidian's settings search (1.13.0+).
+- **Stamp preview styling moved to CSS.** The five direct style assignments are now
+  `.pdfbat-preview-signature` and `.pdfbat-preview-caption` classes with the same result.
+- **Warnings cleared:** two `console.log` calls, fifteen default hotkeys, `as TFile`
+  casts, unnecessary assertions, `document.createElement` calls, the `\x00` regex and an
+  unnecessary `\[` escape. Commands keep their ids and names; bind keys yourself in
+  Settings → Hotkeys.
+- **Dependencies off vulnerable ranges:** `pdfjs-dist` 4.2.67, `esbuild` 0.28.2,
+  `vitest` 5.1.2, `@types/node` 22, and the orphaned `glob`/`tar` lock entries removed.
+- **Release integrity:** the workflow attests `main.js` and `styles.css` with GitHub
+  build provenance and publishes `SHA256SUMS` next to the three plugin files.
+- `npm run check` now runs typecheck, the Obsidian ESLint config, the tests, the
+  production build and a bundle scan that proves no `createElement("script")` or `eval(`
+  survives bundling.
+
 ## 0.15.0
 
 - Fifteen major commands get unique `Mod+Alt+letter` defaults, chosen to avoid

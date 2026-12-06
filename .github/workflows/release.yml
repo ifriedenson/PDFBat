@@ -13,6 +13,9 @@ on:
 
 permissions:
   contents: write
+  # Required by actions/attest-build-provenance.
+  id-token: write
+  attestations: write
 
 concurrency:
   group: release-${{ github.ref }}
@@ -48,8 +51,20 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Typecheck, test and build
-        run: npm run verify
+      - name: Typecheck, lint, test, build and scan the bundle
+        run: npm run check
+
+      # Build provenance for the two executable/style assets the community
+      # scanner asks about. Requires the id-token and attestations permissions.
+      - name: Attest the release assets
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            main.js
+            styles.css
+
+      - name: Write checksums
+        run: sha256sum main.js manifest.json styles.css > SHA256SUMS
 
       - name: Ensure the version tag exists
         if: github.ref_type != 'tag'
@@ -74,9 +89,9 @@ jobs:
           set -eu
           tag="${{ steps.version.outputs.version }}"
           if gh release view "$tag" > /dev/null 2>&1; then
-            gh release upload "$tag" main.js manifest.json styles.css --clobber
+            gh release upload "$tag" main.js manifest.json styles.css SHA256SUMS --clobber
           else
-            gh release create "$tag" main.js manifest.json styles.css \
+            gh release create "$tag" main.js manifest.json styles.css SHA256SUMS \
               --title "PDFBat $tag" \
               --generate-notes
           fi
@@ -91,7 +106,7 @@ jobs:
           node <<'JS'
           const fs = require("fs");
           const record = JSON.parse(fs.readFileSync("release.json", "utf8"));
-          const expected = ["main.js", "manifest.json", "styles.css"];
+          const expected = ["main.js", "manifest.json", "styles.css", "SHA256SUMS"];
           const assets = record.assets.map((asset) => ({ name: asset.name, size: asset.size }));
           const problems = [];
 

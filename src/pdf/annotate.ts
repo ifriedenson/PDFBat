@@ -62,13 +62,13 @@ export function itemsToLines(items: PositionedItem[], page: number): TextLineInf
 	for (const item of [...usable].sort((a, b) => b.y - a.y || a.x - b.x)) {
 		const group = groups.find(
 			(candidate) =>
-				Math.abs((candidate[0] as PositionedItem).y - item.y) <=
-				Math.max(2, Math.max(item.height, (candidate[0] as PositionedItem).height) * 0.4),
+				Math.abs((candidate[0]).y - item.y) <=
+				Math.max(2, Math.max(item.height, (candidate[0]).height) * 0.4),
 		);
 		if (group) group.push(item);
 		else groups.push([item]);
 	}
-	groups.sort((a, b) => (b[0] as PositionedItem).y - (a[0] as PositionedItem).y);
+	groups.sort((a, b) => (b[0]).y - (a[0]).y);
 
 	const lines: TextLineInfo[] = [];
 	for (const group of groups) {
@@ -90,7 +90,7 @@ export function itemsToLines(items: PositionedItem[], page: number): TextLineInf
 		const left = Math.min(...sorted.map((item) => item.x));
 		const right = Math.max(...sorted.map((item) => item.x + item.width));
 		const size = Math.max(...sorted.map((item) => item.height));
-		const baseline = (sorted[0] as PositionedItem).y;
+		const baseline = (sorted[0]).y;
 		const top = baseline + size * 0.82;
 		const bottom = baseline - size * 0.2;
 		lines.push({
@@ -190,14 +190,14 @@ export async function readAnnotations(bytes: Uint8Array): Promise<PdfAnnotationR
 				quote: textOf(dict.lookup(PDFName.of("PDFBatQuote"))),
 				color:
 					color && color.length >= 3
-						? [color[0] as number, color[1] as number, color[2] as number]
+						? [color[0], color[1], color[2]]
 						: null,
 				author: textOf(dict.lookup(PDFName.of("T"))),
 				rect: {
-					x: rect[0] as number,
-					y: rect[1] as number,
-					width: Math.abs((rect[2] as number) - (rect[0] as number)),
-					height: Math.abs((rect[3] as number) - (rect[1] as number)),
+					x: rect[0],
+					y: rect[1],
+					width: Math.abs((rect[2]) - (rect[0])),
+					height: Math.abs((rect[3]) - (rect[1])),
 				},
 			});
 		}

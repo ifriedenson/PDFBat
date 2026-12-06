@@ -58,13 +58,13 @@ export function itemsToText(items: PdfTextItem[]): string {
 	const lines: PositionedItem[][] = [];
 	for (const item of [...positioned].sort((a, b) => b.y - a.y || a.x - b.x)) {
 		const line = lines.find(
-			(candidate) => Math.abs((candidate[0] as PositionedItem).y - item.y) <= Math.max(2, item.height * 0.4),
+			(candidate) => Math.abs((candidate[0]).y - item.y) <= Math.max(2, item.height * 0.4),
 		);
 		if (line) line.push(item);
 		else lines.push([item]);
 	}
 
-	lines.sort((a, b) => (b[0] as PositionedItem).y - (a[0] as PositionedItem).y);
+	lines.sort((a, b) => (b[0]).y - (a[0]).y);
 
 	let output = "";
 	let previousY: number | null = null;
@@ -73,7 +73,7 @@ export function itemsToText(items: PdfTextItem[]): string {
 	for (const line of lines) {
 		const text = joinLine([...line].sort((a, b) => a.x - b.x));
 		if (text.length === 0) continue;
-		const y = (line[0] as PositionedItem).y;
+		const y = (line[0]).y;
 		if (output.length > 0 && previousY !== null) {
 			const gap = previousY - y;
 			output += gap > previousHeight * 1.8 ? "\n\n" : "\n";

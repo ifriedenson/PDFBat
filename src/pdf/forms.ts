@@ -114,7 +114,10 @@ function isReadOnlyByAnnotation(annotation: PdfAnnotationProxy, field?: PDFField
 function stringValue(value: unknown): string {
 	if (value === null || value === undefined) return "";
 	if (Array.isArray(value)) return value.length > 0 ? stringValue(value[0]) : "";
-	return String(value);
+	if (typeof value === "string") return value;
+	if (typeof value === "number" || typeof value === "boolean") return String(value);
+	// A field value is a PDF scalar; anything else is not a printable answer.
+	return "";
 }
 
 function annotationKind(annotation: PdfAnnotationProxy): FormFieldKind {
@@ -358,7 +361,7 @@ function applyValues(doc: PDFDocument, values: FormValues): number {
 		const name = field.getName();
 		if (!Object.prototype.hasOwnProperty.call(values, name)) continue;
 		if (field.isReadOnly()) continue;
-		const value = values[name] as string;
+		const value = values[name];
 
 		try {
 			if (field instanceof PDFTextField) {

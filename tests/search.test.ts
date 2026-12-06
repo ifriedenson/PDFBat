@@ -117,7 +117,7 @@ describe("searchPdf", () => {
 			"Found: chloroplasts",
 		);
 
-		const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.js");
+		const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
 		const pdf = await getDocument({ data: marked, verbosity: 0 }).promise;
 		const annotations = await (await pdf.getPage(2)).getAnnotations();
 		const highlight = annotations.find((annotation: { subtype: string }) => annotation.subtype === "Highlight");

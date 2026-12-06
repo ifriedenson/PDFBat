@@ -103,7 +103,7 @@ export async function reorderPages(bytes: Uint8Array, order: number[]): Promise<
 	}
 	// Move existing page objects around in place so annotations and resources survive.
 	const pages: PDFPage[] = doc.getPages();
-	const sequence = order.map((index) => pages[index] as PDFPage);
+	const sequence = order.map((index) => pages[index]);
 	for (let i = count - 1; i >= 0; i--) doc.removePage(i);
 	sequence.forEach((page, position) => doc.insertPage(position, page));
 	return doc.save();

@@ -139,7 +139,7 @@ export class QuestionsModal extends Modal {
 		cancel.type = "button";
 		cancel.onclick = () => this.close();
 
-		this.summaryEl = footer.createEl("span", { cls: "pdfbat-question-summary" });
+		this.summaryEl = footer.createSpan({ cls: "pdfbat-question-summary" });
 		this.confirmEl = footer.createEl("button", {
 			text: "Create notes",
 			cls: "pdfbat-button mod-cta",

@@ -59,7 +59,7 @@ export async function renderPageImages(
 		throw new PdfOpError("Scale must be between 0.5 and 4.");
 	}
 	if (options.format !== "png" && options.format !== "jpg") {
-		throw new PdfOpError(`Unknown image format "${options.format}".`);
+		throw new PdfOpError(`Unknown image format "${String(options.format)}".`);
 	}
 	if (!Number.isFinite(options.quality) || options.quality < 0 || options.quality > 1) {
 		throw new PdfOpError("Quality must be between 0 and 1.");

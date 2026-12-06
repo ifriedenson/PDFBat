@@ -122,10 +122,10 @@ export async function flattenAnnotations(bytes: Uint8Array): Promise<FlattenResu
 			if (!hiddenHere) {
 				const rect = numberArray(dict, "Rect");
 				if (rect.length < 4) continue;
-				const left = Math.min(rect[0]!, rect[2]!);
-				const bottom = Math.min(rect[1]!, rect[3]!);
-				const width = Math.abs(rect[2]! - rect[0]!);
-				const height = Math.abs(rect[3]! - rect[1]!);
+				const left = Math.min(rect[0], rect[2]);
+				const bottom = Math.min(rect[1], rect[3]);
+				const width = Math.abs(rect[2] - rect[0]);
+				const height = Math.abs(rect[3] - rect[1]);
 				if (width <= 0 || height <= 0) continue;
 				const color = numberArray(dict, "C");
 				const [red, green, blue] = color.length >= 3 ? color : [1, 0.92, 0.23];
@@ -138,8 +138,8 @@ export async function flattenAnnotations(bytes: Uint8Array): Promise<FlattenResu
 						quads.length >= 8
 							? Array.from({ length: Math.floor(quads.length / 8) }, (_, index) => {
 									const quad = quads.slice(index * 8, index * 8 + 8);
-									const xs = [quad[0]!, quad[2]!, quad[4]!, quad[6]!];
-									const ys = [quad[1]!, quad[3]!, quad[5]!, quad[7]!];
+									const xs = [quad[0], quad[2], quad[4], quad[6]];
+									const ys = [quad[1], quad[3], quad[5], quad[7]];
 									const x1 = Math.min(...xs);
 									const x2 = Math.max(...xs);
 									const y1 = Math.min(...ys);
@@ -150,7 +150,7 @@ export async function flattenAnnotations(bytes: Uint8Array): Promise<FlattenResu
 					for (const box of boxes) {
 						page.drawRectangle({
 							...box,
-							color: rgb(red!, green!, blue!),
+							color: rgb(red, green, blue),
 							opacity: 0.45,
 						});
 					}
@@ -163,7 +163,7 @@ export async function flattenAnnotations(bytes: Uint8Array): Promise<FlattenResu
 						y,
 						width,
 						height: thickness,
-						color: rgb(red!, green!, blue!),
+						color: rgb(red, green, blue),
 					});
 				} else {
 					drawAppearance(page, dict, doc);
@@ -196,10 +196,10 @@ function drawAppearance(
 ): void {
 	const rect = numberArray(dict, "Rect");
 	if (rect.length < 4) return;
-	const left = Math.min(rect[0]!, rect[2]!);
-	const bottom = Math.min(rect[1]!, rect[3]!);
-	const width = Math.abs(rect[2]! - rect[0]!);
-	const height = Math.abs(rect[3]! - rect[1]!);
+	const left = Math.min(rect[0], rect[2]);
+	const bottom = Math.min(rect[1], rect[3]);
+	const width = Math.abs(rect[2] - rect[0]);
+	const height = Math.abs(rect[3] - rect[1]);
 	if (width <= 0 || height <= 0) return;
 
 	const apRaw = dict.get(PDFName.of("AP"));
@@ -211,11 +211,11 @@ function drawAppearance(
 	if (!(stream instanceof PDFStream)) return;
 
 	const box = numberArray(stream.dict, "BBox");
-	const boxWidth = box.length >= 4 ? Math.abs(box[2]! - box[0]!) : width;
-	const boxHeight = box.length >= 4 ? Math.abs(box[3]! - box[1]!) : height;
+	const boxWidth = box.length >= 4 ? Math.abs(box[2] - box[0]) : width;
+	const boxHeight = box.length >= 4 ? Math.abs(box[3] - box[1]) : height;
 	if (boxWidth <= 0 || boxHeight <= 0) return;
-	const boxLeft = box.length >= 4 ? Math.min(box[0]!, box[2]!) : 0;
-	const boxBottom = box.length >= 4 ? Math.min(box[1]!, box[3]!) : 0;
+	const boxLeft = box.length >= 4 ? Math.min(box[0], box[2]) : 0;
+	const boxBottom = box.length >= 4 ? Math.min(box[1], box[3]) : 0;
 
 	// Fit the appearance box into the annotation rect, centred.
 	const scale = Math.min(width / boxWidth, height / boxHeight);
@@ -226,12 +226,12 @@ function drawAppearance(
 	const matrix = numberArray(stream.dict, "Matrix");
 	const [a, b, c, d, e, f] =
 		matrix.length >= 6 ? matrix : [1, 0, 0, 1, 0, 0];
-	const fullA = scale * a!;
-	const fullB = scale * b!;
-	const fullC = scale * c!;
-	const fullD = scale * d!;
-	const fullE = scale * e! + offsetX;
-	const fullF = scale * f! + offsetY;
+	const fullA = scale * a;
+	const fullB = scale * b;
+	const fullC = scale * c;
+	const fullD = scale * d;
+	const fullE = scale * e + offsetX;
+	const fullF = scale * f + offsetY;
 
 	const name = page.node.newXObject("PdfBatAnnot", normal);
 	page.pushOperators(

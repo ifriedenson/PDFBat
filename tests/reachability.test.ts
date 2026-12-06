@@ -1,60 +1,47 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import {
-	MAJOR_COMMANDS,
-	OBSIDIAN_DEFAULT_HOTKEYS,
-	hotkeyLabel,
-	hotkeysFor,
-} from "../src/ui/hotkeys";
 import { RIBBON_GROUPS, ribbonTargetFor } from "../src/ui/ribbon";
 import { statusBarAria, statusBarLabel } from "../src/ui/status-bar";
 
-const main = readFileSync(join(__dirname, "..", "src", "main.ts"), "utf8");
+const root = join(__dirname, "..");
+const main = readFileSync(join(root, "src", "main.ts"), "utf8");
 
-describe("default hotkeys", () => {
-	it("registers all fifteen major commands with a key", () => {
-		expect(MAJOR_COMMANDS.map((command) => command.id)).toEqual([
-			"pdfbat-panel",
-			"pdfbat-find",
-			"pdfbat-annotate",
-			"pdfbat-extract-text",
-			"pdfbat-export-pages",
-			"pdfbat-to-questions",
-			"pdfbat-flashcards",
-			"pdfbat-insert",
-			"pdfbat-search-vault",
-			"pdfbat-split",
-			"pdfbat-merge",
-			"pdfbat-form-fill",
-			"pdfbat-sign",
-			"pdfbat-compress",
-			"pdfbat-metadata",
-		]);
-		for (const command of MAJOR_COMMANDS) {
-			expect(command.hotkey.modifiers.length).toBeGreaterThan(0);
-			expect(command.hotkey.key.trim().length).toBeGreaterThan(0);
-			expect(hotkeysFor(command.id)).toEqual([command.hotkey]);
+/**
+ * The commands that used to carry default keys. The plugin store's scanner
+ * discourages default hotkeys, so they are registered without one and the user
+ * binds them in Obsidian's Hotkeys settings.
+ */
+const MAJOR_COMMAND_IDS = [
+	"pdfbat-panel",
+	"pdfbat-find",
+	"pdfbat-annotate",
+	"pdfbat-extract-text",
+	"pdfbat-export-pages",
+	"pdfbat-to-questions",
+	"pdfbat-flashcards",
+	"pdfbat-insert",
+	"pdfbat-search-vault",
+	"pdfbat-split",
+	"pdfbat-merge",
+	"pdfbat-form-fill",
+	"pdfbat-sign",
+	"pdfbat-compress",
+	"pdfbat-metadata",
+];
+
+describe("command registration", () => {
+	it("registers every major command", () => {
+		for (const id of MAJOR_COMMAND_IDS) {
+			expect(main, id).toContain(`id: "${id}"`);
 		}
 	});
 
-	it("puts the key on the actual addCommand call, not just in a map", () => {
-		for (const command of MAJOR_COMMANDS) {
-			const registered = new RegExp(
-				`id: "${command.id}",[\\s\\S]{0,180}?hotkeys: hotkeysFor\\("${command.id}"\\)`,
-			);
-			expect(main, command.id).toMatch(registered);
-		}
-	});
-
-	it("has no duplicate plugin key", () => {
-		const labels = MAJOR_COMMANDS.map((command) => hotkeyLabel(command.hotkey));
-		expect(new Set(labels).size).toBe(labels.length);
-	});
-
-	it("does not shadow an Obsidian default", () => {
-		for (const command of MAJOR_COMMANDS) {
-			expect(OBSIDIAN_DEFAULT_HOTKEYS, command.id).not.toContain(hotkeyLabel(command.hotkey));
+	it("ships no default hotkeys, so the user owns every binding", () => {
+		expect(main).not.toMatch(/hotkeys\s*:/);
+		for (const file of readdirSync(join(root, "src", "ui"))) {
+			const source = readFileSync(join(root, "src", "ui", file), "utf8");
+			expect(source, file).not.toMatch(/hotkeys\s*:/);
 		}
 	});
 });
@@ -99,8 +86,8 @@ describe("grouped ribbon menu", () => {
 	});
 
 	it("reaches every major command without the command palette", () => {
-		for (const command of MAJOR_COMMANDS) {
-			expect(ribbonTargetFor(command.id), command.id).not.toBeNull();
+		for (const id of MAJOR_COMMAND_IDS) {
+			expect(ribbonTargetFor(id), id).not.toBeNull();
 		}
 	});
 

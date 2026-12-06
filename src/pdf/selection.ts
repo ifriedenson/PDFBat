@@ -37,7 +37,7 @@ export function formatSelection(pages: number[]): string {
 	if (sorted.length === 0) return "";
 
 	const parts: string[] = [];
-	let start = sorted[0] as number;
+	let start = sorted[0];
 	let previous = start;
 
 	const flush = () => {

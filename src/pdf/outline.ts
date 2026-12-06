@@ -12,13 +12,14 @@ async function pageOfDestination(pdf: PdfDocumentProxy, dest: unknown): Promise<
 	let target = dest;
 	if (typeof target === "string") {
 		try {
-			target = await pdf.getDestination(target);
+			const resolved: unknown = await pdf.getDestination(target);
+			target = resolved;
 		} catch {
 			return null;
 		}
 	}
 	if (!Array.isArray(target) || target.length === 0) return null;
-	const first = target[0];
+			const first: unknown = target[0] as unknown;
 	if (typeof first === "number") return first + 1;
 	try {
 		return (await pdf.getPageIndex(first)) + 1;
@@ -81,12 +82,12 @@ function sizedLines(items: PdfTextItem[], page: number): SizedLine[] {
 	const groups: typeof positioned[] = [];
 	for (const item of [...positioned].sort((a, b) => b.y - a.y || a.x - b.x)) {
 		const group = groups.find(
-			(candidate) => Math.abs((candidate[0] as (typeof positioned)[number]).y - item.y) <= item.size * 0.4,
+			(candidate) => Math.abs((candidate[0]).y - item.y) <= item.size * 0.4,
 		);
 		if (group) group.push(item);
 		else groups.push([item]);
 	}
-	groups.sort((a, b) => (b[0] as (typeof positioned)[number]).y - (a[0] as (typeof positioned)[number]).y);
+	groups.sort((a, b) => (b[0]).y - (a[0]).y);
 
 	const lines: SizedLine[] = [];
 	for (const group of groups) {

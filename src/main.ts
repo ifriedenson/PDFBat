@@ -18,7 +18,7 @@ import {
 	readFormFields,
 } from "./pdf/forms";
 import { StampOptions, pageGeometry, stampPages, todayISO } from "./pdf/stamp";
-import { CropInput, cropPages } from "./pdf/crop";
+import { cropPages } from "./pdf/crop";
 import {
 	addStickyNote,
 	addTextBox,
@@ -77,7 +77,7 @@ import {
 	uniqueCardId,
 } from "./questions/flashcards";
 import { searchAcrossPdfs } from "./pdf/vault-search";
-import { ImagePdfPageSize, imagesToPdf } from "./pdf/images-to-pdf";
+import { imagesToPdf } from "./pdf/images-to-pdf";
 import { extractPdfImages } from "./pdf/extract-images";
 import { PdfMetadata, readPdfMetadata, writePdfMetadata } from "./pdf/metadata";
 import { reducePdfSize } from "./pdf/compress";
@@ -87,7 +87,6 @@ import { MetadataModal } from "./ui/MetadataModal";
 import { CompressModal, CompressValues } from "./ui/CompressModal";
 import { PDFBAT_PANEL_VIEW, PdfPanelView } from "./ui/PdfPanelView";
 import { PanelActionId } from "./ui/panel-actions";
-import { hotkeysFor } from "./ui/hotkeys";
 import { RIBBON_GROUPS, RibbonTarget } from "./ui/ribbon";
 import { statusBarAria, statusBarLabel } from "./ui/status-bar";
 import { PdfBatSettingTab } from "./ui/SettingsTab";
@@ -103,7 +102,6 @@ export default class PdfBatPlugin extends Plugin {
 	private statusToken = 0;
 
 	override async onload(): Promise<void> {
-		console.log(`PDFBat ${this.manifest.version} loaded`);
 		await this.loadSettings();
 
 		this.registerView(
@@ -120,7 +118,6 @@ export default class PdfBatPlugin extends Plugin {
 		this.addCommand({
 			id: "pdfbat-merge",
 			name: "Merge PDFs",
-			hotkeys: hotkeysFor("pdfbat-merge"),
 			callback: () => void this.merge(this.activePdf()),
 		});
 		this.addCommand({
@@ -131,7 +128,6 @@ export default class PdfBatPlugin extends Plugin {
 		this.addCommand({
 			id: "pdfbat-split",
 			name: "Split into several PDFs",
-			hotkeys: hotkeysFor("pdfbat-split"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.splitFile(file)),
 		});
 		this.addCommand({
@@ -157,13 +153,11 @@ export default class PdfBatPlugin extends Plugin {
 		this.addCommand({
 			id: "pdfbat-insert",
 			name: "Insert pages from another PDF",
-			hotkeys: hotkeysFor("pdfbat-insert"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.insert(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-sign",
 			name: "Sign a PDF",
-			hotkeys: hotkeysFor("pdfbat-sign"),
 			callback: () =>
 				void this.withPdf(this.activePdf(), (file) =>
 					this.openStampPanel(file, { kind: "signature" }),
@@ -177,7 +171,6 @@ export default class PdfBatPlugin extends Plugin {
 		this.addCommand({
 			id: "pdfbat-annotate",
 			name: "Highlight or annotate text",
-			hotkeys: hotkeysFor("pdfbat-annotate"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.annotate(file)),
 		});
 		this.addCommand({
@@ -193,7 +186,6 @@ export default class PdfBatPlugin extends Plugin {
 		this.addCommand({
 			id: "pdfbat-find",
 			name: "Find in PDF",
-			hotkeys: hotkeysFor("pdfbat-find"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.findInPdf(file)),
 		});
 		this.addCommand({
@@ -205,7 +197,6 @@ export default class PdfBatPlugin extends Plugin {
 		this.addCommand({
 			id: "pdfbat-form-fill",
 			name: "Fill form fields",
-			hotkeys: hotkeysFor("pdfbat-form-fill"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.fillFormFields(file)),
 		});
 		this.addCommand({
@@ -237,19 +228,16 @@ export default class PdfBatPlugin extends Plugin {
 		this.addCommand({
 			id: "pdfbat-extract-text",
 			name: "Extract text to a Markdown note",
-			hotkeys: hotkeysFor("pdfbat-extract-text"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.extractText(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-export-pages",
 			name: "Export pages as images",
-			hotkeys: hotkeysFor("pdfbat-export-pages"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.exportPages(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-to-questions",
 			name: "Turn a PDF into MCQ Tracker questions",
-			hotkeys: hotkeysFor("pdfbat-to-questions"),
 			callback: () => void this.toQuestions(this.app.workspace.getActiveFile()),
 		});
 		this.addCommand({
@@ -265,31 +253,26 @@ export default class PdfBatPlugin extends Plugin {
 		this.addCommand({
 			id: "pdfbat-metadata",
 			name: "Edit document metadata",
-			hotkeys: hotkeysFor("pdfbat-metadata"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.editMetadata(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-compress",
 			name: "Reduce PDF size",
-			hotkeys: hotkeysFor("pdfbat-compress"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.reduceSize(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-panel",
 			name: "Open the PDF panel",
-			hotkeys: hotkeysFor("pdfbat-panel"),
 			callback: () => void this.openPanel(),
 		});
 		this.addCommand({
 			id: "pdfbat-flashcards",
 			name: "Turn a PDF into MCQ Tracker flashcards",
-			hotkeys: hotkeysFor("pdfbat-flashcards"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.flashcards(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-search-vault",
 			name: "Search PDFs in a folder",
-			hotkeys: hotkeysFor("pdfbat-search-vault"),
 			callback: () => void this.searchVault(this.app.workspace.getActiveFile()),
 		});
 
@@ -366,7 +349,7 @@ export default class PdfBatPlugin extends Plugin {
 	}
 
 	override onunload(): void {
-		console.log("PDFBat unloaded");
+		this.statusEl?.remove();
 	}
 
 	private activePdf(): TFile | null {
@@ -493,7 +476,7 @@ export default class PdfBatPlugin extends Plugin {
 			const parts: Uint8Array[] = [];
 			for (const file of chosen) parts.push(await this.bytes(file));
 			const merged = await mergePdfs(parts);
-			const first = chosen[0] as TFile;
+			const first = chosen[0];
 			const saved = await this.saveNextTo(
 				this.folderOf(first),
 				first.basename,
@@ -914,7 +897,11 @@ export default class PdfBatPlugin extends Plugin {
 	private existingCardIds(): Set<string> {
 		const ids = new Set<string>();
 		for (const note of this.app.vault.getMarkdownFiles()) {
-			const cardId = this.app.metadataCache.getFileCache(note)?.frontmatter?.card_id;
+			const frontmatter: unknown = this.app.metadataCache.getFileCache(note)?.frontmatter;
+			const cardId =
+				frontmatter && typeof frontmatter === "object"
+					? (frontmatter as Record<string, unknown>).card_id
+					: undefined;
 			if (typeof cardId === "string" && cardId.length > 0) ids.add(cardId);
 		}
 		return ids;
@@ -1044,7 +1031,7 @@ export default class PdfBatPlugin extends Plugin {
 		values: CropValues,
 	): Promise<void> {
 		try {
-			const output: Uint8Array = await cropPages(bytes, pages, values.crop as CropInput);
+			const output: Uint8Array = await cropPages(bytes, pages, values.crop);
 			const saved = await this.saveNextTo(
 				this.folderOf(file),
 				file.basename,
@@ -1579,7 +1566,7 @@ export default class PdfBatPlugin extends Plugin {
 	}
 
 	private canvasFactory: CanvasFactory = (width, height) => {
-		const canvas = document.createElement("canvas");
+		const canvas = createEl("canvas");
 		canvas.width = width;
 		canvas.height = height;
 		return canvas;
@@ -1842,7 +1829,11 @@ export default class PdfBatPlugin extends Plugin {
 	private existingQuestionIds(): Set<string> {
 		const ids = new Set<string>();
 		for (const file of this.app.vault.getMarkdownFiles()) {
-			const id = this.app.metadataCache.getFileCache(file)?.frontmatter?.question_id;
+			const frontmatter: unknown = this.app.metadataCache.getFileCache(file)?.frontmatter;
+			const id =
+				frontmatter && typeof frontmatter === "object"
+					? (frontmatter as Record<string, unknown>).question_id
+					: undefined;
 			if (typeof id === "string" && id.length > 0) ids.add(id);
 		}
 		return ids;
@@ -1889,11 +1880,11 @@ export default class PdfBatPlugin extends Plugin {
 				images.push({ bytes: await this.bytes(file), name: file.name });
 			}
 			const output = await imagesToPdf(images, {
-				pageSize: values.pageSize as ImagePdfPageSize,
+				pageSize: values.pageSize,
 				orientation: values.orientation,
 				margin: values.margin,
 			});
-			const first = files[0] as TFile;
+			const first = files[0];
 			const saved = await this.saveNextTo(
 				this.folderOf(first),
 				first.basename,

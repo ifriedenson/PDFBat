@@ -2,14 +2,24 @@
  * pdf.js is the only pure-JS way to read a PDF text layer and rasterise pages.
  * It is bundled with the plugin.
  *
- * The worker is imported for its side effect below: pdf.js checks
- * `globalThis.pdfjsWorker.WorkerMessageHandler` and, when it is present, runs
- * the worker on the main thread. Nothing is fetched, no Worker or blob URL is
- * created, and the plugin works offline on desktop and mobile.
+ * The worker is imported and exposed as `globalThis.pdfjsWorker` before pdf.js
+ * runs: pdf.js checks for `pdfjsWorker.WorkerMessageHandler` and, when it is
+ * present, runs the worker on the main thread. Nothing is fetched, no Worker,
+ * blob URL or script element is created, and the plugin works offline on
+ * desktop and mobile. pdfjs-dist 4.2 no longer contains a dynamic script
+ * loader at all (the 3.x build did), which is why the bundled file has no
+ * `createElement("script")`.
  */
-import "pdfjs-dist/legacy/build/pdf.worker.entry";
-import { getDocument } from "pdfjs-dist/legacy/build/pdf";
+import { WorkerMessageHandler } from "pdfjs-dist/legacy/build/pdf.worker.mjs";
+import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { PdfOpError } from "./ops";
+
+const pdfjsGlobals = window as unknown as {
+	pdfjsWorker?: { WorkerMessageHandler: unknown };
+};
+if (!pdfjsGlobals.pdfjsWorker) {
+	pdfjsGlobals.pdfjsWorker = { WorkerMessageHandler };
+}
 
 export interface PdfTextItem {
 	str: string;

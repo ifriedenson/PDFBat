@@ -1,15 +1,16 @@
 # PDFBat
 
 Acrobat-style PDF tools inside Obsidian, so the vault is the only place you need to be.
-Version 0.15.0 ships **tier 1 page operations** (splitting, duplicating and cropping
+Version 0.16.0 ships **tier 1 page operations** (splitting, duplicating and cropping
 pages), **tier 2 forms with validation and flattening**, **tier 3 stamps, watermarks,
 page numbers and visual signatures**, **tier 4 text extraction, page images, annotations
 and PDF search**, **outline and highlight notes for studying**, **flattening annotations
 so viewers that hide them still show them**, **turning a PDF's questions into MCQ
 Tracker practice notes**, **images to PDF, image extraction, metadata editing and a real
 size reduction**, **flashcards imported from a PDF's own explicit pairs**, **search
-across every PDF in a folder**, **a PDF panel that gives all of it a home**, plus **default hotkeys, a grouped ribbon
-menu and a status bar that shows the open PDF**. It makes no network
+across every PDF in a folder**, **a PDF panel that gives all of it a home**, plus **a grouped ribbon
+menu and a status bar that shows the open PDF**. It ships no default hotkeys: every
+command can be bound in Obsidian's Hotkeys settings. It makes no network
 requests and collects no telemetry; see [Privacy](#privacy) and
 [CHANGELOG.md](CHANGELOG.md).
 
@@ -222,30 +223,12 @@ file menu.
 - **Turn a PDF into MCQ Tracker flashcards**
 - **Search PDFs in a folder**
 
-## Default hotkeys
+## Keyboard shortcuts
 
-These are real defaults registered with Obsidian; you can change or clear them in
-Settings → Hotkeys. They use `Mod+Alt+letter` (`Mod` is ⌘ on macOS, Ctrl elsewhere) and
-were chosen to avoid Obsidian's own `Mod`/`Mod+Shift` defaults (palette, quick switcher,
-find/search, reading view, new note, save, close, link, bold/italic) and each other.
-
-| Command | Default key |
-|---|---|
-| Open the PDF panel | `Mod+Alt+P` |
-| Find in PDF | `Mod+Alt+F` |
-| Highlight or annotate text | `Mod+Alt+A` |
-| Extract text to a Markdown note | `Mod+Alt+T` |
-| Export pages as images | `Mod+Alt+I` |
-| Turn a PDF into MCQ Tracker questions | `Mod+Alt+Q` |
-| Turn a PDF into MCQ Tracker flashcards | `Mod+Alt+K` |
-| Insert pages from another PDF | `Mod+Alt+N` |
-| Search PDFs in a folder | `Mod+Alt+S` |
-| Split into several PDFs | `Mod+Alt+X` |
-| Merge PDFs | `Mod+Alt+M` |
-| Fill form fields | `Mod+Alt+O` |
-| Sign a PDF | `Mod+Alt+G` |
-| Reduce PDF size | `Mod+Alt+Z` |
-| Edit document metadata | `Mod+Alt+D` |
+PDFBat registers **no default hotkeys**. The community-plugin guidelines discourage a
+plugin from claiming keys, so every command is available from the palette, the grouped
+ribbon menu and the PDF panel, and you bind only the ones you want in Settings →
+Hotkeys. The 0.15.0 release did ship `Mod+Alt+letter` defaults; 0.16.0 removed them.
 
 ## Privacy
 
@@ -255,9 +238,11 @@ contains no remote URL. `tests/packaging.test.ts` scans every file under `src/` 
 of those and fails the build if one appears. Nothing about your vault, files or usage
 is sent anywhere; all work happens in the Obsidian process.
 
-The only data PDFBat stores is its own settings in `.obsidian/plugins/pdf-bat/data.json`:
-the panel preference and, if you sign with a typed name, the last signature. The
-settings tab says where it is and has a Clear saved signature button.
+The only data PDFBat stores is its own settings in `plugins/pdf-bat/data.json` inside
+your vault's configuration folder (`.obsidian` unless you renamed it): the panel
+preference and, if you sign with a typed name, the last signature. The settings tab
+reads the real configuration folder from the vault and says where the file is; it also
+has a Clear saved signature button. Both settings appear in Obsidian's settings search.
 
 ## Limitations
 
@@ -313,6 +298,10 @@ These are the honest limits of what ships today; the reasons are in
   checked on a phone.
 - **Every operation writes a new file** with a `(1)` suffix if needed and leaves the
   source untouched. Nothing is overwritten, and no operation edits the open PDF in place.
+- **pdf.js contains font compilers written with `new Function`.** PDFBat passes
+  `isEvalSupported: false`, so PDF-supplied code is never compiled or run; the code is in
+  the bundle but unreachable. The build also contains no `eval(` and no
+  `createElement("script")`; `scripts/scan-bundle.mjs` fails the release if either appears.
 
 ## What it can't do yet
 
@@ -362,7 +351,9 @@ believing any "Acrobat in Obsidian" claim, including this plugin's own.
 
 ### Desktop and mobile
 
-`manifest.json` sets `"isDesktopOnly": false`. The plugin uses only Obsidian's vault and
+`manifest.json` sets `"isDesktopOnly": false` and requires Obsidian 1.13.0 or newer,
+which is the version that added declarative settings definitions (used so both settings
+appear in settings search). The plugin uses only Obsidian's vault and
 workspace APIs, plus the bundled pdf.js and pdf-lib; `tests/packaging.test.ts` scans
 `src/` to prove there is no `fs`, `path`, `child_process`, `process`, `Buffer`, `require`
 or Electron import. There are no native modules and no separately downloaded worker
@@ -375,8 +366,10 @@ visually tested on a physical phone.
 npm install
 npm run dev        # esbuild watch, writes main.js
 npm run typecheck  # tsc --noEmit, strict
+npm run lint       # eslint with eslint-plugin-obsidianmd's recommended config
 npm test           # vitest, real PDF bytes generated in the tests
 npm run build      # typecheck + minified main.js
+npm run check      # typecheck + lint + tests + build + bundle scan (what release runs)
 npm run verify     # typecheck + tests + build (what CI runs)
 ```
 

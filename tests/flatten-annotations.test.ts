@@ -41,7 +41,7 @@ function hash(bytes: Uint8Array): string {
 }
 
 async function annotationsOf(bytes: Uint8Array) {
-	const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.js");
+	const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
 	const pdf = await getDocument({ data: new Uint8Array(bytes), verbosity: 0 }).promise;
 	const found: Array<Record<string, unknown>> = [];
 	for (let page = 1; page <= pdf.numPages; page++) {

@@ -31,15 +31,15 @@ function qaLine(line: string, kind: "q" | "a"): string | null {
 			? /^(?:q|question)\s*[.):\-–—]\s*(.+)$/i
 			: /^(?:a|answer)\s*[.):\-–—]\s*(.+)$/i,
 	);
-	return match ? (match[1] as string).trim() : null;
+	return match ? (match[1]).trim() : null;
 }
 
 function explicitPair(line: string): { front: string; back: string } | null {
 	// The separators MCQ Tracker's own card extractor documents for pairs.
 	const match = line.match(/^(.*?)\s*(?:::|\s=>\s|\s→\s|\s->\s)\s*(.*)$/);
 	if (!match) return null;
-	const front = (match[1] as string).trim();
-	const back = (match[2] as string).trim();
+	const front = (match[1]).trim();
+	const back = (match[2]).trim();
 	if (front.length < 2 || back.length < 1 || front.length > 120) return null;
 	return { front, back };
 }
@@ -47,8 +47,8 @@ function explicitPair(line: string): { front: string; back: string } | null {
 function definitionPair(line: string): { front: string; back: string } | null {
 	const match = line.match(/^(.{2,60}?)\s*(?::|\s—\s|\s–\s)\s*(.{2,})$/);
 	if (!match) return null;
-	const front = (match[1] as string).trim().replace(/[.:;,]+$/, "");
-	const back = (match[2] as string).trim();
+	const front = (match[1]).trim().replace(/[.:;,]+$/, "");
+	const back = (match[2]).trim();
 	if (front.length < 2 || back.length < 2) return null;
 	// A sentence ending in punctuation is prose, not a term.
 	if (/[.!?]$/.test(front)) return null;

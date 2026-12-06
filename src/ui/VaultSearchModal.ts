@@ -208,11 +208,11 @@ export class VaultSearchModal extends Modal {
 					},
 				});
 				const text = row.createDiv({ cls: "pdfbat-panel-annotation-text" });
-				text.createEl("span", {
+				text.createSpan({
 					text: `Page ${hit.page}`,
 					cls: "pdfbat-panel-annotation-meta",
 				});
-				text.createEl("span", {
+				text.createSpan({
 					text: hit.lineText,
 					cls: "pdfbat-panel-annotation-quote",
 				});

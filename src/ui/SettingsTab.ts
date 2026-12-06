@@ -1,4 +1,4 @@
-import { App, ButtonComponent, Plugin, PluginSettingTab, Setting } from "obsidian";
+import { App, Plugin, PluginSettingTab, type SettingDefinition } from "obsidian";
 
 export interface PdfBatSettingsHost {
 	app: App;
@@ -8,6 +8,13 @@ export interface PdfBatSettingsHost {
 	clearSavedSignature(): Promise<void>;
 }
 
+const PANEL_KEY = "panelOpensOnPdf";
+
+/**
+ * Declarative settings (Obsidian 1.13.0+): they render on desktop and mobile and
+ * appear in settings search. Values are read and written through
+ * getControlValue/setControlValue rather than a hand-built display().
+ */
 export class PdfBatSettingTab extends PluginSettingTab {
 	private host: PdfBatSettingsHost;
 
@@ -16,43 +23,41 @@ export class PdfBatSettingTab extends PluginSettingTab {
 		this.host = host;
 	}
 
-	override display(): void {
-		const { containerEl } = this;
-		containerEl.empty();
-		containerEl.createEl("h2", { text: "PDFBat settings" });
-
-		new Setting(containerEl)
-			.setName("Open the PDF panel when a PDF becomes active")
-			.setDesc(
-				"The panel shows the active PDF's pages, outline, annotations and grouped actions. Turn this off to open it only from the ribbon or the Open PDF panel command.",
-			)
-			.addToggle((toggle) =>
-				toggle.setValue(this.host.panelOpensOnPdf()).onChange(async (value) => {
-					await this.host.setPanelOpensOnPdf(value);
-				}),
-			);
-
+	override getSettingDefinitions(): SettingDefinition[] {
 		const signatureName = this.host.savedSignatureName();
-		const setting = new Setting(containerEl)
-			.setName("Saved signature")
-			.setDesc(
-				signatureName
-					? `“${signatureName}” is stored in this vault's plugin data (.obsidian/plugins/pdf-bat/data.json), never in a note. It is offered the next time you sign.`
-					: "No signature is saved. A typed signature is remembered in this vault's plugin data (.obsidian/plugins/pdf-bat/data.json) after you sign.",
-			);
-		setting.addButton((button: ButtonComponent) => {
-			button
-				.setButtonText("Clear saved signature")
-				.setDisabled(!signatureName)
-				.onClick(async () => {
-					await this.host.clearSavedSignature();
-					this.display();
-				});
-			button.buttonEl.addClass("pdfbat-button");
-			button.buttonEl.setAttribute(
-				"aria-label",
-				"Clear the saved signature from this vault's plugin data",
-			);
-		});
+		// Vault#configDir is the user's real configuration folder, which is not
+		// necessarily `.obsidian`.
+		const dataFile = `${this.app.vault.configDir}/plugins/pdf-bat/data.json`;
+		return [
+			{
+				name: "Open the PDF panel when a PDF becomes active",
+				desc: "The panel shows the active PDF's pages, outline, annotations and grouped actions. Turn this off to open it only from the ribbon or the Open PDF panel command.",
+				control: { type: "toggle", key: PANEL_KEY, defaultValue: true },
+			},
+			{
+				name: signatureName ? `Saved signature: “${signatureName}”` : "Saved signature",
+				desc: signatureName
+					? `This signature is stored in this vault's plugin data (${dataFile}), never in a note. It is offered the next time you sign.`
+					: `No signature is saved. A typed signature is remembered in this vault's plugin data (${dataFile}) after you sign.`,
+				action: () => {
+					void this.clearSignature();
+				},
+				disabled: signatureName === null,
+			},
+		];
+	}
+
+	override getControlValue(key: string): unknown {
+		if (key === PANEL_KEY) return this.host.panelOpensOnPdf();
+		return undefined;
+	}
+
+	override async setControlValue(key: string, value: unknown): Promise<void> {
+		if (key === PANEL_KEY) await this.host.setPanelOpensOnPdf(Boolean(value));
+	}
+
+	private async clearSignature(): Promise<void> {
+		await this.host.clearSavedSignature();
+		this.update();
 	}
 }

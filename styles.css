@@ -408,6 +408,15 @@
 	pointer-events: none;
 }
 
+.pdfbat-preview-signature {
+	font-family: "Times New Roman", Times, serif;
+	font-style: italic;
+}
+
+.pdfbat-preview-caption {
+	transform: translate(-50%, 0);
+}
+
 .pdfbat-preview-image {
 	position: absolute;
 	object-fit: contain;

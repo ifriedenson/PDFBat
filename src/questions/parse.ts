@@ -59,7 +59,7 @@ function cleanChoiceLine(line: string): string {
 function choiceLine(line: string): DetectedChoice | null {
 	const match = cleanChoiceLine(line).match(/^\(?([A-Ha-h])\)?[.):]\s+(.+)$/);
 	if (!match) return null;
-	return { letter: (match[1] as string).toUpperCase(), text: (match[2] as string).trim() };
+	return { letter: (match[1]).toUpperCase(), text: (match[2]).trim() };
 }
 
 /**
@@ -97,9 +97,11 @@ function answerLine(line: string): string | null {
 	);
 	if (!match) return null;
 
-	const rest = (match[2] as string).trim();
-	if (rest.length === 0) return (match[1] as string).toUpperCase();
-	if (/^[.,;:!?()\[\]\-\u2013\u2014]/.test(rest)) return (match[1] as string).toUpperCase();
+	const rest = (match[2]).trim();
+	if (rest.length === 0) return (match[1]).toUpperCase();
+	if (/^[.,;:!?()\-\u2013\u2014]/.test(rest) || rest.startsWith("[") || rest.startsWith("]")) {
+		return (match[1]).toUpperCase();
+	}
 	return null;
 }
 
@@ -109,7 +111,7 @@ function keyPairs(line: string): Map<number, string> {
 	const pattern = /(?:^|\s)\(?(\d{1,3})\)?\s*[.):\-\u2013\u2014]?\s*\(?([A-Ha-h])\)?(?![A-Za-z0-9])/g;
 	for (const match of line.matchAll(pattern)) {
 		const number = Number(match[1]);
-		const letter = (match[2] as string).toUpperCase();
+		const letter = (match[2]).toUpperCase();
 		if (!pairs.has(number)) pairs.set(number, letter);
 	}
 	return pairs;
@@ -123,7 +125,7 @@ function keyHeading(line: string): { pairs: Map<number, string> } | null {
 	const match = line.match(/^(?:answer\s*keys?|answers?)\s*[:\-\u2013\u2014]?\s*(.*)$/i);
 	if (!match) return null;
 
-	const rest = (match[1] as string).trim();
+	const rest = (match[1]).trim();
 	const pairs = keyPairs(rest);
 	if (rest.length === 0 || pairs.size > 0) return { pairs };
 	return null;

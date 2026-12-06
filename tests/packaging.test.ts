@@ -84,7 +84,8 @@ describe("mobile-safe source", () => {
 		expect([...external].sort()).toEqual([
 			"obsidian",
 			"pdf-lib",
-			"pdfjs-dist/legacy/build/pdf",
+			"pdfjs-dist/legacy/build/pdf.mjs",
+			"pdfjs-dist/legacy/build/pdf.worker.mjs",
 		]);
 	});
 });
@@ -106,6 +107,18 @@ describe("Obsidian community-plugin packaging", () => {
 		expect(manifest.id).toBe("pdf-bat");
 		expect(manifest.description.length).toBeLessThanOrEqual(250);
 		expect(manifest.description).not.toContain("\n");
+	});
+
+	it("declares a minimum Obsidian version that covers the APIs it uses", () => {
+		const manifest = JSON.parse(read("manifest.json")) as { minAppVersion: string };
+		const [major = 0, minor = 0] = manifest.minAppVersion.split(".").map(Number);
+		// getSettingDefinitions/getControlValue/setControlValue are @since 1.13.0,
+		// and revealLeaf is @since 1.7.2.
+		expect(major > 1 || (major === 1 && minor >= 13)).toBe(true);
+		const settings = read("src/ui/SettingsTab.ts");
+		expect(settings).toContain("getSettingDefinitions");
+		expect(settings).toContain("configDir");
+		expect(settings).not.toContain(".obsidian/plugins");
 	});
 
 	it("keeps manifest, package and versions.json on the same version", () => {

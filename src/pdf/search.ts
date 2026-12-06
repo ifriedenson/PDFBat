@@ -33,13 +33,18 @@ function escapeRegExp(value: string): string {
 export function buildSearchRegExp(query: string, options: SearchOptions = {}): RegExp {
 	const text = query.trim();
 	if (text.length === 0) throw new PdfOpError("Type something to find.");
-	const source = escapeRegExp(text);
-	const boundary = options.wholeWord ? "(?<![A-Za-z0-9_])" : "";
-	const endBoundary = options.wholeWord ? "(?![A-Za-z0-9_])" : "";
-	return new RegExp(
-		`${boundary}${source}${endBoundary}`,
-		options.caseSensitive ? "g" : "gi",
-	);
+	// No lookbehind: iOS before 16.4 cannot parse it, which would break the whole
+	// file. Whole-word boundaries are checked per hit in `searchPdf` instead.
+	return new RegExp(escapeRegExp(text), options.caseSensitive ? "g" : "gi");
+}
+
+const WORD_CHARACTER = /[A-Za-z0-9_]/;
+
+/** Same test the removed lookarounds made: no word character on either side. */
+function isWholeWord(text: string, start: number, end: number): boolean {
+	const before = start > 0 ? text[start - 1] : "";
+	const after = end < text.length ? text[end] : "";
+	return !(before && WORD_CHARACTER.test(before)) && !(after && WORD_CHARACTER.test(after));
 }
 
 /** X range for a character range inside a line, using the line's text runs. */
@@ -86,6 +91,7 @@ export async function searchPdf(
 			}
 			const start = match.index;
 			const end = start + matchText.length;
+			if (options.wholeWord && !isWholeWord(line.text, start, end)) continue;
 			const { x1, x2 } = spanRange(line, start, end);
 			const left = Math.max(line.rect.x, Math.min(x1, x2));
 			const right = Math.min(line.rect.x + line.rect.width, Math.max(x1, x2));

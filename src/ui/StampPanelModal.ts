@@ -749,9 +749,8 @@ export class StampPanelModal extends Modal {
 		frame.setAttribute("role", "img");
 		frame.setAttribute("aria-label", "Placement preview");
 
-		const place = (box: StampBox, node: HTMLElement) => {
-			node.style.position = "absolute";
-			node.style.left = `${(box.x + box.width / 2) * scale}px`;
+					const place = (box: StampBox, node: HTMLElement) => {
+				node.style.left = `${(box.x + box.width / 2) * scale}px`;
 			node.style.top = `${(visual.height - (box.y + box.height / 2)) * scale}px`;
 			node.style.transform = `translate(-50%, -50%) rotate(${-box.angle}deg)`;
 			frame.appendChild(node);
@@ -810,10 +809,11 @@ export class StampPanelModal extends Modal {
 				margin: this.margin,
 				angle: 0,
 			});
-			const node = frame.createDiv({ cls: "pdfbat-preview-text", text });
-			node.style.fontFamily = "Times New Roman, Times, serif";
-			node.style.fontStyle = "italic";
-			node.style.fontSize = `${this.signatureSize * scale}px`;
+							const node = frame.createDiv({
+					cls: "pdfbat-preview-text pdfbat-preview-signature",
+					text,
+				});
+				node.style.fontSize = `${this.signatureSize * scale}px`;
 			node.style.color = `rgb(${this.signatureColor.map((value) => Math.round(value * 255)).join(",")})`;
 			place(box, node);
 			return;
@@ -852,13 +852,14 @@ export class StampPanelModal extends Modal {
 			.join("  \u00b7  ");
 		if (captionText.length === 0) return;
 
-		const caption = frame.createDiv({ cls: "pdfbat-preview-text", text: captionText });
-		caption.style.fontSize = `${Math.max(6, 10 * scale)}px`;
-		caption.style.left = `${(box.x + box.width / 2) * scale}px`;
-		caption.style.top = `${(visual.height - box.y) * scale + 10}px`;
-		caption.style.transform = "translate(-50%, 0)";
-		caption.style.position = "absolute";
-		frame.appendChild(caption);
+					const caption = frame.createDiv({
+				cls: "pdfbat-preview-text pdfbat-preview-caption",
+				text: captionText,
+			});
+			caption.style.fontSize = `${Math.max(6, 10 * scale)}px`;
+			caption.style.left = `${(box.x + box.width / 2) * scale}px`;
+			caption.style.top = `${(visual.height - box.y) * scale + 10}px`;
+			frame.appendChild(caption);
 	}
 
 	private pages(): number[] {

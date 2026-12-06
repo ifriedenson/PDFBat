@@ -30,14 +30,14 @@ export function sanitizeLabel(label: string): string {
  */
 export function describePageLabel(pages: number[], maxLength = 40): string {
 	if (pages.length === 0) return "no pages";
-	if (pages.length === 1) return `page ${(pages[0] as number) + 1}`;
+	if (pages.length === 1) return `page ${(pages[0]) + 1}`;
 
 	const listed = `pages ${formatSelection(pages)}`;
 	if (listed.length <= maxLength) return listed;
 
 	const sorted = [...pages].sort((a, b) => a - b);
-	const from = (sorted[0] as number) + 1;
-	const to = (sorted[sorted.length - 1] as number) + 1;
+	const from = (sorted[0]) + 1;
+	const to = (sorted[sorted.length - 1]) + 1;
 	const span = `pages ${from}-${to}`;
 	return span.length <= maxLength ? span : `${pages.length} pages`;
 }

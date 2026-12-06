@@ -255,7 +255,7 @@ export class PagePickerModal extends Modal {
 		if (target < 0 || target >= this.order.length) return;
 		const next = [...this.order];
 		const [page] = next.splice(position, 1);
-		next.splice(target, 0, page as number);
+		next.splice(target, 0, page);
 		this.order = next;
 		this.render();
 	}

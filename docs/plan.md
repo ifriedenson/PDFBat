@@ -48,7 +48,7 @@ complete in the UI or the README.
 | 55 | Turn a PDF's text into MCQ Tracker flashcards | Implementable | shipped (0.14.0) | Detects explicit card pairs in the text layer (Q:/A:, Question:/Answer:, ::, =>, ->, →, and short Term: definition lines), previews every card with its page and editable front/back, then writes one MCQ Tracker card note per card: card_id and item_type: card with ## Front and ## Back, read from mcq-tracker's docs/property-schema.md. Identical repeated pairs are kept once, so running headers do not duplicate cards. Prose is not guessed and nothing is written before confirmation. |
 | 56 | Search across PDFs in a folder | Implementable | shipped (0.14.0) | Recursively searches every PDF under a chosen folder for a term, one file at a time, and groups hits by file with page numbers. A cap (10, 25, 50 or all; default 25) bounds a run, and the result says how many PDFs were left out and which could not be read. |
 | 57 | Create a PDF from scratch beyond images-to-PDF | Boundary | never-do (0.15.0) | Laying out arbitrary text needs a layout engine, Unicode font shaping, font embedding/subsetting and pagination. PDFBat can place PNG/JPEG images on pages (row 45), but it will not offer a document editor that would silently mis-shape text or mis-embed fonts. |
-| 58 | Reachability: default hotkeys, grouped ribbon menu, status bar | Implementable | shipped (0.15.0) | Fifteen major commands get unique Mod+Alt+letter defaults chosen to avoid Obsidian's Mod/Mod+Shift defaults and the plugin's own keys, with a test that reads the registered addCommand calls. A second ribbon icon opens one Menu grouped as Open, Read, Pages and Finish rather than one button per command. A status-bar button names the active PDF and its page count (or says No PDF open) and opens the panel on click, Enter or Space; it is removed with the plugin. |
+| 58 | Reachability: grouped ribbon menu, status bar | Implementable | shipped (0.15.0; hotkeys removed 0.16.0) | A second ribbon icon opens one Menu grouped as Open, Read, Pages and Finish rather than one button per command. A status-bar button names the active PDF and its page count (or says No PDF open) and opens the panel on click, Enter or Space; it is removed with the plugin. 0.15.0 also shipped fifteen default Mod+Alt keys; the community-plugin guidelines discourage claiming keys, so 0.16.0 removed every default and a test asserts no `addCommand` passes `hotkeys`. Users bind their own in Settings → Hotkeys. |
 
 ## Tier 2 - Annotations and forms
 
@@ -367,19 +367,46 @@ PDFs were not scanned, and a list of files that could not be read. Hits are open
 
 ### 0.15.0 - reachable by default, and boundaries closed in writing (row 58)
 
-`src/ui/hotkeys.ts` gives fifteen major commands default `Mod+Alt+letter` keys: open
-panel (P), find (F), annotate (A), extract text (T), page images (I), questions (Q),
-flashcards (K), insert (N), folder search (S), split (X), merge (M), fill form (O), sign
-(G), compress (Z) and metadata (D). Obsidian's own Mod and Mod+Shift defaults and the
-plugin's previous lack of keys were checked; every default is unique. `tests/reachability.test.ts`
-asserts each key is attached to the actual registered `addCommand` call, not merely
-stored in a map, and that none shadows a listed Obsidian default.
+0.15.0 gave fifteen major commands default `Mod+Alt+letter` keys, checked against
+Obsidian's own Mod and Mod+Shift defaults. 0.16.0 removed them: the plugin store's
+scanner discourages default hotkeys, so the commands are palette/ribbon/panel reachable
+and the user binds keys in Settings → Hotkeys. `tests/reachability.test.ts` asserts no
+`addCommand` call passes `hotkeys` and that every one of those fifteen commands is still
+registered and reachable from the grouped ribbon menu.
 
 `src/ui/ribbon.ts` is one grouped menu behind a second ribbon icon (Open, Read, Pages,
 Finish), covering every command with a default key instead of adding fifteen ribbon
 buttons. `src/ui/status-bar.ts` formats the status item: active PDF basename and page
 count, "reading…" while counting, "page count unavailable" on failure, or "No PDF open".
 The item is keyboard-clickable (Enter/Space), opens the panel, and is removed on unload.
+
+### 0.16.0 - the community-plugin scan passes
+
+No capability changed. The automated store scan of 0.15.0 failed five checks; all five
+are fixed at the source rather than explained away.
+
+- `pdfjs-dist` 3.11.174 is replaced by 4.2.67. The 3.x bundle contained a dynamic
+  `<script>` loader (`document.createElement("script")`) that the scanner treats as code
+  obfuscation; the 4.2 build has no such function. The worker is imported and exposed as
+  `globalThis.pdfjsWorker`, so pdf.js still runs on the main thread with no Worker, blob
+  URL or script element. pdf.js 4 ends with a top-level `await` for script-tag
+  consumers; `esbuild.config.mjs` rewrites that identity assignment so the plugin stays
+  CommonJS, and throws if the expected line is missing after an upgrade.
+`npm run check` builds and then runs `scripts/scan-bundle.mjs`, which fails if
+  `createElement("script")` or `eval(` appears in `main.js`. pdf.js's three font
+  compilers still contain `new Function`; they run only when `isEvalSupported` is true,
+  and PDFBat passes `false`.
+- Whole-word search no longer uses a lookbehind, which iOS before 16.4 cannot parse;
+  `isWholeWord` checks the characters on each side of a hit instead.
+- Settings use `Setting(...).setHeading()`, read `Vault#configDir`, and implement
+  `getSettingDefinitions()` with `getControlValue`/`setControlValue`, so both settings
+  appear in settings search on Obsidian 1.13.0+. `manifest.json` now declares that
+  minimum.
+- The five direct style assignments in the stamp preview are classes
+  (`.pdfbat-preview-signature`, `.pdfbat-preview-caption`) with identical visuals.
+- Fifteen default hotkeys, two console logs, `as TFile` casts, unnecessary assertions,
+  `document.createElement`, a `\x00` regex and an unnecessary `\[` escape are gone.
+  `tests/reachability.test.ts` now asserts that no command registers a default key.
 
 Nine boundary rows are now closed as **never-do** in both this plan and
 `docs/capabilities.md`: true redaction (13), certificate signing/verification/certification

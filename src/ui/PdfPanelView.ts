@@ -3,7 +3,7 @@ import { ANNOTATION_COLORS, AnnotationColor, PdfAnnotationRecord } from "../pdf/
 import { METADATA_FIELDS } from "../pdf/metadata";
 import { OutlineEntry } from "../pdf/outline";
 import { PanelAnnotationGroup, PanelInfo, readPanelInfo } from "../pdf/panel";
-import { CanvasFactory, CanvasLike, renderPageImages } from "../pdf/page-images";
+import { CanvasFactory, renderPageImages } from "../pdf/page-images";
 import { PanelActionId, PANEL_ACTION_GROUPS } from "./panel-actions";
 
 export const PDFBAT_PANEL_VIEW = "pdfbat-panel";
@@ -162,17 +162,17 @@ export class PdfPanelView extends ItemView {
 
 	private renderHeader(file: TFile, info: PanelInfo): void {
 		const summary = this.contentEl.createDiv({ cls: "pdfbat-panel-summary" });
-		summary.createEl("span", {
+		summary.createSpan({
 			text: `${info.pageCount} page${info.pageCount === 1 ? "" : "s"}`,
 			cls: "pdfbat-panel-fact",
 		});
-		summary.createEl("span", { text: formatBytes(info.byteSize), cls: "pdfbat-panel-fact" });
-		summary.createEl("span", {
+		summary.createSpan({ text: formatBytes(info.byteSize), cls: "pdfbat-panel-fact" });
+		summary.createSpan({
 			text: `${info.annotationCount} annotation${info.annotationCount === 1 ? "" : "s"}`,
 			cls: "pdfbat-panel-fact",
 		});
 		if (file.parent && file.parent.path && file.parent.path !== "/") {
-			summary.createEl("span", { text: file.parent.path, cls: "pdfbat-panel-fact" });
+			summary.createSpan({ text: file.parent.path, cls: "pdfbat-panel-fact" });
 		}
 	}
 
@@ -192,8 +192,8 @@ export class PdfPanelView extends ItemView {
 			const list = section.createDiv({ cls: "pdfbat-panel-meta" });
 			for (const row of rows) {
 				const line = list.createDiv({ cls: "pdfbat-panel-meta-row" });
-				line.createEl("span", { text: row.label, cls: "pdfbat-panel-meta-label" });
-				line.createEl("span", { text: row.value, cls: "pdfbat-panel-meta-value" });
+				line.createSpan({ text: row.label, cls: "pdfbat-panel-meta-label" });
+				line.createSpan({ text: row.value, cls: "pdfbat-panel-meta-value" });
 			}
 		}
 
@@ -262,10 +262,10 @@ export class PdfPanelView extends ItemView {
 		token: number,
 	): Promise<void> {
 		const factory: CanvasFactory = (width, height) => {
-			const canvas = document.createElement("canvas");
+			const canvas = createEl("canvas");
 			canvas.width = width;
 			canvas.height = height;
-			return canvas as unknown as CanvasLike;
+			return canvas;
 		};
 		try {
 			const rendered = await renderPageImages(
@@ -298,7 +298,7 @@ export class PdfPanelView extends ItemView {
 					cls: "pdfbat-panel-thumb-image",
 				});
 				image.addEventListener("load", () => URL.revokeObjectURL(url), { once: true });
-				button.createEl("span", { text: String(page.page), cls: "pdfbat-panel-thumb-label" });
+				button.createSpan({ text: String(page.page), cls: "pdfbat-panel-thumb-label" });
 				button.onclick = () => void this.jumpToPage(file, page.page);
 			}
 		} catch {
@@ -335,7 +335,7 @@ export class PdfPanelView extends ItemView {
 					});
 					button.onclick = () => void this.jumpToPage(file, entry.page!);
 				} else {
-					item.createEl("span", { text: entry.title, cls: "pdfbat-panel-outline-title" });
+					item.createSpan({ text: entry.title, cls: "pdfbat-panel-outline-title" });
 				}
 				if (entry.children.length > 0) {
 					addEntries(entry.children, item.createEl("ul", { cls: "pdfbat-panel-outline" }));
@@ -383,16 +383,16 @@ export class PdfPanelView extends ItemView {
 					"aria-label": `Jump to ${record.subtype} on page ${group.page}`,
 				},
 			});
-			const swatch = button.createEl("span", { cls: "pdfbat-panel-swatch" });
+			const swatch = button.createSpan({ cls: "pdfbat-panel-swatch" });
 			swatch.style.background = colour.css;
 			swatch.setAttribute("aria-hidden", "true");
 			const text = button.createDiv({ cls: "pdfbat-panel-annotation-text" });
-			text.createEl("span", {
+			text.createSpan({
 				text: `${record.subtype} · ${colour.label}`,
 				cls: "pdfbat-panel-annotation-meta",
 			});
 			const quote = record.quote.trim() || record.contents.trim();
-			text.createEl("span", {
+			text.createSpan({
 				text: quote.length > 0 ? quote : "No stored text for this annotation.",
 				cls: "pdfbat-panel-annotation-quote",
 			});
@@ -417,8 +417,8 @@ export class PdfPanelView extends ItemView {
 						"aria-label": `${action.label}: ${action.description}`,
 					},
 				});
-				button.createEl("span", { text: action.label, cls: "pdfbat-panel-action-label" });
-				button.createEl("span", {
+				button.createSpan({ text: action.label, cls: "pdfbat-panel-action-label" });
+				button.createSpan({
 					text: action.description,
 					cls: "pdfbat-panel-action-description",
 				});
