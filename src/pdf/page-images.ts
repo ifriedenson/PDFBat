@@ -31,7 +31,7 @@ export interface RenderedPage {
 	height: number;
 }
 
-function dataUrlToBytes(dataUrl: string): Uint8Array {
+export function dataUrlToBytes(dataUrl: string): Uint8Array {
 	const comma = dataUrl.indexOf(",");
 	if (comma < 0) throw new PdfOpError("The rendered page image could not be read.");
 	const base64 = dataUrl.slice(comma + 1);

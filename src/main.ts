@@ -40,6 +40,14 @@ import {
 	uniqueQuestionId,
 } from "./questions/note";
 import { QuestionsModal, QuestionsValues } from "./ui/QuestionsModal";
+import { ImagePdfPageSize, imagesToPdf } from "./pdf/images-to-pdf";
+import { extractPdfImages } from "./pdf/extract-images";
+import { PdfMetadata, readPdfMetadata, writePdfMetadata } from "./pdf/metadata";
+import { reducePdfSize } from "./pdf/compress";
+import { ImagesToPdfModal, ImagesToPdfValues } from "./ui/ImagesToPdfModal";
+import { ExtractImagesModal, ExtractImagesValues } from "./ui/ExtractImagesModal";
+import { MetadataModal } from "./ui/MetadataModal";
+import { CompressModal, CompressValues } from "./ui/CompressModal";
 
 function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
 	return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
@@ -125,6 +133,26 @@ export default class PdfBatPlugin extends Plugin {
 			name: "Turn a PDF into MCQ Tracker questions",
 			callback: () => void this.toQuestions(this.app.workspace.getActiveFile()),
 		});
+		this.addCommand({
+			id: "pdfbat-images-to-pdf",
+			name: "Combine images into a PDF",
+			callback: () => void this.combineImages(this.app.workspace.getActiveFile()),
+		});
+		this.addCommand({
+			id: "pdfbat-extract-images",
+			name: "Extract images from a PDF",
+			callback: () => void this.withPdf(this.activePdf(), (file) => this.extractImages(file)),
+		});
+		this.addCommand({
+			id: "pdfbat-metadata",
+			name: "Edit document metadata",
+			callback: () => void this.withPdf(this.activePdf(), (file) => this.editMetadata(file)),
+		});
+		this.addCommand({
+			id: "pdfbat-compress",
+			name: "Reduce PDF size",
+			callback: () => void this.withPdf(this.activePdf(), (file) => this.reduceSize(file)),
+		});
 
 		this.registerEvent(
 			this.app.workspace.on("file-menu", (menu: Menu, file: TAbstractFile) => {
@@ -151,6 +179,9 @@ export default class PdfBatPlugin extends Plugin {
 					["Extract text to a Markdown note\u2026", () => void this.extractText(file)],
 					["Export pages as images\u2026", () => void this.exportPages(file)],
 					["Turn into MCQ Tracker questions\u2026", () => void this.toQuestions(file)],
+					["Extract images\u2026", () => void this.extractImages(file)],
+					["Edit document metadata\u2026", () => void this.editMetadata(file)],
+					["Reduce file size\u2026", () => void this.reduceSize(file)],
 				];
 				for (const [title, onClick] of pageItems) {
 					menu.addItem((item) =>
@@ -888,6 +919,216 @@ export default class PdfBatPlugin extends Plugin {
 		}
 		return ids;
 	}
+
+	private imageFiles(): TFile[] {
+		return this.app.vault
+			.getFiles()
+			.filter((file) => /\.(png|jpe?g)$/i.test(file.name))
+			.sort((a, b) => a.path.localeCompare(b.path));
+	}
+
+	private async combineImages(active: TFile | null): Promise<void> {
+		const files = this.imageFiles();
+		if (files.length === 0) {
+			new Notice("PDFBat: there are no PNG or JPEG images in this vault.");
+			return;
+		}
+		const preselected = active && /\.(png|jpe?g)$/i.test(active.name) ? [active] : [];
+		new FilePickerModal(this.app, {
+			title: "Images to PDF",
+			description:
+				"Pick images in the order you want the pages. The number next to each one is its page order.",
+			files,
+			multi: true,
+			min: 1,
+			confirmLabel: "Next",
+			preselected,
+			onSubmit: (chosen) => this.configureImagesToPdf(chosen),
+		}).open();
+	}
+
+	private configureImagesToPdf(chosen: TFile[]): void {
+		new ImagesToPdfModal(this.app, {
+			imageCount: chosen.length,
+			onSubmit: (values) => void this.buildImagePdf(chosen, values),
+		}).open();
+	}
+
+	private async buildImagePdf(files: TFile[], values: ImagesToPdfValues): Promise<void> {
+		try {
+			const images = [];
+			for (const file of files) {
+				images.push({ bytes: await this.bytes(file), name: file.name });
+			}
+			const output = await imagesToPdf(images, {
+				pageSize: values.pageSize as ImagePdfPageSize,
+				orientation: values.orientation,
+				margin: values.margin,
+			});
+			const first = files[0] as TFile;
+			const saved = await this.saveNextTo(
+				this.folderOf(first),
+				first.basename,
+				`${files.length} images`,
+				output,
+			);
+			new Notice(`PDFBat: created ${saved.name}`);
+			await this.open(saved);
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async extractImages(file: TFile): Promise<void> {
+		try {
+			const bytes = await this.bytes(file);
+			new ExtractImagesModal(this.app, {
+				fileName: file.name,
+				defaultFolder: joinPath(this.folderOf(file), `${file.basename} - images`),
+				onSubmit: (values) => void this.runExtractImages(file, bytes, values),
+			}).open();
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async runExtractImages(
+		file: TFile,
+		bytes: Uint8Array,
+		values: ExtractImagesValues,
+	): Promise<void> {
+		try {
+			new Notice("PDFBat: reading images\u2026");
+			const result = await extractPdfImages(bytes, { createCanvas: this.canvasFactory });
+			if (result.images.length === 0) {
+				new Notice(
+					`PDFBat: no extractable images here (${result.skippedSmall} tiny, ${result.skippedUnsupported} in formats PDFBat cannot decode). Nothing was written.`,
+					9000,
+				);
+				return;
+			}
+
+			const folder =
+				normalizeFolder(values.folder) ||
+				joinPath(this.folderOf(file), `${file.basename} - images`);
+			await this.ensureFolder(folder);
+
+			for (const image of result.images) {
+				const free = uniqueFileNameInFolder(image.name, (candidate) =>
+					Boolean(this.app.vault.getAbstractFileByPath(joinPath(folder, candidate))),
+				);
+				await this.app.vault.createBinary(joinPath(folder, free), toArrayBuffer(image.bytes));
+			}
+
+			const skipped =
+				result.skippedSmall + result.skippedUnsupported > 0
+					? ` Skipped ${result.skippedSmall} tiny and ${result.skippedUnsupported} unsupported images.`
+					: "";
+			new Notice(
+				`PDFBat: exported ${result.images.length} image${result.images.length === 1 ? "" : "s"} to ${folder}.${skipped}`,
+				8000,
+			);
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async editMetadata(file: TFile): Promise<void> {
+		try {
+			const bytes = await this.bytes(file);
+			const metadata = await readPdfMetadata(bytes);
+			new MetadataModal(this.app, {
+				fileName: file.name,
+				metadata,
+				onSubmit: (values) => void this.saveMetadata(file, bytes, values),
+			}).open();
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async saveMetadata(
+		file: TFile,
+		bytes: Uint8Array,
+		values: PdfMetadata,
+	): Promise<void> {
+		try {
+			const output = await writePdfMetadata(bytes, values);
+			const saved = await this.saveNextTo(
+				this.folderOf(file),
+				file.basename,
+				"metadata",
+				output,
+			);
+			new Notice(`PDFBat: created ${saved.name}`);
+			await this.open(saved);
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async reduceSize(file: TFile): Promise<void> {
+		try {
+			const bytes = await this.bytes(file);
+			new CompressModal(this.app, {
+				fileName: file.name,
+				onSubmit: (values) => void this.runReduceSize(file, bytes, values),
+			}).open();
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async runReduceSize(
+		file: TFile,
+		bytes: Uint8Array,
+		values: CompressValues,
+	): Promise<void> {
+		try {
+			new Notice("PDFBat: re-encoding JPEG images\u2026", 6000);
+			const result = await reducePdfSize(bytes, { quality: values.quality }, {
+				decodeJpeg: (data) => this.decodeJpeg(data),
+				createCanvas: this.canvasFactory,
+			});
+
+			if (result.reencoded === 0) {
+				new Notice(
+					"PDFBat: no recompressible JPEG images were found, so there is nothing to shrink. Nothing was written.",
+					9000,
+				);
+				return;
+			}
+			if (result.after >= result.before * 0.99) {
+				new Notice(
+					`PDFBat: re-encoding would not make this file smaller (${formatBytes(result.before)} to ${formatBytes(result.after)}). Nothing was written.`,
+					9000,
+				);
+				return;
+			}
+
+			const saved = await this.saveNextTo(
+				this.folderOf(file),
+				file.basename,
+				"reduced",
+				result.bytes,
+			);
+			const percent = Math.round((1 - result.after / result.before) * 100);
+			new Notice(
+				`PDFBat: ${formatBytes(result.before)} to ${formatBytes(result.after)} (-${percent}%), ${result.reencoded} image${result.reencoded === 1 ? "" : "s"} re-encoded. Created ${saved.name}.`,
+				10000,
+			);
+			await this.open(saved);
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async decodeJpeg(bytes: Uint8Array): Promise<unknown> {
+		if (typeof createImageBitmap !== "function") {
+			throw new Error("This device cannot decode images for re-encoding.");
+		}
+		return createImageBitmap(new Blob([toArrayBuffer(bytes)], { type: "image/jpeg" }));
+	}
 }
 
 function normalizeFolder(path: string): string {
@@ -896,4 +1137,10 @@ function normalizeFolder(path: string): string {
 
 function joinPath(folder: string, name: string): string {
 	return normalizePath(folder ? `${folder}/${name}` : name);
+}
+
+function formatBytes(bytes: number): string {
+	if (bytes < 1024) return `${bytes} B`;
+	if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+	return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }

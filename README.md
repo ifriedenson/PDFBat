@@ -1,9 +1,10 @@
 # PDFBat
 
 Acrobat-style PDF tools inside Obsidian, so the vault is the only place you need to be.
-Version 0.5.0 ships **tier 1 page operations**, **tier 2 forms**, **tier 3 stamps,
+Version 0.6.0 ships **tier 1 page operations**, **tier 2 forms**, **tier 3 stamps,
 watermarks, page numbers and visual signatures**, **tier 4 text extraction and page
-images**, and **tier 6: turning a PDF's questions into MCQ Tracker practice notes**.
+images**, **turning a PDF's questions into MCQ Tracker practice notes**, and **images to
+PDF, image extraction, metadata editing and a real size reduction**.
 
 ## What works today
 
@@ -83,6 +84,24 @@ Turn a PDF into practice:
 The parser is deliberately narrow: numbered stems (`1.`, `1)`, `Q3.`) with at least two
 lettered choices, plus an inline key or an `Answer Key` block such as `1. B 2. C`.
 Unnumbered questions, scans and keys printed only as an image are not detected.
+
+Everyday document jobs:
+
+- **Images to PDF** - pick PNG or JPEG files in the order you want the pages (the picker
+  numbers them), then choose fit-to-image, A4 or Letter, auto/portrait/landscape and a
+  margin. One page per image, written as a new PDF.
+- **Extract images** - pulls the images out of a PDF into a folder, named predictably:
+  `page-03-img-1.jpg`, `page-01-img-2.png`. JPEGs are copied byte for byte, plain
+  RGB/gray images are decoded to PNG, and images under 8 px (spacers) are skipped.
+  The notice reports how many were skipped and why.
+- **Edit document metadata** - title, author, subject, keywords, creator and producer,
+  pre-filled with the current values, written to a new file.
+- **Reduce PDF size** - re-encodes plain JPEG images at a quality you choose and re-saves
+  the file. Text, vectors and other images are copied unchanged. If no eligible image is
+  found, or the result is not smaller, PDFBat writes nothing and tells you the sizes
+  instead of handing back a same-size "compressed" copy. Pixel dimensions are never
+  changed, CMYK/transparent images are left alone, and the notice reports before, after
+  and the percentage.
 
 Each command is available from the command palette and from the right-click menu on a
 PDF file. Page selection uses a grid of page numbers with a range box (`1-3, 7`),

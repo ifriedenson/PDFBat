@@ -32,6 +32,7 @@ complete in the UI or the README.
 | 7 | Crop / change page boxes (MediaBox, CropBox, BleedBox) | Implementable | planned | Page boxes are plain rectangles; trimming is box maths. |
 | 8 | N-up, booklet and poster imposition | Partial | planned | Needs a layout engine that transforms and places page content streams (XObjects) with correct scaling; doable but it is a small typesetter, not a toggle. |
 | 9 | Page thumbnails in the picker | Partial | planned | The renderer is now bundled for page export (row 42), so thumbnails are feasible without a new dependency; the grid still shows page numbers only. |
+| 45 | Build a PDF from images | Implementable | shipped (0.6.0) | One page per PNG/JPEG in the order the user picked; fit-to-image, A4 or Letter; auto/portrait/landscape; 0-200 pt margin. |
 
 ## Tier 2 - Annotations and forms
 
@@ -64,7 +65,7 @@ complete in the UI or the README.
 |---|---|---|---|---|
 | 24 | Extract the text layer into a note or Markdown | Partial | shipped (0.4.0) | pdf.js reads the text runs per page; lines are grouped by baseline and ordered top to bottom, left to right, with paragraph breaks on large gaps. A multi-column page is therefore read as one column, and a font without a ToUnicode map (row 28) extracts as nothing. |
 | 25 | OCR scanned pages | Boundary | - | The smallest usable Tesseract WebAssembly build plus English language data is tens of megabytes that would ship with every install, and fetching models at runtime would download third-party binaries without consent (and fail offline). PDFBat therefore does not OCR; a scan produces a note that says it has no text layer. |
-| 26 | Extract embedded images | Partial | planned | Plain JPEG and Flate image XObjects extract cleanly; JBIG2 and JPX need decoders we would have to bundle. Exporting whole pages as PNG/JPG (row 42) is the supported alternative. |
+| 26 | Extract embedded images | Partial | shipped (0.6.0) | JPEG (DCTDecode) and JPX streams are copied byte for byte; Flate-compressed 8-bit DeviceRGB/DeviceGray images are decoded and written as PNG. JBIG2, CCITT, ICCBased, Indexed and 1-bit images are skipped and counted, and transparency held in a separate /SMask is not restored. |
 | 27 | Make a scanned PDF searchable (invisible text layer) | Boundary | - | It needs OCR word boxes plus an invisible text layer positioned with exact font transforms, i.e. a typesetting pipeline on top of OCR that no JS library provides, and PDFBat has no OCR (row 25). |
 | 28 | Repair text extraction for fonts without a ToUnicode map | Boundary | - | Without a ToUnicode CMap the glyph-id to character mapping is gone; recovery needs per-font glyph analysis, not a PDF parser. |
 | 42 | Render pages to PNG/JPG files | Implementable | shipped (0.4.0) | pdf.js draws each page to a canvas at the chosen scale, and the PNG or JPEG bytes are written to a new folder; one page, an inclusive range or every page. |
@@ -73,10 +74,10 @@ complete in the UI or the README.
 
 | # | Capability | Verdict | Status | Why / caveat |
 |---|---|---|---|---|
-| 29 | Edit document metadata (title, author, keywords) | Implementable | planned | The info dictionary and XMP packet are writable fields. |
+| 29 | Edit document metadata (title, author, keywords) | Implementable | shipped (0.6.0) | Title, author, subject, keywords, creator and producer are read from and written to the Info dictionary in a new file. An existing XMP packet is not rewritten, so a viewer that prefers XMP over Info may still show the old values. |
 | 30 | Strip metadata and hidden info | Implementable | planned | Removing info, XMP and embedded files is deletion of known objects. |
-| 31 | Lossless size reduction | Partial | planned | Re-saving with object streams usually shrinks a file, but there is no image recompression, so scans barely move. |
-| 32 | Image downsampling and JPEG recompression | Boundary | - | It requires decoding DCTDecode, JPXDecode and CCITTFax streams and re-encoding them, and pdf-lib has no image pipeline. |
+| 31 | Size reduction | Partial | shipped (0.6.0) | Re-saves with object streams and re-encodes plain 8-bit DeviceRGB/DeviceGray JPEG images at a chosen quality. Text, vectors and other images are copied unchanged. A file with no eligible JPEG gets no reduction, and PDFBat writes nothing rather than a same-size "compressed" copy. |
+| 32 | Image downsampling and non-JPEG recompression | Boundary | - | JPEG recompression shipped in 0.6.0 (row 31), but changing the pixel dimensions or re-encoding JPX/CCITT/JBIG2 needs colour-managed decode and encode paths no JS library here provides; those images are skipped instead of being silently flattened. |
 | 33 | Fast web view / linearisation | Boundary | - | Linearisation rewrites the whole file into hint-table order with byte-exact offsets, which no JS library implements. |
 | 34 | Add a password (AES-256 encryption) | Boundary | - | pdf-lib only reads existing encryption; no maintained pure-JS library writes PDF 2.0 AES-256 encryption dictionaries. |
 | 35 | Remove a password | Boundary | - | Decryption needs the RC4/AES pipeline pdf-lib does not expose, so a protected file cannot even be opened. |
@@ -95,10 +96,10 @@ complete in the UI or the README.
 
 ## Counts
 
-- **Implementable: 16** (7 page operations, 2 annotations/forms, 3 stamps/numbering/signature, 2 metadata, 1 page rendering, 1 question import)
+- **Implementable: 17** (8 page operations, 2 annotations/forms, 3 stamps/numbering/signature, 2 metadata, 1 page rendering, 1 question import)
 - **Partial: 12**
 - **Boundary: 16**
-- 44 rows in total.
+- 45 rows in total.
 
 ## Shipped scope
 
@@ -161,6 +162,26 @@ choices and key; a key can be corrected, a stem edited, a false positive unticke
 nothing is written until the user confirms. A question whose key cannot be recovered is
 written with `answer: ""` and a warning callout that says PDFBat did not guess.
 
+### 0.6.0 - images in and out, metadata, and a real size reduction (rows 26, 29, 31, 45)
+
+`src/pdf/images-to-pdf.ts`, tested in `tests/images-to-pdf.test.ts`: one page per PNG or
+JPEG in the order chosen, with fit-to-image, A4 or Letter pages, auto/portrait/landscape
+orientation and a 0-200 pt margin that the image is scaled inside and centred in.
+
+`src/pdf/extract-images.ts`, tested in `tests/extract-images.test.ts`: walks image
+XObjects (including form XObjects), names them `page-03-img-1.jpg`, copies JPEG/JPX
+streams unchanged, decodes Flate 8-bit RGB/gray to PNG, skips images under 8 px and
+reports how many were skipped for size or unsupported encoding.
+
+`src/pdf/metadata.ts`, tested in `tests/metadata.test.ts`: reads and writes title,
+author, subject, keywords, creator and producer in the Info dictionary.
+
+`src/pdf/compress.ts`, tested in `tests/compress.test.ts`: re-encodes plain 8-bit
+DeviceRGB/DeviceGray JPEG XObjects at the chosen quality through a 2D canvas, then
+re-saves with object streams. The test proves the output is smaller, still parses with
+pdf.js, and contains a smaller valid JPEG. If nothing can be re-encoded, or the result
+is not smaller, the UI says so and writes no file.
+
 Known gaps that must not be described as working:
 
 - XFA forms are refused with a message (row 17); only classic AcroForm fields are read.
@@ -192,6 +213,18 @@ Known gaps that must not be described as working:
   or as a key printed in a column that the text layer scrambles is left missing.
 - A wrapped choice line is joined only when it continues in lower case; a continuation
   starting with a capital letter is left out rather than guessed.
+- Images to PDF accepts PNG and JPEG only (WebP, HEIC, GIF and TIFF are refused), one
+  page per image, with no per-image rotation, crop or DPI handling. A fit-to-image page
+  follows the pixel size at 72 dpi, capped at 20 inches on the long side.
+- Image extraction does not restore /SMask transparency (the base image is written
+  opaque), copies JPX as `.jp2` (which Obsidian may not preview), and skips CCITT,
+  JBIG2, ICCBased, Indexed and 1-bit images, reporting the count.
+- Metadata editing writes the Info dictionary only. An XMP packet already in the file is
+  left as it was, so a viewer that prefers XMP can still show old values.
+- Size reduction only touches plain 8-bit DeviceRGB/DeviceGray JPEGs without a mask.
+  CMYK, ICCBased, transparent and non-JPEG images are skipped rather than colour-shifted,
+  and pixel dimensions are never changed (no downsampling), so a scan of large JPEGs may
+  shrink little even at low quality.
 - No Bates zero-padding yet (row 20).
 - No thumbnails in the page grid (row 9).
 - No undo inside a modal; each run writes a new file, so the original is the undo.

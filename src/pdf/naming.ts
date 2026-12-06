@@ -50,6 +50,17 @@ export function pageImageName(page: number, pageCount: number, extension: string
 	return `page-${String(page).padStart(digits, "0")}.${extension}`;
 }
 
+/** "page-03-img-1.png" for an image extracted from a PDF page. */
+export function extractedImageName(
+	page: number,
+	pageCount: number,
+	index: number,
+	extension: string,
+): string {
+	const digits = Math.max(2, String(Math.max(1, pageCount)).length);
+	return `page-${String(page).padStart(digits, "0")}-img-${index}.${extension}`;
+}
+
 /** "Base - label" with a "(1)", "(2)" ... suffix until the folder name is free. */
 export function uniqueFolderName(
 	base: string,
