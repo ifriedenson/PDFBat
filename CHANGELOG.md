@@ -3,6 +3,18 @@
 All notable changes to PDFBat. Every entry is a released version; the detailed
 capability contract lives in [docs/plan.md](docs/plan.md).
 
+## 0.14.0
+
+- PDF to MCQ Tracker flashcards: explicit Q/A, front/back and term/definition pairs are
+  detected, previewed with page and editable sides, then written as one card note per
+  card (`card_id`, `item_type: card`, `## Front`, `## Back`) with collision-safe names
+  and unique ids. Prose is not guessed.
+- Insert pages now shows the page count of both PDFs and the resulting page count before
+  the final confirm.
+- Search PDFs in a folder: recursive, grouped by file with page numbers, match-case and
+  whole-word switches, and a 10/25/50/all cap (default 25) with an explicit count of PDFs
+  left out and files that could not be read.
+
 ## 0.13.0
 
 - Repository packaging for people other than the author: install instructions for a

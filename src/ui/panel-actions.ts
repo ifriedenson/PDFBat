@@ -2,6 +2,8 @@ export type PanelActionId =
 	| "find"
 	| "outline"
 	| "highlights"
+	| "flashcards"
+	| "search-vault"
 	| "split"
 	| "insert"
 	| "delete"
@@ -38,6 +40,8 @@ export const PANEL_ACTION_GROUPS: PanelActionGroup[] = [
 			{ id: "find", label: "Find in PDF", description: "Search the text layer and highlight hits" },
 			{ id: "outline", label: "Extract outline", description: "Write the bookmarks as a Markdown note" },
 			{ id: "highlights", label: "Highlights summary", description: "List every annotation in a note" },
+			{ id: "flashcards", label: "Flashcards", description: "Turn explicit pairs into MCQ Tracker cards" },
+			{ id: "search-vault", label: "Search this folder", description: "Search PDFs in the active file's folder" },
 		],
 	},
 	{

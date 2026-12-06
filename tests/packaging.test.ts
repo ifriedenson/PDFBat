@@ -161,7 +161,7 @@ describe("Obsidian community-plugin packaging", () => {
 		const section = nextHeading >= 0 ? after.slice(0, nextHeading) : after;
 		const listed = [...section.matchAll(/^- \*\*(.+?)\*\*/gm)].map((match) => match[1]!);
 
-		expect(registered).toHaveLength(29);
+		expect(registered).toHaveLength(31);
 		expect(listed).toEqual(registered);
 	});
 });

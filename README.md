@@ -1,13 +1,14 @@
 # PDFBat
 
 Acrobat-style PDF tools inside Obsidian, so the vault is the only place you need to be.
-Version 0.13.0 ships **tier 1 page operations** (splitting, duplicating and cropping
+Version 0.14.0 ships **tier 1 page operations** (splitting, duplicating and cropping
 pages), **tier 2 forms with validation and flattening**, **tier 3 stamps, watermarks,
 page numbers and visual signatures**, **tier 4 text extraction, page images, annotations
 and PDF search**, **outline and highlight notes for studying**, **flattening annotations
 so viewers that hide them still show them**, **turning a PDF's questions into MCQ
 Tracker practice notes**, **images to PDF, image extraction, metadata editing and a real
-size reduction**, and **a PDF panel that gives all of it a home**. It makes no network
+size reduction**, **flashcards imported from a PDF's own explicit pairs**, **search
+across every PDF in a folder**, and **a PDF panel that gives all of it a home**. It makes no network
 requests and collects no telemetry; see [Privacy](#privacy) and
 [CHANGELOG.md](CHANGELOG.md).
 
@@ -119,6 +120,17 @@ The parser is deliberately narrow: numbered stems (`1.`, `1)`, `Q3.`) with at le
 lettered choices, plus an inline key or an `Answer Key` block such as `1. B 2. C`.
 Unnumbered questions, scans and keys printed only as an image are not detected.
 
+Flashcards:
+
+- **Turn a PDF into MCQ Tracker flashcards** - reads explicit card pairs from the text
+  layer: `Q:`/`A:`, `Question:`/`Answer:`, `Front :: Back`, `Front => Back`,
+  `Front -> Back`, `Front → Back`, and short `Term: definition` / `Term — definition`
+  lines. The preview shows every card with the page it came from and editable Front and
+  Back fields; untick anything that is not a card. Identical repeated pairs are kept once,
+  so running headers do not create duplicates. Confirming writes one note per card in
+  MCQ Tracker's real card format (`card_id`, `item_type: card`, `## Front`, `## Back`),
+  never overwriting an existing note. Plain prose is not guessed.
+
 Everyday document jobs:
 
 - **Images to PDF** - pick PNG or JPEG files in the order you want the pages (the picker
@@ -138,6 +150,11 @@ Everyday document jobs:
   an optional note. Sticky notes and free text boxes can be placed by position, and the
   dialog lists annotations the file already has. Marks are real PDF annotations in a new
   copy.
+- **Search PDFs in a folder** - recursively search every PDF under a folder path for a
+  term, with match-case and whole-word switches. Results are grouped by file with page
+  numbers and open the matching page. Runs are capped at 10, 25, 50 or all PDFs (default
+  25) so a big folder cannot freeze the vault; the result says how many were left out and
+  which could not be read.
 - **Find in PDF** - search the text layer with match-case and whole-word switches. Every
   hit is listed with its page number and surrounding line, with a count, and ticked hits
   become highlights in a new copy without going through the annotate dialog.
@@ -197,6 +214,8 @@ and a menu of the same actions is in the PDF panel and the PDF file menu.
 - **Edit document metadata**
 - **Reduce PDF size**
 - **Open the PDF panel**
+- **Turn a PDF into MCQ Tracker flashcards**
+- **Search PDFs in a folder**
 
 ## Privacy
 
@@ -244,6 +263,13 @@ These are the honest limits of what ships today; the reasons are in
   to PDF. Editing existing page text in place (row 38) and controlled printing (row 36)
   are also out of scope, as are N-up/booklet imposition (row 8) and PDF comparison
   (row 40).
+- **Flashcards come only from explicit pairs.** PDFBat does not infer cards from prose,
+  two-column tables, highlights, cloze text or arbitrary question/answer paragraphs, and
+  it writes basic cards only (no reversed or vocabulary notes). The preview is there so
+  false positives can be unticked before any note is written.
+- **Folder search has a cap and reads text layers only.** The default scans 25 PDFs;
+  PDFs beyond the cap are reported, not silently skipped, and scans without OCR never
+  match. A very large "All" run can still take a while (rows 25, 56).
 - **The question parser is deliberately narrow** (row 43). It needs numbered stems with
   at least two lettered choices and an inline or printed answer key; unnumbered
   questions and keys that exist only as an image are not detected.
@@ -326,7 +352,7 @@ native modules, no worker files and nothing is downloaded at runtime.
 Push a tag that equals the version in `manifest.json` and `package.json`:
 
 ```bash
-git tag 0.13.0 && git push origin 0.13.0
+git tag 0.14.0 && git push origin 0.14.0
 ```
 
 GitHub Actions (`.github/workflows/release.yml`) typechecks, tests, builds, checks the

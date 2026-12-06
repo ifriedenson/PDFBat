@@ -42,6 +42,8 @@ complete in the UI or the README.
 | 52 | Freehand ink drawing | Boundary | planned | A real Ink annotation with /InkList stroke points can be written, but honest input needs an interactive drawing canvas with pointer and touch capture whose coordinate mapping cannot be verified in this environment. Tracing a bitmap into strokes would be a picture, not stroke data, so it is not shipped. |
 | 53 | PDF panel and settings | Implementable | shipped (0.12.0) | One side panel for the active PDF: page count, file size, metadata, a thumbnail grid, the bookmark tree, annotations grouped by page with quote and colour, and the Read/Edit/Convert/Finish actions. It calls the plugin's existing methods, so no logic is copied. Empty sections say what is missing (no text layer, no form fields, no outline), and a non-PDF active file gets an explanation. A settings tab holds the panel's open-on-activation switch and the saved signature with a Clear button. |
 | 54 | Installable repository packaging | Implementable | shipped (0.13.0) | Community-plugin files are complete and tested: manifest fields and a description within Obsidian's 250-character limit, versions.json, README with manual and BRAT installs plus grouped limitations, LICENSE and a CHANGELOG naming every release. Source scans prove no network, telemetry or Node APIs and check the README command list against the registered commands. |
+| 55 | Turn a PDF's text into MCQ Tracker flashcards | Implementable | shipped (0.14.0) | Detects explicit card pairs in the text layer (Q:/A:, Question:/Answer:, ::, =>, ->, →, and short Term: definition lines), previews every card with its page and editable front/back, then writes one MCQ Tracker card note per card: card_id and item_type: card with ## Front and ## Back, read from mcq-tracker's docs/property-schema.md. Identical repeated pairs are kept once, so running headers do not duplicate cards. Prose is not guessed and nothing is written before confirmation. |
+| 56 | Search across PDFs in a folder | Implementable | shipped (0.14.0) | Recursively searches every PDF under a chosen folder for a term, one file at a time, and groups hits by file with page numbers. A cap (10, 25, 50 or all; default 25) bounds a run, and the result says how many PDFs were left out and which could not be read. |
 
 ## Tier 2 - Annotations and forms
 
@@ -105,10 +107,10 @@ complete in the UI or the README.
 
 ## Counts
 
-- **Implementable: 26** (10 page operations, 3 annotations/forms, 3 stamps/numbering/signature, 2 metadata, 1 page rendering, 1 question import, 2 study notes, 1 search, 1 annotation flattening, 1 panel, 1 packaging)
+- **Implementable: 28** (10 page operations, 3 annotations/forms, 3 stamps/numbering/signature, 2 metadata, 1 page rendering, 1 question import, 2 study notes, 1 search, 1 annotation flattening, 1 panel, 1 packaging, 1 flashcards, 1 folder search)
 - **Partial: 11**
 - **Boundary: 17**
-- 54 rows in total.
+- 56 rows in total.
 
 ## Shipped scope
 
@@ -332,6 +334,31 @@ the install wording and that the README command list equals the 29 registered co
 order. A source scan is evidence about the code, not about the bundled pdf.js internals;
 those are the upstream browser builds and make no requests on PDFBat's behalf.
 
+### 0.14.0 - flashcards, inserting with both counts, folder search (rows 2, 55, 56)
+
+`src/questions/flashcards.ts`, tested in `tests/flashcards.test.ts`: reads explicit card
+pairs from the PDF's text layer and writes the format MCQ Tracker documents in its
+`docs/property-schema.md`: one note per card, `card_id` and `item_type: card`
+frontmatter, then `## Front` and `## Back` (vocabulary notes would use `## Term` and
+`## Definition`, but PDFBat writes basic cards). The tests build a real PDF, extract its
+text, and check every front/back and page; prose and an orphan Answer line produce no
+card, and the source hash never changes.
+
+`src/ui/FlashcardsModal.ts` previews every detected card with its page and origin,
+editable front and back, a tick box per card, and a folder choice. The flow mirrors the
+question flow: nothing is written until the user confirms, file names get a collision
+suffix, and card ids are made unique against existing notes.
+
+Insert pages already existed; its two dialogs now state the page count of both files,
+and the final placement dialog says how many pages the copy will have before the user
+confirms.
+
+`src/pdf/vault-search.ts` and `src/ui/VaultSearchModal.ts`, tested in
+`tests/vault-search.test.ts`: recursive folder search with a cap of 10, 25, 50 or all
+(default 25), grouped by file with page numbers, a deliberate statement of how many
+PDFs were not scanned, and a list of files that could not be read. Hits are opened as
+`file.pdf#page=N`.
+
 Known gaps that must not be described as working:
 
 - XFA forms are refused with a message (row 17); only classic AcroForm fields are read.
@@ -392,6 +419,12 @@ Known gaps that must not be described as working:
 - No DOM test environment is set up, so the panel's visible layout, focus order and the
   44 px targets are checked by code and CSS review, not an automated sweep. The existing
   accessible-name patterns are reused for every control.
+- Flashcards are detected only from explicit pairs. Prose definitions, two-column
+  tables, highlights, cloze text and arbitrary question/answer prose are not inferred;
+  the preview is there so false positives can be unticked before anything is written.
+- Folder search reads text layers only, so scans without OCR never match. Runs are capped
+  at 25 PDFs by default and say when PDFs were left out; a very large "All" run can still
+  take a while, and unreadable files are listed rather than counted as empty.
 - Find searches only PDFs with a text layer. Scans without OCR find nothing.
 - A find hit's rectangle comes from the text runs under the matched characters, so on
   justified or tightly kerned text it can be a little wider or narrower than the glyphs.

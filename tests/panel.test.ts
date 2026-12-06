@@ -172,7 +172,7 @@ describe("panel actions", () => {
 			"Finish",
 		]);
 		const actions = PANEL_ACTION_GROUPS.flatMap((group) => group.actions);
-		expect(actions).toHaveLength(19);
+		expect(actions).toHaveLength(21);
 		expect(new Set(actions.map((action) => action.id)).size).toBe(actions.length);
 		for (const action of actions) {
 			expect(action.label.trim().length).toBeGreaterThan(0);
@@ -181,7 +181,7 @@ describe("panel actions", () => {
 		expect(
 			PANEL_ACTION_GROUPS.map((group) => group.actions.map((action) => action.id)),
 		).toEqual([
-			["find", "outline", "highlights"],
+			["find", "outline", "highlights", "flashcards", "search-vault"],
 			["split", "insert", "delete", "duplicate", "rotate", "crop"],
 			["extract-text", "export-pages", "extract-images", "questions", "images-to-pdf"],
 			["form-fill", "sign", "watermark", "metadata", "compress"],

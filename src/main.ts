@@ -67,6 +67,16 @@ import {
 	uniqueQuestionId,
 } from "./questions/note";
 import { QuestionsModal, QuestionsValues } from "./ui/QuestionsModal";
+import { FlashcardsModal, FlashcardsValues } from "./ui/FlashcardsModal";
+import { VaultSearchModal } from "./ui/VaultSearchModal";
+import {
+	buildCardNote,
+	cardFileName,
+	cardIdFor,
+	parseFlashcards,
+	uniqueCardId,
+} from "./questions/flashcards";
+import { searchAcrossPdfs } from "./pdf/vault-search";
 import { ImagePdfPageSize, imagesToPdf } from "./pdf/images-to-pdf";
 import { extractPdfImages } from "./pdf/extract-images";
 import { PdfMetadata, readPdfMetadata, writePdfMetadata } from "./pdf/metadata";
@@ -248,6 +258,16 @@ export default class PdfBatPlugin extends Plugin {
 			name: "Open the PDF panel",
 			callback: () => void this.openPanel(),
 		});
+		this.addCommand({
+			id: "pdfbat-flashcards",
+			name: "Turn a PDF into MCQ Tracker flashcards",
+			callback: () => void this.withPdf(this.activePdf(), (file) => this.flashcards(file)),
+		});
+		this.addCommand({
+			id: "pdfbat-search-vault",
+			name: "Search PDFs in a folder",
+			callback: () => void this.searchVault(this.app.workspace.getActiveFile()),
+		});
 
 		this.registerEvent(
 			this.app.workspace.on("file-open", () => {
@@ -292,6 +312,8 @@ export default class PdfBatPlugin extends Plugin {
 					["Write highlights summary\u2026", () => void this.writeHighlights(file)],
 					["Find in PDF\u2026", () => void this.findInPdf(file)],
 					["Flatten annotations\u2026", () => void this.flattenAllAnnotations(file)],
+					["Turn into flashcards\u2026", () => void this.flashcards(file)],
+					["Search PDFs in this folder\u2026", () => void this.searchVault(file)],
 					["Extract text to a Markdown note\u2026", () => void this.extractText(file)],
 					["Export pages as images\u2026", () => void this.exportPages(file)],
 					["Turn into MCQ Tracker questions\u2026", () => void this.toQuestions(file)],
@@ -802,6 +824,114 @@ export default class PdfBatPlugin extends Plugin {
 		}
 	}
 
+	private async flashcards(file: TFile): Promise<void> {
+		try {
+			const bytes = await this.bytes(file);
+			const extracted = await extractPdfText(bytes);
+			if (extracted.empty) {
+				new Notice("PDFBat: this PDF has no text layer, so there are no card-like pairs to read. Nothing was written.", 9000);
+				return;
+			}
+			const cards = parseFlashcards(extracted.pages);
+			if (cards.length === 0) {
+				new Notice(
+					"PDFBat: no explicit cards were found. Flashcard import reads Q:/A:, Question:/Answer:, ::, =>, ->, → and short Term: definition lines; plain prose is not guessed. Nothing was written.",
+					10000,
+				);
+				return;
+			}
+			new FlashcardsModal(this.app, {
+				fileName: file.name,
+				cards,
+				defaultFolder: "Flashcards",
+				onSubmit: (values) => void this.writeFlashcards(file, values),
+			}).open();
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async writeFlashcards(file: TFile, values: FlashcardsValues): Promise<void> {
+		try {
+			const folder = values.folder.trim();
+			await this.ensureFolder(folder);
+			const existing = this.existingCardIds();
+			let written = 0;
+			let first: TFile | null = null;
+			for (const card of values.cards) {
+				const id = uniqueCardId(cardIdFor(file.basename, card.number), existing);
+				existing.add(id);
+				const name = uniqueFileNameInFolder(cardFileName(card), (candidate) =>
+					Boolean(this.app.vault.getAbstractFileByPath(joinPath(folder, candidate))),
+				);
+				const note = buildCardNote({
+					cardId: id,
+					card,
+					sourceLink: `[[${file.path}]]`,
+				});
+				const saved = await this.app.vault.create(joinPath(folder, name), note);
+				if (!first) first = saved;
+				written += 1;
+			}
+			new Notice(
+				`PDFBat: created ${written} flashcard note${written === 1 ? "" : "s"} in ${folder || "the vault root"}.`,
+			);
+			if (first) await this.open(first);
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private existingCardIds(): Set<string> {
+		const ids = new Set<string>();
+		for (const note of this.app.vault.getMarkdownFiles()) {
+			const cardId = this.app.metadataCache.getFileCache(note)?.frontmatter?.card_id;
+			if (typeof cardId === "string" && cardId.length > 0) ids.add(cardId);
+		}
+		return ids;
+	}
+
+	private async searchVault(active: TFile | null): Promise<void> {
+		const defaultFolder =
+			active?.parent && active.parent.path && active.parent.path !== "/"
+				? active.parent.path
+				: "";
+		new VaultSearchModal(this.app, {
+			defaultFolder,
+			onSearch: async (folder, query, options, limit) => {
+				const normalized = folder.replace(/^\/+|\/+$/g, "");
+				const matching = this.pdfFiles().filter(
+					(candidate) =>
+						!normalized || candidate.path.startsWith(`${normalized}/`),
+				);
+				const selected = matching.slice(
+					0,
+					Number.isFinite(limit) ? Math.max(0, Math.floor(limit)) : matching.length,
+				);
+				const files = [];
+				const readFailures: string[] = [];
+				for (const candidate of selected) {
+					try {
+						files.push({ path: candidate.path, bytes: await this.bytes(candidate) });
+					} catch {
+						readFailures.push(candidate.path);
+					}
+				}
+				const result = await searchAcrossPdfs(files, query, options, limit);
+				return {
+					...result,
+					scanned: selected.length,
+					total: matching.length,
+					capped: selected.length < matching.length,
+					unreadable: [...readFailures, ...result.unreadable],
+				};
+			},
+			onOpenPage: (path, page) => {
+				void this.app.workspace.openLinkText(`${path}#page=${page}`, "", false);
+			},
+		}).open();
+	}
+
 	private async writeHighlights(file: TFile): Promise<void> {
 		try {
 			const records = await readAnnotations(await this.bytes(file));
@@ -972,9 +1102,16 @@ export default class PdfBatPlugin extends Plugin {
 			return;
 		}
 
+		let targetCount = 0;
+		try {
+			targetCount = await countPages(await this.bytes(file));
+		} catch {
+			// The page picker will report an unreadable target if this is not zero.
+		}
+
 		new FilePickerModal(this.app, {
 			title: `Insert pages into ${file.name}`,
-			description: "Choose the PDF to take pages from.",
+			description: `${targetCount} page${targetCount === 1 ? "" : "s"} in ${file.name}. Choose the PDF to take pages from; both page counts are shown before the final confirm.`,
 			files: candidates,
 			multi: false,
 			confirmLabel: "Choose pages",
@@ -994,14 +1131,14 @@ export default class PdfBatPlugin extends Plugin {
 
 			new PagePickerModal(this.app, {
 				title: `Pages from ${source.name}`,
-				description: `${sourceCount} page${sourceCount === 1 ? "" : "s"} to insert into ${target.name}.`,
+				description: `${sourceCount} page${sourceCount === 1 ? "" : "s"} in ${source.name}, inserting into ${target.name} (${targetCount} page${targetCount === 1 ? "" : "s"}). Pick the pages to insert.`,
 				pageCount: sourceCount,
 				mode: "select",
 				confirmLabel: "Next",
 				onSubmit: (result) => {
 					new PagePickerModal(this.app, {
 						title: "Where should they go?",
-						description: `Pick the page of ${target.name} the inserted pages go before, or put them at the end.`,
+						description: `${target.name} has ${targetCount} page${targetCount === 1 ? "" : "s"}; inserting ${result.pages.length} page${result.pages.length === 1 ? "" : "s"} from ${source.name} makes ${targetCount + result.pages.length}. Pick the page they go before, or the end.`,
 						pageCount: targetCount,
 						mode: "single",
 						confirmLabel: "Insert",
@@ -1214,6 +1351,12 @@ export default class PdfBatPlugin extends Plugin {
 				break;
 			case "highlights":
 				void this.writeHighlights(file);
+				break;
+			case "flashcards":
+				void this.flashcards(file);
+				break;
+			case "search-vault":
+				void this.searchVault(file);
 				break;
 			case "split":
 				void this.splitFile(file);
