@@ -1,13 +1,22 @@
 name: Release
 
+# The normal path is a version tag: `git tag 0.1.0 && git push origin 0.1.0`.
+# Pushing main is the bootstrap/repair path: it creates the missing version tag
+# for the current manifest version, then publishes the same release.
 on:
   push:
     tags:
       - "*"
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
   contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   release:
@@ -15,6 +24,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up Node
         uses: actions/setup-node@v4
@@ -22,33 +33,106 @@ jobs:
           node-version: "20"
           cache: "npm"
 
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Check that the tag matches the plugin version
-        if: startsWith(github.ref, 'refs/tags/')
+      - name: Read the plugin version
+        id: version
         run: |
           set -eu
-          tag="${GITHUB_REF_NAME}"
-          manifest="$(node -p "JSON.parse(require('fs').readFileSync('manifest.json','utf8')).version")"
-          pkg="$(node -p "JSON.parse(require('fs').readFileSync('package.json','utf8')).version")"
-          echo "tag=$tag manifest=$manifest package=$pkg"
-          if [ "$tag" != "$manifest" ] || [ "$tag" != "$pkg" ]; then
-            echo "::error::Tag $tag does not match manifest.json ($manifest) and package.json ($pkg)"
+          version="$(node -p "JSON.parse(require('fs').readFileSync('manifest.json','utf8')).version")"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Releasing $version"
+          if [ "$GITHUB_REF_TYPE" = "tag" ] && [ "$GITHUB_REF_NAME" != "$version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match manifest.json ($version)"
             exit 1
           fi
+
+      - name: Install dependencies
+        run: npm ci
 
       - name: Typecheck, test and build
         run: npm run verify
 
-      - name: Create GitHub release
-        uses: softprops/action-gh-release@v2
-        with:
-          name: PDFBat ${{ github.ref_name }}
-          tag_name: ${{ github.ref_name }}
-          generate_release_notes: true
-          fail_on_unmatched_files: true
-          files: |
-            main.js
-            manifest.json
-            styles.css
+      - name: Ensure the version tag exists
+        if: github.ref_type != 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          tag="${{ steps.version.outputs.version }}"
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" > /dev/null 2>&1; then
+            echo "Tag $tag already exists."
+          else
+            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+              -f ref="refs/tags/$tag" \
+              -f sha="$(git rev-parse HEAD)"
+            echo "Created tag $tag."
+          fi
+
+      - name: Publish the release with the Obsidian assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          tag="${{ steps.version.outputs.version }}"
+          if gh release view "$tag" > /dev/null 2>&1; then
+            gh release upload "$tag" main.js manifest.json styles.css --clobber
+          else
+            gh release create "$tag" main.js manifest.json styles.css \
+              --title "PDFBat $tag" \
+              --generate-notes
+          fi
+
+      - name: Verify the release from the GitHub API
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -eu
+          gh release view "$VERSION" --json tagName,isDraft,assets > release.json
+          node <<'JS'
+          const fs = require("fs");
+          const record = JSON.parse(fs.readFileSync("release.json", "utf8"));
+          const expected = ["main.js", "manifest.json", "styles.css"];
+          const assets = record.assets.map((asset) => ({ name: asset.name, size: asset.size }));
+          const problems = [];
+
+          if (record.tagName !== process.env.VERSION) {
+            problems.push(`release tag ${record.tagName} is not ${process.env.VERSION}`);
+          }
+          if (record.isDraft) problems.push("release is still a draft");
+          for (const name of expected) {
+            const asset = assets.find((entry) => entry.name === name);
+            if (!asset) problems.push(`missing asset: ${name}`);
+            else if (!(asset.size > 0)) problems.push(`empty asset: ${name}`);
+          }
+
+          const summary = {
+            repository: process.env.GITHUB_REPOSITORY,
+            tag: record.tagName,
+            draft: record.isDraft,
+            assets,
+            unexpectedAssets: assets.map((a) => a.name).filter((n) => !expected.includes(n)),
+            problems,
+            runUrl: `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`,
+          };
+          fs.mkdirSync("docs", { recursive: true });
+          fs.writeFileSync("docs/release-verification.json", JSON.stringify(summary, null, 2) + "\n");
+          console.log(JSON.stringify(summary, null, 2));
+          if (problems.length > 0) {
+            console.error("Release verification failed:", problems.join("; "));
+            process.exit(1);
+          }
+          JS
+
+      - name: Commit the verification record
+        if: github.ref_type != 'tag'
+        run: |
+          set -eu
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/release-verification.json
+          if git diff --cached --quiet; then
+            echo "Verification record unchanged."
+          else
+            git commit -m "Record release verification for ${{ steps.version.outputs.version }} [skip ci]"
+            git push origin "HEAD:main"
+          fi

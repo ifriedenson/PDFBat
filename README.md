@@ -54,8 +54,13 @@ git tag 0.1.0 && git push origin 0.1.0
 ```
 
 GitHub Actions (`.github/workflows/release.yml`) typechecks, tests, builds, checks the
-tag against both version fields, and attaches `main.js`, `manifest.json` and
+tag against `manifest.json`, and attaches `main.js`, `manifest.json` and
 `styles.css` to the release. That release is what Obsidian's updater reads.
+
+A push to `main` also runs the same job and creates the tag when it is missing, so
+the first release needs no manual tag. The job then reads the release back from the
+GitHub API, asserts the tag and the three non-zero assets, and records the result in
+`docs/release-verification.json`.
 
 ## Licence
 
