@@ -29,7 +29,7 @@ complete in the UI or the README.
 | 4 | Rotate pages | Implementable | shipped | Rotation is a per-page `/Rotate` entry, added to the existing angle. |
 | 5 | Delete pages | Implementable | shipped | Removing pages from the page tree is a supported operation. |
 | 6 | Insert pages from another PDF | Implementable | shipped | Pages are copied in from a second document at a chosen index. |
-| 7 | Crop / change page boxes (MediaBox, CropBox, BleedBox) | Implementable | planned | Page boxes are plain rectangles; trimming is box maths. |
+| 7 | Crop / change page boxes (MediaBox, CropBox, BleedBox) | Implementable | shipped (0.9.0) | Sets the CropBox on selected pages, by a margin on every side or an exact box, leaving the MediaBox, rotation and page content untouched. pdf.js renders the cropped size while the text layer is unchanged. Cropping hides content; it does not remove it (see gaps). |
 | 8 | N-up, booklet and poster imposition | Partial | planned | Needs a layout engine that transforms and places page content streams (XObjects) with correct scaling; doable but it is a small typesetter, not a toggle. |
 | 9 | Page thumbnails in the picker | Partial | planned | The renderer is now bundled for page export (row 42), so thumbnails are feasible without a new dependency; the grid still shows page numbers only. |
 | 45 | Build a PDF from images | Implementable | shipped (0.6.0) | One page per PNG/JPEG in the order the user picked; fit-to-image, A4 or Letter; auto/portrait/landscape; 0-200 pt margin. |
@@ -60,7 +60,7 @@ complete in the UI or the README.
 | 21 | Digital signing with a certificate (PAdES / PKCS#7) | Partial | planned | A signature field and byte-range digest can be written, but CMS signing needs a crypto stack and a certificate the user owns, so it is a deliberate later step. |
 | 22 | Verify an existing signature | Boundary | - | Verification needs byte-range digest hashing plus a trust store and revocation checks; no JS library provides the PDF signing model. |
 | 23 | Certification signatures and DocMDP permissions | Boundary | - | Certification requires incremental updates with exact byte-range digests and permission dictionaries the way Adobe validates them, which pdf-lib does not model. |
-| 41 | Visual signature stamp (image, typed name, date line) | Implementable | shipped (0.3.0) | It draws a signature image with an optional name and date caption into a new file; it carries no cryptographic proof, which is exactly why rows 21-23 stay separate and why the panel says so. |
+| 41 | Visual signature stamp (typed name or image, date line) | Implementable | shipped (0.3.0; typed in 0.9.0) | Type a name and choose size, colour and position (drawn in the standard Times-Italic face, not embedded handwriting), or place a signature image with a name/date caption. It is limited to one page, is remembered in plugin data for reuse, and is drawn into a new copy; it carries no cryptographic proof, which is exactly why rows 21-23 stay separate and why the panel says so. |
 
 ## Tier 4 - OCR and text extraction
 
@@ -82,7 +82,7 @@ complete in the UI or the README.
 | 31 | Size reduction | Partial | shipped (0.6.0) | Re-saves with object streams and re-encodes plain 8-bit DeviceRGB/DeviceGray JPEG images at a chosen quality. Text, vectors and other images are copied unchanged. A file with no eligible JPEG gets no reduction, and PDFBat writes nothing rather than a same-size "compressed" copy. |
 | 32 | Image downsampling and non-JPEG recompression | Boundary | - | JPEG recompression shipped in 0.6.0 (row 31), but changing the pixel dimensions or re-encoding JPX/CCITT/JBIG2 needs colour-managed decode and encode paths no JS library here provides; those images are skipped instead of being silently flattened. |
 | 33 | Fast web view / linearisation | Boundary | - | Linearisation rewrites the whole file into hint-table order with byte-exact offsets, which no JS library implements. |
-| 34 | Add a password (AES-256 encryption) | Boundary | - | pdf-lib only reads existing encryption; no maintained pure-JS library writes PDF 2.0 AES-256 encryption dictionaries. |
+| 34 | Add a password (RC4 or AES encryption) | Boundary | - | Neither bundled library can write encryption. pdf-lib has no encrypt API at all (it can only decrypt on load), and pdf.js cannot write files. Doing it correctly means implementing RC4 40/128 or AES-128/256 key derivation, the encryption dictionary and per-object string/stream encryption; shipping an unproven implementation would produce files that look protected but may not decrypt or may corrupt. PDFBat writes no encrypted files. |
 | 35 | Remove a password | Boundary | - | Decryption needs the RC4/AES pipeline pdf-lib does not expose, so a protected file cannot even be opened. |
 | 36 | Print with page range, duplex and booklet | Boundary | - | Obsidian exposes no print pipeline; the plugin could only call the browser's print on rendered HTML, not on PDF pages. |
 | 37 | PDF/A, PDF/X and prepress fidelity | Boundary | - | Compliance needs font embedding and subsetting, ICC colour conversion and output-intent validation that no JS library provides. |
@@ -230,6 +230,25 @@ number, checkbox, radio, dropdown, list box, required, read-only and push-button
 is flattened, `readFormFields` returns nothing afterwards, and pdf.js text extraction
 finds the typed text in the page content.
 
+### 0.9.0 - signing and cropping (rows 7, 34, 41)
+
+`src/pdf/crop.ts`, tested in `tests/crop.test.ts`: sets the CropBox by margin or by an
+exact box on a page selection. Tests check the CropBox and unchanged MediaBox values,
+that pdf.js renders 512x692 for a 50 pt margin on a 612x792 page while its neighbour is
+untouched, that the text layer survives, and that rotation is preserved.
+
+Typed signatures extend `src/pdf/stamp.ts` (color per text line, Times-Italic in the
+font map), tested in `tests/signature.test.ts`: the name lands in the text layer of the
+chosen page only, the PDF references Times-Italic, colour and size changes alter the
+output, and the source hash never changes. The panel offers typed or image signatures,
+limits signatures to one page (signing every page does not make sense), and the typed
+name, size, colour and position are saved through plugin `saveData` so the next
+signature is prefilled.
+
+Password protection was investigated and stays a Boundary (row 34): pdf-lib has no
+encryption writer, only a decrypt path, and the bundle contains no other pure-JS PDF
+writer. No library was added.
+
 Known gaps that must not be described as working:
 
 - XFA forms are refused with a message (row 17); only classic AcroForm fields are read.
@@ -281,6 +300,14 @@ Known gaps that must not be described as working:
   flattened as their existing appearance.
 - Required is enforced only by the fill dialog, not written into the PDF, so another
   viewer will not refuse the saved copy.
+- Cropping is not redaction. The hidden text, images and annotations outside the
+  CropBox are still in the file and can be selected, copied or extracted; use a real
+  redaction tool if content must be removed.
+- The crop box is given in unrotated page coordinates, so on a rotated page the visible
+  edges do not match the on-screen top/bottom/left/right labels.
+- A typed signature is Times-Italic from the standard fonts, not a handwriting face, and
+  it is a picture of a name: anyone can copy it. Image signatures are not remembered in
+  plugin data, only the typed name, size, colour and position are.
 - Duplicate always inserts the copies as one block after the last selected page; it
   cannot interleave copies or place them at an arbitrary position (use Insert pages from
   another PDF for that, which needs a second file).

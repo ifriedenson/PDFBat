@@ -1,11 +1,11 @@
 # PDFBat
 
 Acrobat-style PDF tools inside Obsidian, so the vault is the only place you need to be.
-Version 0.8.0 ships **tier 1 page operations** (including splitting into several files
-and duplicating pages), **tier 2 forms with validation and flattening**, **tier 3 stamps,
-watermarks, page numbers and visual signatures**, **tier 4 text extraction and page
-images**, **turning a PDF's questions into MCQ Tracker practice notes**, and **images to
-PDF, image extraction, metadata editing and a real size reduction**.
+Version 0.9.0 ships **tier 1 page operations** (splitting, duplicating and cropping
+pages), **tier 2 forms with validation and flattening**, **tier 3 stamps, watermarks,
+page numbers and visual signatures**, **tier 4 text extraction and page images**,
+**turning a PDF's questions into MCQ Tracker practice notes**, and **images to PDF, image
+extraction, metadata editing and a real size reduction**.
 
 ## What works today
 
@@ -26,6 +26,9 @@ Page operations:
 - **Reorder pages** - click pages in the new order, or use the arrows.
 - **Rotate pages** - 90, 180 or 270 degrees, for any selection of pages.
 - **Delete pages** - the selected pages are removed from the copy.
+- **Crop pages** - shrink the visible area by a margin or an exact box, for one page or a
+  range. The page size, rotation and content do not move; pdf.js renders the cropped
+  size. Cropping hides content rather than deleting it, so it is not redaction.
 - **Insert pages from another PDF** - pick a source PDF, its pages, and where they go.
 
 Forms:
@@ -36,6 +39,10 @@ Forms:
   radios, dropdowns and list boxes are real controls; number fields declared with
   `AFNumber_Format` and dates declared with `AFDate_Format(Ex)` are checked before saving;
   a live line counts how many editable fields you have filled.
+- **Sign a PDF** - type a name (Times-Italic, with size, colour and position) or place an
+  image of a signature, on one page, into a new copy. The typed signature is remembered
+  in plugin data and prefilled next time. It is a visual signature only: it proves
+  nothing about who signed the file and cannot be verified.
 - **Flatten form fields** - bake the answers into the page and remove the interactive
   fields, so the copy prints and shares the same way everywhere. The typed text is real
   page content afterwards (pdf.js finds it in the text layer). You can also choose

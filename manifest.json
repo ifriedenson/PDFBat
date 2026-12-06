@@ -1,9 +1,9 @@
 {
   "id": "pdf-bat",
   "name": "PDFBat",
-  	"version": "0.8.0",
+  	"version": "0.9.0",
   "minAppVersion": "1.4.0",
-  	"description": "Acrobat-style PDF tools inside your vault: split, merge, reorder, rotate, delete and duplicate pages, fill AcroForm fields with validation and flatten them, stamps, text extraction, page and image export, images to PDF, metadata editing, size reduction, and PDF questions to MCQ notes.",
+  	"description": "Acrobat-style PDF tools inside your vault: split, merge, reorder, rotate, delete, duplicate and crop pages, fill and flatten AcroForm fields, typed or image signatures, stamps, text extraction, page and image export, images to PDF, metadata editing, size reduction, and PDF questions to MCQ notes.",
   "author": "Isaac Friedenson",
   "authorUrl": "https://github.com/ifriedenson",
   "isDesktopOnly": false

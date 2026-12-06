@@ -24,6 +24,13 @@ export interface StampPanelTemplates {
 	date?: string;
 }
 
+export interface SavedSignature {
+	name: string;
+	size: number;
+	color: [number, number, number];
+	position: StampPosition;
+}
+
 export interface StampPanelOptions {
 	fileName: string;
 	pageCount: number;
@@ -31,8 +38,17 @@ export interface StampPanelOptions {
 	geometry: PageGeometry;
 	kind?: StampKind;
 	templates?: StampPanelTemplates;
+	/** Last typed signature, kept in plugin data so it can be reused. */
+	savedSignature?: SavedSignature;
 	onSubmit: (options: StampOptions) => void;
 }
+
+const SIGNATURE_COLORS: Array<{ value: string; label: string; rgb: [number, number, number] }> = [
+	{ value: "black", label: "Black", rgb: [0, 0, 0] },
+	{ value: "blue", label: "Ink blue", rgb: [0.05, 0.15, 0.5] },
+	{ value: "grey", label: "Dark grey", rgb: [0.25, 0.25, 0.25] },
+	{ value: "red", label: "Red", rgb: [0.7, 0.05, 0.05] },
+];
 
 interface TextLineState {
 	key: "numbers" | "header" | "footer" | "date";
@@ -81,10 +97,13 @@ export class StampPanelModal extends Modal {
 	private imageAngle = 0;
 	private imagePosition: StampPosition = "bottom-right";
 
+	private signatureMode: "typed" | "image" = "typed";
 	private signatureName = "";
 	private signatureDate = "{date}";
 	private signatureWidth = 180;
 	private signaturePosition: StampPosition = "bottom-right";
+	private signatureSize = 36;
+	private signatureColor: [number, number, number] = [0, 0, 0];
 
 	private watermarkText = "DRAFT";
 	private watermarkAngle = 45;
@@ -97,6 +116,18 @@ export class StampPanelModal extends Modal {
 		this.options = options;
 		this.kind = options.kind ?? "text";
 		this.rangeTo = options.pageCount;
+
+		if (this.kind === "signature") {
+			// A signature belongs on one page; all-pages signatures do not make sense.
+			this.pagesMode = "single";
+			const saved = options.savedSignature;
+			if (saved) {
+				this.signatureName = saved.name;
+				this.signatureSize = saved.size;
+				this.signatureColor = saved.color;
+				this.signaturePosition = saved.position;
+			}
+		}
 
 		const templates = options.templates ?? {};
 		this.lines = [
@@ -147,7 +178,7 @@ export class StampPanelModal extends Modal {
 				{ value: "text", label: "Text: page numbers, header, footer, date" },
 				{ value: "image", label: "Image or logo" },
 				{ value: "watermark", label: "Diagonal watermark (text)" },
-				{ value: "signature", label: "Signature (image + name and date)" },
+				{ value: "signature", label: "Signature (typed name or image)" },
 			],
 			hint: "A new file is written next to the original; this one is never changed.",
 		}).onchange = (event) => {
@@ -266,8 +297,27 @@ export class StampPanelModal extends Modal {
 		if (kind === "signature") {
 			const note = section.createEl("p", { cls: "pdfbat-note" });
 			note.setText(
-				"Visual stamp only: this draws a picture of a signature. It is not a cryptographic signature, proves nothing about who signed the file, and cannot be verified. PDFBat does not sign or validate digital signatures.",
+				"Visual signature only: it is drawn onto a new copy and proves nothing about who signed the file. It is not a cryptographic signature and cannot be verified. PDFBat does not sign or validate digital signatures.",
 			);
+
+			createLabeledSelect(section, {
+				label: "Signature style",
+				value: this.signatureMode,
+				choices: [
+					{ value: "typed", label: "Type a name in an italic face" },
+					{ value: "image", label: "Use an image of a signature" },
+				],
+				hint: "A typed signature is remembered for next time.",
+			}).onchange = (event) => {
+				this.signatureMode = (event.target as HTMLSelectElement).value as "typed" | "image";
+				this.error = "";
+				this.render();
+			};
+		}
+
+		if (kind === "signature" && this.signatureMode === "typed") {
+			this.renderTypedSignature(section);
+			return;
 		}
 
 		this.renderImagePicker(section);
@@ -349,6 +399,62 @@ export class StampPanelModal extends Modal {
 		});
 		date.oninput = () => {
 			this.signatureDate = date.value;
+			this.refreshPreview();
+		};
+	}
+
+	private renderTypedSignature(section: HTMLElement): void {
+		const name = createLabeledInput(section, {
+			label: "Name to sign",
+			value: this.signatureName,
+			placeholder: "Isaac Friedenson",
+			hint: "Drawn in Times italic; the last name, size and colour are saved.",
+		});
+		name.oninput = () => {
+			this.signatureName = name.value;
+			this.refreshPreview();
+			this.updateConfirm();
+		};
+
+		const grid = section.createDiv({ cls: "pdfbat-grid-fields" });
+		const size = createLabeledInput(grid, {
+			label: "Size (pt)",
+			type: "number",
+			value: this.signatureSize,
+			min: 12,
+			max: 120,
+			step: 1,
+		});
+		size.oninput = () => {
+			this.signatureSize = Math.min(120, Math.max(12, Number(size.value) || this.signatureSize));
+			this.refreshPreview();
+		};
+
+		const current =
+			SIGNATURE_COLORS.find(
+				(option) =>
+					option.rgb[0] === this.signatureColor[0] &&
+					option.rgb[1] === this.signatureColor[1] &&
+					option.rgb[2] === this.signatureColor[2],
+			)?.value ?? "black";
+		createLabeledSelect(grid, {
+			label: "Colour",
+			value: current,
+			choices: SIGNATURE_COLORS.map((option) => ({ value: option.value, label: option.label })),
+		}).onchange = (event) => {
+			const chosen = SIGNATURE_COLORS.find(
+				(option) => option.value === (event.target as HTMLSelectElement).value,
+			);
+			this.signatureColor = chosen ? chosen.rgb : [0, 0, 0];
+			this.refreshPreview();
+		};
+
+		createLabeledSelect(grid, {
+			label: "Position",
+			value: this.signaturePosition,
+			choices: positionChoices(),
+		}).onchange = (event) => {
+			this.signaturePosition = (event.target as HTMLSelectElement).value as StampPosition;
 			this.refreshPreview();
 		};
 	}
@@ -517,15 +623,24 @@ export class StampPanelModal extends Modal {
 		const section = this.bodyEl.createDiv({ cls: "pdfbat-stamp-section" });
 		section.createEl("h3", { cls: "pdfbat-order-heading", text: "Pages" });
 
+		const pageChoices =
+			this.kind === "signature"
+				? [{ value: "single", label: "One page" }]
+				: [
+						{ value: "all", label: `Every page (${this.options.pageCount})` },
+						{ value: "single", label: "One page" },
+						{ value: "range", label: "A range of pages" },
+						{ value: "from", label: "From a page to the end" },
+					];
+
 		createLabeledSelect(section, {
 			label: "Apply to",
 			value: this.pagesMode,
-			choices: [
-				{ value: "all", label: `Every page (${this.options.pageCount})` },
-				{ value: "single", label: "One page" },
-				{ value: "range", label: "A range of pages" },
-				{ value: "from", label: "From a page to the end" },
-			],
+			choices: pageChoices,
+			hint:
+				this.kind === "signature"
+					? "A signature belongs on one page, so signing every page is not offered."
+					: undefined,
 		}).onchange = (event) => {
 			this.pagesMode = (event.target as HTMLSelectElement).value as
 				| "all"
@@ -682,6 +797,28 @@ export class StampPanelModal extends Modal {
 			return;
 		}
 
+		if (this.kind === "signature" && this.signatureMode === "typed") {
+			const text = this.signatureName.trim() || "Your name";
+			const width = text.length * this.signatureSize * 0.45;
+			const box = computeStampBox({
+				pageWidth: geometry.width,
+				pageHeight: geometry.height,
+				rotation: geometry.rotation,
+				position: this.signaturePosition,
+				width,
+				height: this.signatureSize,
+				margin: this.margin,
+				angle: 0,
+			});
+			const node = frame.createDiv({ cls: "pdfbat-preview-text", text });
+			node.style.fontFamily = "Times New Roman, Times, serif";
+			node.style.fontStyle = "italic";
+			node.style.fontSize = `${this.signatureSize * scale}px`;
+			node.style.color = `rgb(${this.signatureColor.map((value) => Math.round(value * 255)).join(",")})`;
+			place(box, node);
+			return;
+		}
+
 		if (!this.imageUrl) {
 			frame.createDiv({ cls: "pdfbat-preview-empty", text: "Choose an image to see it here" });
 			return;
@@ -748,6 +885,9 @@ export class StampPanelModal extends Modal {
 			return this.lines.some((line) => line.template.trim().length > 0);
 		}
 		if (this.kind === "watermark") return this.watermarkText.trim().length > 0;
+		if (this.kind === "signature" && this.signatureMode === "typed") {
+			return this.signatureName.trim().length > 0;
+		}
 		return this.imageBytes !== null;
 	}
 
@@ -766,9 +906,11 @@ export class StampPanelModal extends Modal {
 
 		if (!this.canSubmit()) {
 			this.error =
-				this.kind === "image" || this.kind === "signature"
+				this.kind === "image" || (this.kind === "signature" && this.signatureMode === "image")
 					? "Choose an image first."
-					: "Add some text first.";
+					: this.kind === "signature"
+						? "Type the name to sign first."
+						: "Add some text first.";
 			this.render();
 			return;
 		}
@@ -789,6 +931,19 @@ export class StampPanelModal extends Modal {
 				lines: this.lines
 					.filter((line) => line.template.trim().length > 0)
 					.map((line) => ({ template: line.template, position: line.position })),
+			});
+		} else if (this.kind === "signature" && this.signatureMode === "typed") {
+			this.options.onSubmit({
+				...base,
+				font: "Times-Italic",
+				fontSize: this.signatureSize,
+				lines: [
+					{
+						template: this.signatureName.trim(),
+						position: this.signaturePosition,
+						color: this.signatureColor,
+					},
+				],
 			});
 		} else if (this.kind === "watermark") {
 			this.options.onSubmit({

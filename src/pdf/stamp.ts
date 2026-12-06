@@ -11,7 +11,13 @@ export type StampPosition =
 	| "bottom-center"
 	| "bottom-right";
 
-export type StampFont = "Helvetica" | "Helvetica-Bold" | "Times-Roman" | "Times-Bold" | "Courier";
+export type StampFont =
+	| "Helvetica"
+	| "Helvetica-Bold"
+	| "Times-Roman"
+	| "Times-Bold"
+	| "Times-Italic"
+	| "Courier";
 
 export interface StampLine {
 	template: string;
@@ -20,6 +26,8 @@ export interface StampLine {
 	angle?: number;
 	/** 0 to 1. */
 	opacity?: number;
+	/** RGB, each channel 0 to 1. Defaults to black. */
+	color?: [number, number, number];
 }
 
 export interface StampCaption {
@@ -80,6 +88,7 @@ export const FONT_CHOICES: Record<StampFont, StandardFonts> = {
 	"Helvetica-Bold": StandardFonts.HelveticaBold,
 	"Times-Roman": StandardFonts.TimesRoman,
 	"Times-Bold": StandardFonts.TimesRomanBold,
+	"Times-Italic": StandardFonts.TimesRomanItalic,
 	Courier: StandardFonts.Courier,
 };
 
@@ -335,12 +344,13 @@ export async function stampPages(bytes: Uint8Array, options: StampOptions): Prom
 				angle: line.angle ?? 0,
 			});
 
+			const color = line.color ?? [0, 0, 0];
 			page.drawText(text, {
 				x: anchor.x,
 				y: anchor.y,
 				size: options.fontSize,
 				font,
-				color: rgb(0, 0, 0),
+				color: rgb(color[0], color[1], color[2]),
 				opacity: line.opacity ?? 1,
 				rotate: degrees(anchor.angle),
 			});

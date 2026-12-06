@@ -18,6 +18,7 @@ import {
 	readFormFields,
 } from "./pdf/forms";
 import { StampOptions, pageGeometry, stampPages, todayISO } from "./pdf/stamp";
+import { CropInput, cropPages } from "./pdf/crop";
 import {
 	describePageLabel,
 	pageImageName,
@@ -32,7 +33,13 @@ import { FilePickerModal } from "./ui/FilePickerModal";
 import { splitPdf } from "./pdf/split";
 import { SplitModal, SplitValues } from "./ui/SplitModal";
 import { FormAction, FormModal } from "./ui/FormModal";
-import { StampKind, StampPanelModal, StampPanelTemplates } from "./ui/StampPanelModal";
+import {
+	SavedSignature,
+	StampKind,
+	StampPanelModal,
+	StampPanelTemplates,
+} from "./ui/StampPanelModal";
+import { CropModal, CropValues } from "./ui/CropModal";
 import { ExtractModal, ExtractNoteValues } from "./ui/ExtractModal";
 import { PageImagesModal, PageImagesValues } from "./ui/PageImagesModal";
 import { parseQuestions, pagesFromMarkdown } from "./questions/parse";
@@ -57,8 +64,11 @@ function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
 }
 
 export default class PdfBatPlugin extends Plugin {
+	private savedSignature: SavedSignature | null = null;
+
 	override async onload(): Promise<void> {
 		console.log(`PDFBat ${this.manifest.version} loaded`);
+		await this.loadSettings();
 
 		this.addCommand({
 			id: "pdfbat-merge",
@@ -99,6 +109,19 @@ export default class PdfBatPlugin extends Plugin {
 			id: "pdfbat-insert",
 			name: "Insert pages from another PDF",
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.insert(file)),
+		});
+		this.addCommand({
+			id: "pdfbat-sign",
+			name: "Sign a PDF",
+			callback: () =>
+				void this.withPdf(this.activePdf(), (file) =>
+					this.openStampPanel(file, { kind: "signature" }),
+				),
+		});
+		this.addCommand({
+			id: "pdfbat-crop",
+			name: "Crop pages",
+			callback: () => void this.withPdf(this.activePdf(), (file) => this.crop(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-form-fill",
@@ -180,6 +203,7 @@ export default class PdfBatPlugin extends Plugin {
 					["Rotate pages\u2026", () => void this.rotate(file)],
 					["Delete pages\u2026", () => void this.deletePagesIn(file)],
 					["Insert pages from another PDF\u2026", () => void this.insert(file)],
+					["Crop pages\u2026", () => void this.crop(file)],
 				];
 				const contentItems: [string, () => void][] = [
 					["Fill form fields\u2026", () => void this.fillFormFields(file)],
@@ -187,10 +211,10 @@ export default class PdfBatPlugin extends Plugin {
 					["Add page numbers\u2026", () => void this.pageNumbers(file)],
 					["Add header or footer\u2026", () => void this.headerFooter(file)],
 					["Add a date stamp\u2026", () => void this.dateStamp(file)],
-					[
-						"Add a stamp, watermark or signature\u2026",
+										["Add a stamp, watermark or signature\u2026",
 						() => void this.openStampPanel(file, { kind: "image" }),
 					],
+					["Sign a PDF\u2026", () => void this.openStampPanel(file, { kind: "signature" })],
 					["Extract text to a Markdown note\u2026", () => void this.extractText(file)],
 					["Export pages as images\u2026", () => void this.exportPages(file)],
 					["Turn into MCQ Tracker questions\u2026", () => void this.toQuestions(file)],
@@ -489,6 +513,69 @@ export default class PdfBatPlugin extends Plugin {
 		}
 	}
 
+	private async crop(file: TFile): Promise<void> {
+		try {
+			const bytes = await this.bytes(file);
+			const pageCount = await countPages(bytes);
+			new PagePickerModal(this.app, {
+				title: `Crop pages in ${file.name}`,
+				description: `${pageCount} pages. Pick the pages whose visible area should shrink; the content itself is not moved.`,
+				pageCount,
+				mode: "select",
+				confirmLabel: "Choose crop",
+				onSubmit: (result) => void this.configureCrop(file, bytes, result.pages),
+			}).open();
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async configureCrop(
+		file: TFile,
+		bytes: Uint8Array,
+		pages: number[],
+	): Promise<void> {
+		try {
+			const geometries = await pageGeometry(bytes);
+			const first = geometries[Math.min(...pages)];
+			if (!first) {
+				new Notice("PDFBat: that page does not exist.");
+				return;
+			}
+			new CropModal(this.app, {
+				fileName: file.name,
+				pageCount: geometries.length,
+				selectedPages: pages.length,
+				mediaWidth: first.width,
+				mediaHeight: first.height,
+				onSubmit: (values) => void this.runCrop(file, bytes, pages, values),
+			}).open();
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async runCrop(
+		file: TFile,
+		bytes: Uint8Array,
+		pages: number[],
+		values: CropValues,
+	): Promise<void> {
+		try {
+			const output: Uint8Array = await cropPages(bytes, pages, values.crop as CropInput);
+			const saved = await this.saveNextTo(
+				this.folderOf(file),
+				file.basename,
+				`${describePageLabel(pages)} cropped`,
+				output,
+			);
+			new Notice(`PDFBat: created ${saved.name}`);
+			await this.open(saved);
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
 	private async splitFile(file: TFile): Promise<void> {
 		try {
 			const bytes = await this.bytes(file);
@@ -706,10 +793,39 @@ export default class PdfBatPlugin extends Plugin {
 				geometry,
 				kind: preset.kind,
 				templates: preset.templates,
+				savedSignature:
+					preset.kind === "signature" ? (this.savedSignature ?? undefined) : undefined,
 				onSubmit: (options) => void this.submitStamp(file, bytes, options),
 			}).open();
 		} catch (error) {
 			this.fail(error);
+		}
+	}
+
+	private async loadSettings(): Promise<void> {
+		try {
+			const data = (await this.loadData()) as { signature?: SavedSignature } | null;
+			const saved = data?.signature;
+			if (
+				saved &&
+				typeof saved.name === "string" &&
+				Array.isArray(saved.color) &&
+				saved.color.length === 3
+			) {
+				this.savedSignature = saved;
+			}
+		} catch {
+			// A missing or unreadable data.json must not stop the plugin loading.
+		}
+	}
+
+	private async saveSignature(signature: SavedSignature): Promise<void> {
+		this.savedSignature = signature;
+		try {
+			await this.saveData({ signature });
+		} catch (error) {
+			const message = error instanceof Error ? error.message : String(error);
+			new Notice(`PDFBat: could not save the signature for reuse (${message}).`);
 		}
 	}
 
@@ -738,17 +854,33 @@ export default class PdfBatPlugin extends Plugin {
 	): Promise<void> {
 		try {
 			const hasImage = (options.images?.length ?? 0) > 0;
+			const typedSignature =
+				!hasImage &&
+				options.font === "Times-Italic" &&
+				(options.lines?.length ?? 0) > 0;
 			const label = hasImage
 				? options.images?.[0]?.caption
 					? "signed"
 					: "stamped image"
-				: (options.lines ?? []).some((line) => (line.angle ?? 0) !== 0)
-					? "watermark"
-					: "stamped";
+				: typedSignature
+					? "signed"
+					: (options.lines ?? []).some((line) => (line.angle ?? 0) !== 0)
+						? "watermark"
+						: "stamped";
 			const output = await stampPages(bytes, options);
 			const saved = await this.saveNextTo(this.folderOf(file), file.basename, label, output);
 			new Notice(`PDFBat: created ${saved.name}`);
 			await this.open(saved);
+
+			const line = typedSignature ? options.lines?.[0] : undefined;
+			if (line) {
+				await this.saveSignature({
+					name: line.template,
+					size: options.fontSize,
+					color: line.color ?? [0, 0, 0],
+					position: line.position,
+				});
+			}
 		} catch (error) {
 			this.fail(error);
 		}
