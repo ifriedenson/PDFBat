@@ -1,0 +1,92 @@
+# Changelog
+
+All notable changes to PDFBat. Every entry is a released version; the detailed
+capability contract lives in [docs/plan.md](docs/plan.md).
+
+## 0.13.0
+
+- Repository packaging for people other than the author: install instructions for a
+  manual copy and for BRAT, a full command reference that matches the registered
+  commands, one grouped list of honest limitations, and a "what it can't do yet"
+  section taken from the plan's boundaries.
+- Added automated source scans proving that `src/` makes no network calls (no
+  `fetch`, `XMLHttpRequest`, `requestUrl`, WebSocket or remote URL), sends no telemetry,
+  and uses no Node APIs (`fs`, `path`, `child_process`, `process`, `Buffer`): everything
+  goes through Obsidian's vault API so the plugin stays mobile-safe.
+- Shortened the manifest description to Obsidian's 250-character limit and documented
+  the shipping files.
+
+## 0.12.0
+
+- The PDF panel: page count, file size, metadata, page thumbnails (first 48 pages plus a
+  page-number jump), bookmark outline, annotations grouped by page with quote and
+  colour, and actions grouped as Read, Edit, Convert and Finish. Each action calls the
+  same plugin method as its command. Missing text layers, form fields, outlines and
+  annotations are stated instead of shown as empty sections; a non-PDF file is explained.
+- Settings tab for the panel's open-on-PDF-activation switch and the saved signature,
+  with a Clear saved signature button.
+
+## 0.11.0
+
+- Find in PDF with match-case and whole-word switches, a hit list with page and line,
+  counts, and ticked hits written as highlights in a new copy.
+- Flatten annotations: highlights and appearance-bearing annotations are burned into
+  the page content, and files with sticky notes, links or other un-drawable annotations
+  are refused whole rather than losing them.
+
+## 0.10.0
+
+- Highlight, underline and strike out whole text lines with four colours and notes,
+  sticky notes and free text boxes, written as real PDF annotations.
+- Outline extraction to a nested Markdown note with page links, real bookmarks or
+  clearly labelled guessed headings.
+- Highlights summary note listing every annotation with page, colour, quote and note.
+
+## 0.9.0
+
+- CropBox cropping by margin or exact box, with rotation and text preserved.
+- Typed signatures with saved name, size, colour and position. They remain visual
+  signatures, not cryptographic ones.
+
+## 0.8.0
+
+- Form reading from pdf.js's annotation layer with labels, required/read-only flags,
+  formats, max length and choices.
+- Validation of number and date formats, blocking incomplete required fields, and
+  proven form flattening on a form with every field kind.
+
+## 0.7.0
+
+- Split into several PDFs by range list or every N pages, with file-name preview.
+- Duplicate pages, merge page counts and running totals, and rotation-aware page
+  numbering, watermarks and headers/footers.
+
+## 0.6.0
+
+- Images to PDF, embedded image extraction to a folder, metadata editing and JPEG-only
+  size reduction that refuses to write a non-smaller file.
+
+## 0.5.0
+
+- Numbered multiple-choice question detection with answer keys, a review screen, and
+  ordinary MCQ Tracker note output that never guesses a missing key.
+
+## 0.4.0
+
+- Text extraction to a Markdown note with page markers, and page rendering to PNG or
+  JPEG at 0.5x-4x, including exporting images alongside the text.
+
+## 0.3.0
+
+- Image and logo stamps, diagonal text watermarks, date placeholders and visual
+  signature images in one placement panel with a live preview.
+
+## 0.2.0
+
+- AcroForm detection and filling (text, date text, checkbox, radio, dropdown, option
+  list), form flattening, page numbers, headers and footers.
+
+## 0.1.0
+
+- Initial page operations: merge, extract/split a page range, reorder, rotate, delete
+  and insert pages from another PDF, always writing a new file.

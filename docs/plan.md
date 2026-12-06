@@ -41,6 +41,7 @@ complete in the UI or the README.
 | 51 | Find in PDF and highlight a hit | Implementable | shipped (0.11.0) | Searches the pdf.js text layer with case-sensitivity and whole-word switches, lists every hit with its page and surrounding line, and turns ticked hits into highlights in a new copy. A hit's rectangle is built from the run positions around the matched characters, so it is narrower than the line. Tests cover case, whole word, escaping, rect placement and a pdf.js round-trip of the highlight. |
 | 52 | Freehand ink drawing | Boundary | planned | A real Ink annotation with /InkList stroke points can be written, but honest input needs an interactive drawing canvas with pointer and touch capture whose coordinate mapping cannot be verified in this environment. Tracing a bitmap into strokes would be a picture, not stroke data, so it is not shipped. |
 | 53 | PDF panel and settings | Implementable | shipped (0.12.0) | One side panel for the active PDF: page count, file size, metadata, a thumbnail grid, the bookmark tree, annotations grouped by page with quote and colour, and the Read/Edit/Convert/Finish actions. It calls the plugin's existing methods, so no logic is copied. Empty sections say what is missing (no text layer, no form fields, no outline), and a non-PDF active file gets an explanation. A settings tab holds the panel's open-on-activation switch and the saved signature with a Clear button. |
+| 54 | Installable repository packaging | Implementable | shipped (0.13.0) | Community-plugin files are complete and tested: manifest fields and a description within Obsidian's 250-character limit, versions.json, README with manual and BRAT installs plus grouped limitations, LICENSE and a CHANGELOG naming every release. Source scans prove no network, telemetry or Node APIs and check the README command list against the registered commands. |
 
 ## Tier 2 - Annotations and forms
 
@@ -104,10 +105,10 @@ complete in the UI or the README.
 
 ## Counts
 
-- **Implementable: 25** (10 page operations, 3 annotations/forms, 3 stamps/numbering/signature, 2 metadata, 1 page rendering, 1 question import, 2 study notes, 1 search, 1 annotation flattening, 1 panel)
+- **Implementable: 26** (10 page operations, 3 annotations/forms, 3 stamps/numbering/signature, 2 metadata, 1 page rendering, 1 question import, 2 study notes, 1 search, 1 annotation flattening, 1 panel, 1 packaging)
 - **Partial: 11**
 - **Boundary: 17**
-- 53 rows in total.
+- 54 rows in total.
 
 ## Shipped scope
 
@@ -313,6 +314,23 @@ the same plugin methods as the commands. The view is registered with the plugin,
 from a ribbon icon and the "Open the PDF panel" command, and refreshed on file-open and
 active-leaf-change. `src/ui/SettingsTab.ts` holds the open-on-PDF-activation toggle and
 the saved signature with a Clear button.
+
+### 0.13.0 - installable by someone else (row 54)
+
+No new PDF feature. The repository now carries what a community-plugin reader needs:
+`LICENSE`, a `CHANGELOG.md` naming every released version, install steps for a manual
+three-file copy and for BRAT, and one grouped list of honest limitations plus a "what it
+can't do yet" section built from this plan's boundaries. The manifest description was
+shortened to Obsidian's 250-character limit and `versions.json` gained the release.
+
+`tests/packaging.test.ts` scans every source file for network APIs (`fetch`,
+`XMLHttpRequest`, `requestUrl`, `sendBeacon`, WebSocket, EventSource, remote URLs,
+telemetry identifiers) and Node APIs (`fs`, `path`, `os`, `child_process`, `require`,
+`process`, `Buffer`, `__dirname`, Electron). It also checks the manifest fields, the
+version agreement across manifest/package/versions, the licence, every CHANGELOG version,
+the install wording and that the README command list equals the 29 registered commands in
+order. A source scan is evidence about the code, not about the bundled pdf.js internals;
+those are the upstream browser builds and make no requests on PDFBat's behalf.
 
 Known gaps that must not be described as working:
 

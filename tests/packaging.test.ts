@@ -1,0 +1,167 @@
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+
+const ROOT = join(__dirname, "..");
+
+function sourceFiles(folder = join(ROOT, "src")): string[] {
+	const files: string[] = [];
+	for (const entry of readdirSync(folder)) {
+		const path = join(folder, entry);
+		if (statSync(path).isDirectory()) files.push(...sourceFiles(path));
+		else if (/\.(ts|js|mjs)$/.test(entry)) files.push(path);
+	}
+	return files;
+}
+
+function read(path: string): string {
+	return readFileSync(join(ROOT, path), "utf8");
+}
+
+function filesWith(pattern: RegExp): Array<{ file: string; match: string }> {
+	const hits: Array<{ file: string; match: string }> = [];
+	for (const path of sourceFiles()) {
+		const text = readFileSync(path, "utf8");
+		for (const match of text.matchAll(pattern)) {
+			hits.push({
+				file: path.slice(ROOT.length + 1),
+				match: match[0].slice(0, 80),
+			});
+		}
+	}
+	return hits;
+}
+
+const NETWORK_APIS: Array<[string, RegExp]> = [
+	["fetch", /\bfetch\s*\(/g],
+	["XMLHttpRequest", /\bXMLHttpRequest\b/g],
+	["requestUrl", /\brequestUrl\b/g],
+	["sendBeacon", /\bsendBeacon\b/g],
+	["WebSocket", /\bWebSocket\b/g],
+	["EventSource", /\bEventSource\b/g],
+	["remote URL", /https?:\/\/[^\s"'`)]+/g],
+	["telemetry", /\b(telemetry|analytics|posthog|sentry|gtag)\b/gi],
+];
+
+const NODE_APIS: Array<[string, RegExp]> = [
+	["require", /\brequire\s*\(/g],
+	["node: import", /from\s+["']node:/g],
+	["fs", /from\s+["'](?:node:)?fs["']/g],
+	["path", /from\s+["'](?:node:)?path["']/g],
+	["os", /from\s+["'](?:node:)?os["']/g],
+	["child_process", /from\s+["'](?:node:)?child_process["']/g],
+	["electron", /from\s+["']electron["']/g],
+	["process", /\bprocess\./g],
+	["Buffer", /\bBuffer\s*\(/g],
+	["__dirname", /\b__dirname\b/g],
+];
+
+describe("no network, no telemetry", () => {
+	for (const [name, pattern] of NETWORK_APIS) {
+		it(`src/ never uses ${name}`, () => {
+			expect(filesWith(pattern), name).toEqual([]);
+		});
+	}
+});
+
+describe("mobile-safe source", () => {
+	for (const [name, pattern] of NODE_APIS) {
+		it(`src/ never uses Node's ${name}`, () => {
+			expect(filesWith(pattern), name).toEqual([]);
+		});
+	}
+
+	it("imports only Obsidian, the bundled PDF libraries and relative modules", () => {
+		const external = new Set<string>();
+		for (const path of sourceFiles()) {
+			const text = readFileSync(path, "utf8");
+			for (const match of text.matchAll(/from\s+["']([^"']+)["']/g)) {
+				const specifier = match[1]!;
+				if (specifier.startsWith(".")) continue;
+				external.add(specifier);
+			}
+		}
+		expect([...external].sort()).toEqual([
+			"obsidian",
+			"pdf-lib",
+			"pdfjs-dist/legacy/build/pdf",
+		]);
+	});
+});
+
+describe("Obsidian community-plugin packaging", () => {
+	it("has a manifest with the required fields and a short description", () => {
+		const manifest = JSON.parse(read("manifest.json")) as Record<string, string>;
+		for (const field of [
+			"id",
+			"name",
+			"version",
+			"minAppVersion",
+			"description",
+			"author",
+			"authorUrl",
+		]) {
+			expect(manifest[field]?.trim().length, field).toBeGreaterThan(0);
+		}
+		expect(manifest.id).toBe("pdf-bat");
+		expect(manifest.description.length).toBeLessThanOrEqual(250);
+		expect(manifest.description).not.toContain("\n");
+	});
+
+	it("keeps manifest, package and versions.json on the same version", () => {
+		const manifest = JSON.parse(read("manifest.json")) as {
+			version: string;
+			minAppVersion: string;
+		};
+		const pkg = JSON.parse(read("package.json")) as { version: string };
+		const versions = JSON.parse(read("versions.json")) as Record<string, string>;
+		expect(pkg.version).toBe(manifest.version);
+		expect(versions[manifest.version]).toBe(manifest.minAppVersion);
+		expect(Object.keys(versions)).toContain(manifest.version);
+	});
+
+	it("has a LICENSE and a CHANGELOG naming every released version", () => {
+		expect(existsSync(join(ROOT, "LICENSE"))).toBe(true);
+		expect(read("LICENSE")).toContain("MIT License");
+		const changelog = read("CHANGELOG.md");
+		const versions = JSON.parse(read("versions.json")) as Record<string, string>;
+		for (const version of Object.keys(versions)) {
+			expect(changelog).toContain(`## ${version}`);
+		}
+	});
+
+	it("has install instructions for a manual copy and for BRAT", () => {
+		const readme = read("README.md");
+		expect(readme).toContain(".obsidian/plugins/pdf-bat");
+		expect(readme).toContain("manifest.json");
+		expect(readme).toContain("main.js");
+		expect(readme).toContain("styles.css");
+		expect(readme).toMatch(/BRAT/);
+		expect(readme).toMatch(/ifriedenson\/PDFBat/);
+	});
+
+	it("states the no-network guarantee and groups the limitations", () => {
+		const readme = read("README.md");
+		expect(readme).toMatch(/no network/i);
+		expect(readme).toMatch(/no telemetry/i);
+		expect(readme).toMatch(/^## Limitations$/m);
+		expect(readme).toMatch(/^## What it can't do yet$/m);
+	});
+
+	it("lists every registered command in README order, with no extras", () => {
+		const main = read("src/main.ts");
+		const registered = [...main.matchAll(/id:\s*"pdfbat-[^"]+",\s*\n\s*name:\s*"([^"]+)"/g)].map(
+			(match) => match[1]!,
+		);
+		const readme = read("README.md");
+		const start = readme.indexOf("## Commands");
+		expect(start, "README has a Commands section").toBeGreaterThan(-1);
+		const after = readme.slice(start);
+		const nextHeading = after.indexOf("\n## ", 3);
+		const section = nextHeading >= 0 ? after.slice(0, nextHeading) : after;
+		const listed = [...section.matchAll(/^- \*\*(.+?)\*\*/gm)].map((match) => match[1]!);
+
+		expect(registered).toHaveLength(29);
+		expect(listed).toEqual(registered);
+	});
+});
