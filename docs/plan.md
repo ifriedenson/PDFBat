@@ -38,6 +38,8 @@ complete in the UI or the README.
 | 48 | Flatten filled form fields | Implementable | shipped (0.8.0) | pdf-lib redraws each field appearance, places it in the page content and removes the interactive fields. Tests flatten a form with every field kind and prove pdf.js reads the typed answer from the flattened page text with no annotations left. |
 | 49 | Extract the PDF outline to a Markdown note | Implementable | shipped (0.10.0) | pdf.js reads the real bookmark tree and resolves each destination to a page; the note keeps the nesting and links each heading to `file.pdf#page=N`. When there are no bookmarks, headings can be guessed from font size and numbering, clearly labelled as a guess, or the note can say there is none. |
 | 50 | Write a highlights summary note | Implementable | shipped (0.10.0) | Lists every annotation with its page, subtype, colour, quoted text and attached note. PDFBat's own marks store the selected text in a custom key so the quote survives alongside a note; other annotations use their comment text. |
+| 51 | Find in PDF and highlight a hit | Implementable | shipped (0.11.0) | Searches the pdf.js text layer with case-sensitivity and whole-word switches, lists every hit with its page and surrounding line, and turns ticked hits into highlights in a new copy. A hit's rectangle is built from the run positions around the matched characters, so it is narrower than the line. Tests cover case, whole word, escaping, rect placement and a pdf.js round-trip of the highlight. |
+| 52 | Freehand ink drawing | Boundary | planned | A real Ink annotation with /InkList stroke points can be written, but honest input needs an interactive drawing canvas with pointer and touch capture whose coordinate mapping cannot be verified in this environment. Tracing a bitmap into strokes would be a picture, not stroke data, so it is not shipped. |
 
 ## Tier 2 - Annotations and forms
 
@@ -45,7 +47,7 @@ complete in the UI or the README.
 |---|---|---|---|---|
 | 10 | Add highlights, sticky notes and text boxes | Implementable | shipped (0.10.0) | Text is picked per line from the pdf.js text layer (not by drag), then written as real Highlight/Underline/StrikeOut annotations with rects, quad points, one of four colours and an optional note. Sticky notes and FreeText boxes with a generated appearance are written too, and existing annotations are listed in the dialog. |
 | 11 | Edit or delete annotations made elsewhere | Partial | planned | Their objects can be found and removed, but third-party authoring apps use private keys and appearance streams we cannot faithfully regenerate. |
-| 12 | Flatten annotations into page content | Partial | planned | Already-drawn appearances can be reused, but appearance streams that rely on viewer widgets or fonts we cannot resolve stay as annotations. |
+| 12 | Flatten annotations into page content | Implementable | shipped (0.11.0) | Highlights, underlines and strike-outs are redrawn from their quad points and colour; every other annotation is embedded from its /AP /N appearance stream with its /BBox and /Matrix fitted into /Rect, then removed from /Annots. Files containing a sticky note, a link or any other annotation with no drawable appearance are refused whole, so nothing is silently lost. |
 | 13 | True redaction (remove the text under a black box) | Boundary | - | Removing content means parsing and rewriting the page content stream and every image XObject it draws, which no JS library provides; a black rectangle leaves the text extractable and is cosmetic only. |
 | 14 | Fill existing AcroForm fields | Implementable | shipped (0.2.0; expanded 0.8.0) | The field model is read from pdf.js's annotation layer, not hand-parsed AcroForm dictionaries: text, date, checkbox, radio group, dropdown, list box, push button and signature, with required and read-only flags, current values and options. pdf-lib writes the values. Fields declaring AFNumber_Format or AFDate_Format(Ex) are validated in the dialog, and a live count shows how many editable fields are filled. |
 | 15 | Regenerate appearances for filled fields | Partial | partially shipped (0.2.0) | Every filled field is redrawn with Helvetica so its value is visible in all viewers, but a field that used an embedded or CJK font is redrawn in the standard font instead of its original face. |
@@ -101,10 +103,10 @@ complete in the UI or the README.
 
 ## Counts
 
-- **Implementable: 22** (10 page operations, 3 annotations/forms, 3 stamps/numbering/signature, 2 metadata, 1 page rendering, 1 question import, 2 study notes)
-- **Partial: 12**
-- **Boundary: 16**
-- 50 rows in total.
+- **Implementable: 24** (10 page operations, 3 annotations/forms, 3 stamps/numbering/signature, 2 metadata, 1 page rendering, 1 question import, 2 study notes, 1 search, 1 annotation flattening)
+- **Partial: 11**
+- **Boundary: 17**
+- 52 rows in total.
 
 ## Shipped scope
 
@@ -271,6 +273,28 @@ font size and numbering when there are no bookmarks, with a banner saying it is 
 `annotationsMarkdown` writes the highlights summary: page, subtype, colour, quote and
 note for every annotation.
 
+### 0.11.0 - reading a PDF like Acrobat (rows 12, 51; row 52 stays a boundary)
+
+`src/pdf/search.ts`, tested in `tests/search.test.ts`: builds a case-aware, whole-word
+regular expression, runs it over the same text lines the annotate dialog uses, and maps
+character offsets back to run x positions so each hit gets its own rect and quad points.
+Tests cover case sensitivity, whole-word matching (including not matching "Light" inside
+"Lighting"), regex escaping, no-match, and a hit turned into a highlight that pdf.js
+reads back with the same rect and the note.
+
+`src/pdf/flatten-annotations.ts`, tested in `tests/flatten-annotations.test.ts`: marks
+are redrawn from quad points (parsed as two rows of two corners per quad, which the test
+caught), and appearance-bearing annotations are embedded as form XObjects with their
+BBox and Matrix fitted into the annotation rect. The tests assert the decoded page
+operators contain the yellow fill, a 12-point-tall rect, a non-zero opacity state and
+the embedded appearance, that pdf.js finds no annotations left and that the page text
+(including the flattened free-text box) still extracts. Sticky notes and links are
+refused whole with the offending subtypes named, and the source hash stays unchanged.
+
+The find dialog lists up to 500 hits (all hits are still counted), and ink is left a
+boundary: writing real /InkList points is possible, but a drawing surface we cannot
+test on desktop and touch would be a fake guarantee.
+
 Known gaps that must not be described as working:
 
 - XFA forms are refused with a message (row 17); only classic AcroForm fields are read.
@@ -322,6 +346,16 @@ Known gaps that must not be described as working:
   flattened as their existing appearance.
 - Required is enforced only by the fill dialog, not written into the PDF, so another
   viewer will not refuse the saved copy.
+- Find searches only PDFs with a text layer. Scans without OCR find nothing.
+- A find hit's rectangle comes from the text runs under the matched characters, so on
+  justified or tightly kerned text it can be a little wider or narrower than the glyphs.
+- Flattening removes editability on purpose: marks cannot be selected, moved or deleted
+  afterwards, pop-up note windows are gone, and annotations with no drawable appearance
+  (sticky notes, links) make PDFBat refuse the entire file. Form widgets are left alone.
+- Flattening appearance-bearing annotations on a page with a non-zero /Rotate has not
+  been verified; marks and boxes drawn by PDFBat itself use pdf-lib's page drawing.
+- Freehand ink is not implemented (row 52): there is no drawing surface, and a bitmap
+  trace would not be real stroke data.
 - Highlights mark whole text lines, not arbitrary character selections: there is no
   drag-selection or word-level picking, so a single marked word must be its own line in
   the text layer. Scans without a text layer cannot be highlighted; use a sticky note.

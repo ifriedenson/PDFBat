@@ -1,12 +1,13 @@
 # PDFBat
 
 Acrobat-style PDF tools inside Obsidian, so the vault is the only place you need to be.
-Version 0.10.0 ships **tier 1 page operations** (splitting, duplicating and cropping
+Version 0.11.0 ships **tier 1 page operations** (splitting, duplicating and cropping
 pages), **tier 2 forms with validation and flattening**, **tier 3 stamps, watermarks,
-page numbers and visual signatures**, **tier 4 text extraction, page images and
-annotations**, **outline and highlight notes for studying**, **turning a PDF's questions
-into MCQ Tracker practice notes**, and **images to PDF, image extraction, metadata
-editing and a real size reduction**.
+page numbers and visual signatures**, **tier 4 text extraction, page images, annotations
+and PDF search**, **outline and highlight notes for studying**, **flattening annotations
+so viewers that hide them still show them**, **turning a PDF's questions into MCQ
+Tracker practice notes**, and **images to PDF, image extraction, metadata editing and a
+real size reduction**.
 
 ## What works today
 
@@ -123,6 +124,13 @@ Everyday document jobs:
   an optional note. Sticky notes and free text boxes can be placed by position, and the
   dialog lists annotations the file already has. Marks are real PDF annotations in a new
   copy.
+- **Find in PDF** - search the text layer with match-case and whole-word switches. Every
+  hit is listed with its page number and surrounding line, with a count, and ticked hits
+  become highlights in a new copy without going through the annotate dialog.
+- **Flatten annotations** - burns existing highlights, underlines, strike-outs and
+  appearance-bearing annotations into the page content so a viewer that hides annotations
+  still shows them. Plainly: they stop being editable, pop-up notes disappear, and files
+  with sticky notes or links are refused whole rather than quietly losing them.
 - **Extract outline to a note** - writes a nested Markdown list from the PDF's bookmarks,
   each heading linked to `file.pdf#page=N`. If there are no bookmarks you can guess
   headings from font size and numbering, clearly labelled as a guess, or write a note

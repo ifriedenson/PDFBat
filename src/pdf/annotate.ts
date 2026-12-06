@@ -27,6 +27,14 @@ export interface RectBox {
 	height: number;
 }
 
+export interface LineSpan {
+	/** Start and end offsets in the line's text. */
+	start: number;
+	end: number;
+	x: number;
+	width: number;
+}
+
 export interface TextLineInfo {
 	/** 1-based page number. */
 	page: number;
@@ -35,6 +43,8 @@ export interface TextLineInfo {
 	rect: RectBox;
 	/** PDF QuadPoints: upper-left, upper-right, lower-left, lower-right. */
 	quads: number[];
+	/** Per-run offsets and x positions, used to place a word-level highlight. */
+	spans: LineSpan[];
 }
 
 interface PositionedItem {
@@ -63,16 +73,19 @@ export function itemsToLines(items: PositionedItem[], page: number): TextLineInf
 	const lines: TextLineInfo[] = [];
 	for (const group of groups) {
 		const sorted = [...group].sort((a, b) => a.x - b.x);
+		const spans: LineSpan[] = [];
 		let text = "";
 		for (const item of sorted) {
-			if (text.length === 0) text = item.str;
-			else {
+			if (text.length > 0) {
 				const needsSpace = !/\s$/.test(text) && !/^\s/.test(item.str);
-				text += (needsSpace ? " " : "") + item.str;
+				if (needsSpace) text += " ";
 			}
+			const start = text.length;
+			text += item.str;
+			spans.push({ start, end: text.length, x: item.x, width: item.width });
 		}
-		text = text.replace(/\s+/g, " ").trim();
-		if (text.length === 0) continue;
+		const trimmed = text.replace(/\s+/g, " ").trim();
+		if (trimmed.length === 0) continue;
 
 		const left = Math.min(...sorted.map((item) => item.x));
 		const right = Math.max(...sorted.map((item) => item.x + item.width));
@@ -83,9 +96,10 @@ export function itemsToLines(items: PositionedItem[], page: number): TextLineInf
 		lines.push({
 			page,
 			index: lines.length,
-			text,
+			text: trimmed,
 			rect: { x: left, y: bottom, width: Math.max(1, right - left), height: top - bottom },
 			quads: [left, top, right, top, left, bottom, right, bottom],
+			spans,
 		});
 	}
 	return lines;

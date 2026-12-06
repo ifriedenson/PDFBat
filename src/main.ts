@@ -30,6 +30,8 @@ import {
 	readTextLines,
 } from "./pdf/annotate";
 import { OutlineEntry, guessHeadings, headingsToOutline, outlineMarkdown, readOutline } from "./pdf/outline";
+import { SearchOptions, searchPdf } from "./pdf/search";
+import { flattenAnnotations } from "./pdf/flatten-annotations";
 import {
 	describePageLabel,
 	pageImageName,
@@ -53,6 +55,8 @@ import {
 import { CropModal, CropValues } from "./ui/CropModal";
 import { AnnotateModal, AnnotateValues } from "./ui/AnnotateModal";
 import { OutlineModal, OutlineMode } from "./ui/OutlineModal";
+import { FindModal, FindValues } from "./ui/FindModal";
+import { FlattenAnnotationsModal } from "./ui/FlattenAnnotationsModal";
 import { ExtractModal, ExtractNoteValues } from "./ui/ExtractModal";
 import { PageImagesModal, PageImagesValues } from "./ui/PageImagesModal";
 import { parseQuestions, pagesFromMarkdown } from "./questions/parse";
@@ -152,6 +156,17 @@ export default class PdfBatPlugin extends Plugin {
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.writeHighlights(file)),
 		});
 		this.addCommand({
+			id: "pdfbat-find",
+			name: "Find in PDF",
+			callback: () => void this.withPdf(this.activePdf(), (file) => this.findInPdf(file)),
+		});
+		this.addCommand({
+			id: "pdfbat-flatten-annotations",
+			name: "Flatten annotations",
+			callback: () =>
+				void this.withPdf(this.activePdf(), (file) => this.flattenAllAnnotations(file)),
+		});
+		this.addCommand({
 			id: "pdfbat-form-fill",
 			name: "Fill form fields",
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.fillFormFields(file)),
@@ -246,6 +261,8 @@ export default class PdfBatPlugin extends Plugin {
 					["Highlight or annotate\u2026", () => void this.annotate(file)],
 					["Extract outline to a note\u2026", () => void this.extractOutline(file)],
 					["Write highlights summary\u2026", () => void this.writeHighlights(file)],
+					["Find in PDF\u2026", () => void this.findInPdf(file)],
+					["Flatten annotations\u2026", () => void this.flattenAllAnnotations(file)],
 					["Extract text to a Markdown note\u2026", () => void this.extractText(file)],
 					["Export pages as images\u2026", () => void this.exportPages(file)],
 					["Turn into MCQ Tracker questions\u2026", () => void this.toQuestions(file)],
@@ -657,6 +674,99 @@ export default class PdfBatPlugin extends Plugin {
 				markdown,
 			);
 			new Notice(`PDFBat: wrote ${saved.name}`);
+			await this.open(saved);
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async findInPdf(file: TFile): Promise<void> {
+		try {
+			const bytes = await this.bytes(file);
+			new FindModal(this.app, {
+				fileName: file.name,
+				onSearch: (query: string, options: SearchOptions) =>
+					searchPdf(bytes, query, options),
+				onSubmit: (values) => void this.highlightFound(file, bytes, values),
+			}).open();
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async highlightFound(
+		file: TFile,
+		bytes: Uint8Array,
+		values: FindValues,
+	): Promise<void> {
+		try {
+			const output = await addTextMarks(
+				bytes,
+				values.hits.map((hit) => ({
+					page: hit.page,
+					rect: hit.rect,
+					quads: hit.quads,
+					quote: hit.lineText,
+				})),
+				"highlight",
+				values.color,
+				`Found: ${values.query}`,
+			);
+			const saved = await this.saveNextTo(
+				this.folderOf(file),
+				file.basename,
+				"highlighted",
+				output,
+			);
+			new Notice(
+				`PDFBat: highlighted ${values.hits.length} hit${
+					values.hits.length === 1 ? "" : "s"
+				} in ${saved.name}`,
+			);
+			await this.open(saved);
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async flattenAllAnnotations(file: TFile): Promise<void> {
+		try {
+			const bytes = await this.bytes(file);
+			const records = await readAnnotations(bytes);
+			if (records.length === 0) {
+				new Notice("PDFBat: this PDF has no annotations to flatten.");
+				return;
+			}
+			new FlattenAnnotationsModal(this.app, {
+				fileName: file.name,
+				count: records.length,
+				onSubmit: () => void this.runFlatten(file, bytes),
+			}).open();
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async runFlatten(file: TFile, bytes: Uint8Array): Promise<void> {
+		try {
+			const result = await flattenAnnotations(bytes);
+			const saved = await this.saveNextTo(
+				this.folderOf(file),
+				file.basename,
+				"flat",
+				result.bytes,
+			);
+			const hiddenNote =
+				result.hidden > 0
+					? ` ${result.hidden} hidden annotation${
+							result.hidden === 1 ? " was" : "s were"
+						} removed without being drawn.`
+					: "";
+			new Notice(
+				`PDFBat: burned ${result.flattened} annotation${
+					result.flattened === 1 ? "" : "s"
+				} into ${saved.name}. They are no longer editable.${hiddenNote}`,
+			);
 			await this.open(saved);
 		} catch (error) {
 			this.fail(error);

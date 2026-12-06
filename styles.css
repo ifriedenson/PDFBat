@@ -303,6 +303,16 @@
 	gap: 10px;
 	min-height: 44px;
 }
+.pdfbat-results {
+	max-height: 42vh;
+	overflow-y: auto;
+	border-top: 1px solid var(--background-modifier-border);
+	border-bottom: 1px solid var(--background-modifier-border);
+	margin: 8px 0;
+}
+.pdfbat-find-hit-label {
+	overflow-wrap: anywhere;
+}
 
 .pdfbat-choice-label {
 	font-size: var(--font-ui-small);
