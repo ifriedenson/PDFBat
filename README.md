@@ -1,14 +1,15 @@
 # PDFBat
 
 Acrobat-style PDF tools inside Obsidian, so the vault is the only place you need to be.
-Version 0.14.0 ships **tier 1 page operations** (splitting, duplicating and cropping
+Version 0.15.0 ships **tier 1 page operations** (splitting, duplicating and cropping
 pages), **tier 2 forms with validation and flattening**, **tier 3 stamps, watermarks,
 page numbers and visual signatures**, **tier 4 text extraction, page images, annotations
 and PDF search**, **outline and highlight notes for studying**, **flattening annotations
 so viewers that hide them still show them**, **turning a PDF's questions into MCQ
 Tracker practice notes**, **images to PDF, image extraction, metadata editing and a real
 size reduction**, **flashcards imported from a PDF's own explicit pairs**, **search
-across every PDF in a folder**, and **a PDF panel that gives all of it a home**. It makes no network
+across every PDF in a folder**, **a PDF panel that gives all of it a home**, plus **default hotkeys, a grouped ribbon
+menu and a status bar that shows the open PDF**. It makes no network
 requests and collects no telemetry; see [Privacy](#privacy) and
 [CHANGELOG.md](CHANGELOG.md).
 
@@ -16,7 +17,10 @@ requests and collects no telemetry; see [Privacy](#privacy) and
 
 Open a PDF and the PDFBat panel shows its page count, file size and metadata, a page
 thumbnail grid, the bookmark outline, and every annotation grouped by page with its
-quote and colour. If the PDF has no text layer, no form fields or no outline, the panel
+quote and colour. A status bar item names the open PDF and its page count (or says
+"No PDF open"); click it, or press Enter or Space on it, to open the panel. A second
+ribbon icon opens the same commands as one menu grouped Open, Read, Pages and Finish,
+so they are reachable without the command palette. If the PDF has no text layer, no form fields or no outline, the panel
 says so instead of showing an empty section, and a non-PDF file is explained rather
 than breaking. Actions are grouped the way Acrobat groups them — Read, Edit, Convert,
 Finish — and each button runs the same command as the palette, never a copy.
@@ -183,7 +187,8 @@ multi-select, and per-page move-left/move-right for reordering. Every control me
 ## Commands
 
 Every command below is registered by the plugin, available from the command palette,
-and a menu of the same actions is in the PDF panel and the PDF file menu.
+and a menu of the same actions is in the PDF panel, the grouped ribbon menu and the PDF
+file menu.
 
 - **Merge PDFs**
 - **Extract or split out pages**
@@ -217,6 +222,31 @@ and a menu of the same actions is in the PDF panel and the PDF file menu.
 - **Turn a PDF into MCQ Tracker flashcards**
 - **Search PDFs in a folder**
 
+## Default hotkeys
+
+These are real defaults registered with Obsidian; you can change or clear them in
+Settings → Hotkeys. They use `Mod+Alt+letter` (`Mod` is ⌘ on macOS, Ctrl elsewhere) and
+were chosen to avoid Obsidian's own `Mod`/`Mod+Shift` defaults (palette, quick switcher,
+find/search, reading view, new note, save, close, link, bold/italic) and each other.
+
+| Command | Default key |
+|---|---|
+| Open the PDF panel | `Mod+Alt+P` |
+| Find in PDF | `Mod+Alt+F` |
+| Highlight or annotate text | `Mod+Alt+A` |
+| Extract text to a Markdown note | `Mod+Alt+T` |
+| Export pages as images | `Mod+Alt+I` |
+| Turn a PDF into MCQ Tracker questions | `Mod+Alt+Q` |
+| Turn a PDF into MCQ Tracker flashcards | `Mod+Alt+K` |
+| Insert pages from another PDF | `Mod+Alt+N` |
+| Search PDFs in a folder | `Mod+Alt+S` |
+| Split into several PDFs | `Mod+Alt+X` |
+| Merge PDFs | `Mod+Alt+M` |
+| Fill form fields | `Mod+Alt+O` |
+| Sign a PDF | `Mod+Alt+G` |
+| Reduce PDF size | `Mod+Alt+Z` |
+| Edit document metadata | `Mod+Alt+D` |
+
 ## Privacy
 
 PDFBat makes **no network requests** and collects **no telemetry**. It does not call
@@ -232,7 +262,8 @@ settings tab says where it is and has a Clear saved signature button.
 ## Limitations
 
 These are the honest limits of what ships today; the reasons are in
-[docs/plan.md](docs/plan.md).
+[docs/plan.md](docs/plan.md) and the short contract in
+[docs/capabilities.md](docs/capabilities.md).
 
 - **Scans are not searchable or highlightable.** There is no OCR (plan row 25), so a PDF
   with no text layer gets a plain message and Find, text highlighting and text
@@ -285,7 +316,13 @@ These are the honest limits of what ships today; the reasons are in
 
 ## What it can't do yet
 
-These are the capability boundaries in [docs/plan.md](docs/plan.md), not guesses:
+These are the capability boundaries in [docs/plan.md](docs/plan.md) and
+[docs/capabilities.md](docs/capabilities.md), not guesses. Rows 13, 21-23, 25, 27, 37,
+39 and 57 are now closed as **never-do** with concrete reasons: true redaction needs a
+verified content-stream rewriter; certificate signing needs a crypto library, key store
+and certificate; OCR needs a multi-megabyte model that would ship or be downloaded;
+PDF/A and Office conversion need full format/layout implementations; PDF creation beyond
+images-to-PDF needs a text layout engine.
 
 - OCR and making a scan searchable (rows 25, 27), or repairing text extraction for fonts
   without a ToUnicode map (row 28).
@@ -352,7 +389,7 @@ native modules, no worker files and nothing is downloaded at runtime.
 Push a tag that equals the version in `manifest.json` and `package.json`:
 
 ```bash
-git tag 0.14.0 && git push origin 0.14.0
+git tag 0.15.0 && git push origin 0.15.0
 ```
 
 GitHub Actions (`.github/workflows/release.yml`) typechecks, tests, builds, checks the

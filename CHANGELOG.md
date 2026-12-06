@@ -3,6 +3,20 @@
 All notable changes to PDFBat. Every entry is a released version; the detailed
 capability contract lives in [docs/plan.md](docs/plan.md).
 
+## 0.15.0
+
+- Fifteen major commands get unique `Mod+Alt+letter` defaults, chosen to avoid
+  Obsidian's own Mod/Mod+Shift shortcuts; a test asserts each key on the registered
+  command.
+- A status bar item shows the active PDF's name and page count (or "No PDF open"),
+  opens the panel on click/Enter/Space, and is removed with the plugin.
+- A second ribbon icon opens one grouped command menu (Open, Read, Pages, Finish)
+  instead of one ribbon button per command.
+- Closed nine boundaries as never-do in `docs/plan.md` and the new
+  `docs/capabilities.md`: true redaction, certificate signing/verification/
+  certification, OCR and its invisible text layer, PDF/A and PDF/X, Office/HTML
+  conversion, and PDF creation from scratch beyond images-to-PDF.
+
 ## 0.14.0
 
 - PDF to MCQ Tracker flashcards: explicit Q/A, front/back and term/definition pairs are

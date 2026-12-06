@@ -1,0 +1,83 @@
+import type { PanelActionId } from "./panel-actions";
+
+export type RibbonTarget = PanelActionId | "panel" | "merge" | "annotate";
+
+export interface RibbonItem {
+	commandId: string;
+	label: string;
+	target: RibbonTarget;
+}
+
+export interface RibbonGroup {
+	title: string;
+	items: RibbonItem[];
+}
+
+/**
+ * The grouped command menu behind the PDFBat ribbon icon. It follows the
+ * panel's Read/Edit/Convert/Finish language instead of adding one ribbon
+ * button per command, and covers every command that has a default hotkey.
+ */
+export const RIBBON_GROUPS: RibbonGroup[] = [
+	{
+		title: "Open",
+		items: [{ commandId: "pdfbat-panel", label: "Open the PDFBat panel", target: "panel" }],
+	},
+	{
+		title: "Read",
+		items: [
+			{ commandId: "pdfbat-find", label: "Find in PDF", target: "find" },
+			{ commandId: "pdfbat-annotate", label: "Highlight or annotate text", target: "annotate" },
+			{
+				commandId: "pdfbat-to-questions",
+				label: "Turn a PDF into MCQ Tracker questions",
+				target: "questions",
+			},
+			{
+				commandId: "pdfbat-flashcards",
+				label: "Turn a PDF into MCQ Tracker flashcards",
+				target: "flashcards",
+			},
+			{ commandId: "pdfbat-search-vault", label: "Search PDFs in a folder", target: "search-vault" },
+			{
+				commandId: "pdfbat-extract-text",
+				label: "Extract text to a Markdown note",
+				target: "extract-text",
+			},
+			{
+				commandId: "pdfbat-export-pages",
+				label: "Export pages as images",
+				target: "export-pages",
+			},
+		],
+	},
+	{
+		title: "Pages",
+		items: [
+			{ commandId: "pdfbat-split", label: "Split into several PDFs", target: "split" },
+			{ commandId: "pdfbat-merge", label: "Merge PDFs", target: "merge" },
+			{
+				commandId: "pdfbat-insert",
+				label: "Insert pages from another PDF",
+				target: "insert",
+			},
+		],
+	},
+	{
+		title: "Finish",
+		items: [
+			{ commandId: "pdfbat-form-fill", label: "Fill form fields", target: "form-fill" },
+			{ commandId: "pdfbat-sign", label: "Sign a PDF", target: "sign" },
+			{ commandId: "pdfbat-compress", label: "Reduce PDF size", target: "compress" },
+			{ commandId: "pdfbat-metadata", label: "Edit document metadata", target: "metadata" },
+		],
+	},
+];
+
+const BY_COMMAND = new Map(
+	RIBBON_GROUPS.flatMap((group) => group.items.map((item) => [item.commandId, item.target] as const)),
+);
+
+export function ribbonTargetFor(commandId: string): RibbonTarget | null {
+	return BY_COMMAND.get(commandId) ?? null;
+}

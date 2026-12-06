@@ -87,6 +87,9 @@ import { MetadataModal } from "./ui/MetadataModal";
 import { CompressModal, CompressValues } from "./ui/CompressModal";
 import { PDFBAT_PANEL_VIEW, PdfPanelView } from "./ui/PdfPanelView";
 import { PanelActionId } from "./ui/panel-actions";
+import { hotkeysFor } from "./ui/hotkeys";
+import { RIBBON_GROUPS, RibbonTarget } from "./ui/ribbon";
+import { statusBarAria, statusBarLabel } from "./ui/status-bar";
 import { PdfBatSettingTab } from "./ui/SettingsTab";
 
 function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
@@ -96,6 +99,8 @@ function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
 export default class PdfBatPlugin extends Plugin {
 	private savedSignature: SavedSignature | null = null;
 	private panelOpenOnPdf = true;
+	private statusEl: HTMLElement | null = null;
+	private statusToken = 0;
 
 	override async onload(): Promise<void> {
 		console.log(`PDFBat ${this.manifest.version} loaded`);
@@ -107,10 +112,15 @@ export default class PdfBatPlugin extends Plugin {
 		);
 		this.addSettingTab(new PdfBatSettingTab(this.app, this, this));
 		this.addRibbonIcon("file-text", "Open the PDFBat panel", () => void this.openPanel());
+		this.addRibbonIcon("list", "PDFBat commands", (event: MouseEvent) =>
+			this.showRibbonMenu(event),
+		);
+		this.setupStatusBar();
 
 		this.addCommand({
 			id: "pdfbat-merge",
 			name: "Merge PDFs",
+			hotkeys: hotkeysFor("pdfbat-merge"),
 			callback: () => void this.merge(this.activePdf()),
 		});
 		this.addCommand({
@@ -121,6 +131,7 @@ export default class PdfBatPlugin extends Plugin {
 		this.addCommand({
 			id: "pdfbat-split",
 			name: "Split into several PDFs",
+			hotkeys: hotkeysFor("pdfbat-split"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.splitFile(file)),
 		});
 		this.addCommand({
@@ -146,11 +157,13 @@ export default class PdfBatPlugin extends Plugin {
 		this.addCommand({
 			id: "pdfbat-insert",
 			name: "Insert pages from another PDF",
+			hotkeys: hotkeysFor("pdfbat-insert"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.insert(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-sign",
 			name: "Sign a PDF",
+			hotkeys: hotkeysFor("pdfbat-sign"),
 			callback: () =>
 				void this.withPdf(this.activePdf(), (file) =>
 					this.openStampPanel(file, { kind: "signature" }),
@@ -164,6 +177,7 @@ export default class PdfBatPlugin extends Plugin {
 		this.addCommand({
 			id: "pdfbat-annotate",
 			name: "Highlight or annotate text",
+			hotkeys: hotkeysFor("pdfbat-annotate"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.annotate(file)),
 		});
 		this.addCommand({
@@ -179,6 +193,7 @@ export default class PdfBatPlugin extends Plugin {
 		this.addCommand({
 			id: "pdfbat-find",
 			name: "Find in PDF",
+			hotkeys: hotkeysFor("pdfbat-find"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.findInPdf(file)),
 		});
 		this.addCommand({
@@ -190,6 +205,7 @@ export default class PdfBatPlugin extends Plugin {
 		this.addCommand({
 			id: "pdfbat-form-fill",
 			name: "Fill form fields",
+			hotkeys: hotkeysFor("pdfbat-form-fill"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.fillFormFields(file)),
 		});
 		this.addCommand({
@@ -221,16 +237,19 @@ export default class PdfBatPlugin extends Plugin {
 		this.addCommand({
 			id: "pdfbat-extract-text",
 			name: "Extract text to a Markdown note",
+			hotkeys: hotkeysFor("pdfbat-extract-text"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.extractText(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-export-pages",
 			name: "Export pages as images",
+			hotkeys: hotkeysFor("pdfbat-export-pages"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.exportPages(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-to-questions",
 			name: "Turn a PDF into MCQ Tracker questions",
+			hotkeys: hotkeysFor("pdfbat-to-questions"),
 			callback: () => void this.toQuestions(this.app.workspace.getActiveFile()),
 		});
 		this.addCommand({
@@ -246,39 +265,49 @@ export default class PdfBatPlugin extends Plugin {
 		this.addCommand({
 			id: "pdfbat-metadata",
 			name: "Edit document metadata",
+			hotkeys: hotkeysFor("pdfbat-metadata"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.editMetadata(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-compress",
 			name: "Reduce PDF size",
+			hotkeys: hotkeysFor("pdfbat-compress"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.reduceSize(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-panel",
 			name: "Open the PDF panel",
+			hotkeys: hotkeysFor("pdfbat-panel"),
 			callback: () => void this.openPanel(),
 		});
 		this.addCommand({
 			id: "pdfbat-flashcards",
 			name: "Turn a PDF into MCQ Tracker flashcards",
+			hotkeys: hotkeysFor("pdfbat-flashcards"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.flashcards(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-search-vault",
 			name: "Search PDFs in a folder",
+			hotkeys: hotkeysFor("pdfbat-search-vault"),
 			callback: () => void this.searchVault(this.app.workspace.getActiveFile()),
 		});
 
 		this.registerEvent(
 			this.app.workspace.on("file-open", () => {
 				this.refreshPanel();
+				void this.refreshStatusBar();
 				void this.maybeOpenPanel();
 			}),
 		);
 		this.registerEvent(
-			this.app.workspace.on("active-leaf-change", () => this.refreshPanel()),
+			this.app.workspace.on("active-leaf-change", () => {
+				this.refreshPanel();
+				void this.refreshStatusBar();
+			}),
 		);
 		this.app.workspace.onLayoutReady(() => {
+			void this.refreshStatusBar();
 			if (this.panelOpenOnPdf && this.activePdf()) void this.openPanel(false);
 		});
 
@@ -1316,6 +1345,89 @@ export default class PdfBatPlugin extends Plugin {
 		this.savedSignature = null;
 		await this.persistSettings();
 		new Notice("PDFBat: cleared the saved signature.");
+	}
+
+	private setupStatusBar(): void {
+		const el = this.addStatusBarItem();
+		this.statusEl = el;
+		el.addClass("pdfbat-status");
+		el.addClass("mod-clickable");
+		el.setAttribute("role", "button");
+		el.tabIndex = 0;
+		el.onclick = () => void this.openPanel();
+		el.onkeydown = (event: KeyboardEvent) => {
+			if (event.key !== "Enter" && event.key !== " ") return;
+			event.preventDefault();
+			void this.openPanel();
+		};
+		// addStatusBarItem is removed on unload by Obsidian; this makes the
+		// cleanup explicit (and testable) for the plugin's own element.
+		this.register(() => {
+			el.remove();
+			this.statusEl = null;
+		});
+		void this.refreshStatusBar();
+	}
+
+	private async refreshStatusBar(): Promise<void> {
+		const el = this.statusEl;
+		if (!el) return;
+		const token = ++this.statusToken;
+		const file = this.activePdf();
+		if (!file) {
+			el.setText(statusBarLabel(null, null));
+			el.setAttribute("aria-label", statusBarAria(null, null));
+			return;
+		}
+
+		el.setText(statusBarLabel(file.name, null, true));
+		el.setAttribute("aria-label", `PDFBat: reading ${file.name}…`);
+		try {
+			const pages = await countPages(await this.bytes(file));
+			if (token !== this.statusToken || !this.statusEl) return;
+			this.statusEl.setText(statusBarLabel(file.name, pages));
+			this.statusEl.setAttribute("aria-label", statusBarAria(file.name, pages));
+		} catch {
+			if (token !== this.statusToken || !this.statusEl) return;
+			this.statusEl.setText(statusBarLabel(file.name, null));
+			this.statusEl.setAttribute("aria-label", statusBarAria(file.name, null));
+		}
+	}
+
+	private showRibbonMenu(event: MouseEvent): void {
+		const menu = new Menu();
+		for (const [index, group] of RIBBON_GROUPS.entries()) {
+			if (index > 0) menu.addSeparator();
+			menu.addItem((item) => item.setTitle(group.title).setDisabled(true));
+			for (const entry of group.items) {
+				menu.addItem((item) =>
+					item
+						.setTitle(entry.label)
+						.setSection("pdfbat")
+						.onClick(() => this.runRibbonTarget(entry.target)),
+				);
+			}
+		}
+		menu.showAtMouseEvent(event);
+	}
+
+	private runRibbonTarget(target: RibbonTarget): void {
+		if (target === "panel") {
+			void this.openPanel();
+			return;
+		}
+		if (target === "merge") {
+			void this.merge(this.activePdf());
+			return;
+		}
+		if (target === "annotate") {
+			void this.withPdf(this.activePdf(), (file) => this.annotate(file));
+			return;
+		}
+		void this.withPdf(this.activePdf(), (file) => {
+			this.runPanelAction(target, file);
+			return Promise.resolve();
+		});
 	}
 
 	async openPanel(reveal = true): Promise<void> {

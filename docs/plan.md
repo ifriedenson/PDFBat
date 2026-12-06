@@ -13,6 +13,9 @@ Legend:
 - **Partial** - possible, but with a real loss, a heavy dependency, or a caveat that
   must be stated in the UI.
 - **Boundary** - cannot be done faithfully here. The reason is the second column.
+- **Never-do** - a boundary deliberately closed in 0.15.0. It is not a backlog item;
+  the concrete missing library, format implementation or key material is named in the row
+  and in `docs/capabilities.md`.
 
 Status: `shipped` means it works end to end in the current release and is covered by
 tests on real PDF bytes. `partially shipped` names exactly which part works. `planned`
@@ -44,6 +47,8 @@ complete in the UI or the README.
 | 54 | Installable repository packaging | Implementable | shipped (0.13.0) | Community-plugin files are complete and tested: manifest fields and a description within Obsidian's 250-character limit, versions.json, README with manual and BRAT installs plus grouped limitations, LICENSE and a CHANGELOG naming every release. Source scans prove no network, telemetry or Node APIs and check the README command list against the registered commands. |
 | 55 | Turn a PDF's text into MCQ Tracker flashcards | Implementable | shipped (0.14.0) | Detects explicit card pairs in the text layer (Q:/A:, Question:/Answer:, ::, =>, ->, →, and short Term: definition lines), previews every card with its page and editable front/back, then writes one MCQ Tracker card note per card: card_id and item_type: card with ## Front and ## Back, read from mcq-tracker's docs/property-schema.md. Identical repeated pairs are kept once, so running headers do not duplicate cards. Prose is not guessed and nothing is written before confirmation. |
 | 56 | Search across PDFs in a folder | Implementable | shipped (0.14.0) | Recursively searches every PDF under a chosen folder for a term, one file at a time, and groups hits by file with page numbers. A cap (10, 25, 50 or all; default 25) bounds a run, and the result says how many PDFs were left out and which could not be read. |
+| 57 | Create a PDF from scratch beyond images-to-PDF | Boundary | never-do (0.15.0) | Laying out arbitrary text needs a layout engine, Unicode font shaping, font embedding/subsetting and pagination. PDFBat can place PNG/JPEG images on pages (row 45), but it will not offer a document editor that would silently mis-shape text or mis-embed fonts. |
+| 58 | Reachability: default hotkeys, grouped ribbon menu, status bar | Implementable | shipped (0.15.0) | Fifteen major commands get unique Mod+Alt+letter defaults chosen to avoid Obsidian's Mod/Mod+Shift defaults and the plugin's own keys, with a test that reads the registered addCommand calls. A second ribbon icon opens one Menu grouped as Open, Read, Pages and Finish rather than one button per command. A status-bar button names the active PDF and its page count (or says No PDF open) and opens the panel on click, Enter or Space; it is removed with the plugin. |
 
 ## Tier 2 - Annotations and forms
 
@@ -52,7 +57,7 @@ complete in the UI or the README.
 | 10 | Add highlights, sticky notes and text boxes | Implementable | shipped (0.10.0) | Text is picked per line from the pdf.js text layer (not by drag), then written as real Highlight/Underline/StrikeOut annotations with rects, quad points, one of four colours and an optional note. Sticky notes and FreeText boxes with a generated appearance are written too, and existing annotations are listed in the dialog. |
 | 11 | Edit or delete annotations made elsewhere | Partial | planned | Their objects can be found and removed, but third-party authoring apps use private keys and appearance streams we cannot faithfully regenerate. |
 | 12 | Flatten annotations into page content | Implementable | shipped (0.11.0) | Highlights, underlines and strike-outs are redrawn from their quad points and colour; every other annotation is embedded from its /AP /N appearance stream with its /BBox and /Matrix fitted into /Rect, then removed from /Annots. Files containing a sticky note, a link or any other annotation with no drawable appearance are refused whole, so nothing is silently lost. |
-| 13 | True redaction (remove the text under a black box) | Boundary | - | Removing content means parsing and rewriting the page content stream and every image XObject it draws, which no JS library provides; a black rectangle leaves the text extractable and is cosmetic only. |
+| 13 | True redaction (remove the text under a black box) | Boundary | never-do (0.15.0) | Removing content means parsing and rewriting every page content stream and the image XObjects it draws, updating resources, fonts and annotations, and proving no earlier revision still carries the text. No bundled JS library provides a verified content-stream rewriter. A black rectangle is cosmetic and leaves the text extractable, so PDFBat will not offer it as redaction. |
 | 14 | Fill existing AcroForm fields | Implementable | shipped (0.2.0; expanded 0.8.0) | The field model is read from pdf.js's annotation layer, not hand-parsed AcroForm dictionaries: text, date, checkbox, radio group, dropdown, list box, push button and signature, with required and read-only flags, current values and options. pdf-lib writes the values. Fields declaring AFNumber_Format or AFDate_Format(Ex) are validated in the dialog, and a live count shows how many editable fields are filled. |
 | 15 | Regenerate appearances for filled fields | Partial | partially shipped (0.2.0) | Every filled field is redrawn with Helvetica so its value is visible in all viewers, but a field that used an embedded or CJK font is redrawn in the standard font instead of its original face. |
 | 16 | Create new form fields | Partial | planned | New widgets can be written, but matching Acrobat's field appearance and tab order across viewers is best-effort. |
@@ -65,9 +70,9 @@ complete in the UI or the README.
 |---|---|---|---|---|
 | 19 | Text and image stamps, watermarks, headers and footers | Implementable | shipped (0.3.0) | Text lines, image stamps, diagonal watermarks with angle and opacity, headers, footers and {date} lines draw on one page, a range, every page, or a page through the end, with an optional "Skip page 1" for covers (0.7.0). Upright on /Rotate 90, 180 and 270 pages. |
 | 20 | Page numbering and Bates stamping | Implementable | partially shipped (0.2.0) | Page numbers ship as a {page}/{pages} template with start page and start number; Bates zero-padding (ABC-000123) is not implemented yet. |
-| 21 | Digital signing with a certificate (PAdES / PKCS#7) | Partial | planned | A signature field and byte-range digest can be written, but CMS signing needs a crypto stack and a certificate the user owns, so it is a deliberate later step. |
-| 22 | Verify an existing signature | Boundary | - | Verification needs byte-range digest hashing plus a trust store and revocation checks; no JS library provides the PDF signing model. |
-| 23 | Certification signatures and DocMDP permissions | Boundary | - | Certification requires incremental updates with exact byte-range digests and permission dictionaries the way Adobe validates them, which pdf-lib does not model. |
+| 21 | Digital signing with a certificate (PAdES / PKCS#7) | Boundary | never-do (0.15.0) | PAdES needs CMS/PKCS#7 signing with a certificate and private key the user owns, a secure key store and certificate-chain handling. PDFBat bundles no crypto signer and has no key-management UI; hand-rolling CMS would produce signatures no verifier should trust. The visual stamp (row 41) is explicitly not this. |
+| 22 | Verify an existing signature | Boundary | never-do (0.15.0) | Verification needs byte-range digest hashing, the signer certificate, a trust store and revocation (OCSP/CRL) checks. PDFBat has no trust store, no key store and no network access for revocation, so it cannot honestly say a signature is valid. |
+| 23 | Certification signatures and DocMDP permissions | Boundary | never-do (0.15.0) | Certification needs incremental updates with exact byte-range digests, DocMDP permission dictionaries and a CMS signature that Acrobat validates. pdf-lib does not model the signing model, and the key/crypto store from row 21 is absent. |
 | 41 | Visual signature stamp (typed name or image, date line) | Implementable | shipped (0.3.0; typed in 0.9.0) | Type a name and choose size, colour and position (drawn in the standard Times-Italic face, not embedded handwriting), or place a signature image with a name/date caption. It is limited to one page, is remembered in plugin data for reuse, and is drawn into a new copy; it carries no cryptographic proof, which is exactly why rows 21-23 stay separate and why the panel says so. |
 
 ## Tier 4 - OCR and text extraction
@@ -75,9 +80,9 @@ complete in the UI or the README.
 | # | Capability | Verdict | Status | Why / caveat |
 |---|---|---|---|---|
 | 24 | Extract the text layer into a note or Markdown | Partial | shipped (0.4.0) | pdf.js reads the text runs per page; lines are grouped by baseline and ordered top to bottom, left to right, with paragraph breaks on large gaps. A multi-column page is therefore read as one column, and a font without a ToUnicode map (row 28) extracts as nothing. |
-| 25 | OCR scanned pages | Boundary | - | The smallest usable Tesseract WebAssembly build plus English language data is tens of megabytes that would ship with every install, and fetching models at runtime would download third-party binaries without consent (and fail offline). PDFBat therefore does not OCR; a scan produces a note that says it has no text layer. |
+| 25 | OCR scanned pages | Boundary | never-do (0.15.0) | The smallest usable Tesseract WebAssembly build plus language data is tens of megabytes shipped to every desktop and mobile install. Downloading models at runtime would fetch a large third-party binary without consent and fail offline; PDFBat makes no network calls. A scan therefore produces a note saying it has no text layer. |
 | 26 | Extract embedded images | Partial | shipped (0.6.0) | JPEG (DCTDecode) and JPX streams are copied byte for byte; Flate-compressed 8-bit DeviceRGB/DeviceGray images are decoded and written as PNG. JBIG2, CCITT, ICCBased, Indexed and 1-bit images are skipped and counted, and transparency held in a separate /SMask is not restored. |
-| 27 | Make a scanned PDF searchable (invisible text layer) | Boundary | - | It needs OCR word boxes plus an invisible text layer positioned with exact font transforms, i.e. a typesetting pipeline on top of OCR that no JS library provides, and PDFBat has no OCR (row 25). |
+| 27 | Make a scanned PDF searchable (invisible text layer) | Boundary | never-do (0.15.0) | It needs OCR word boxes plus an invisible text layer placed with exact font matrices so selection and search line up. That is a typesetting pipeline on top of OCR, and OCR itself is closed (row 25); no bundled library provides either half. |
 | 28 | Repair text extraction for fonts without a ToUnicode map | Boundary | - | Without a ToUnicode CMap the glyph-id to character mapping is gone; recovery needs per-font glyph analysis, not a PDF parser. |
 | 42 | Render pages to PNG/JPG files | Implementable | shipped (0.4.0) | pdf.js draws each page to a canvas at the chosen scale, and the PNG or JPEG bytes are written to a new folder; one page, an inclusive range or every page. |
 
@@ -93,9 +98,9 @@ complete in the UI or the README.
 | 34 | Add a password (RC4 or AES encryption) | Boundary | - | Neither bundled library can write encryption. pdf-lib has no encrypt API at all (it can only decrypt on load), and pdf.js cannot write files. Doing it correctly means implementing RC4 40/128 or AES-128/256 key derivation, the encryption dictionary and per-object string/stream encryption; shipping an unproven implementation would produce files that look protected but may not decrypt or may corrupt. PDFBat writes no encrypted files. |
 | 35 | Remove a password | Boundary | - | Decryption needs the RC4/AES pipeline pdf-lib does not expose, so a protected file cannot even be opened. |
 | 36 | Print with page range, duplex and booklet | Boundary | - | Obsidian exposes no print pipeline; the plugin could only call the browser's print on rendered HTML, not on PDF pages. |
-| 37 | PDF/A, PDF/X and prepress fidelity | Boundary | - | Compliance needs font embedding and subsetting, ICC colour conversion and output-intent validation that no JS library provides. |
+| 37 | PDF/A, PDF/X and prepress fidelity | Boundary | never-do (0.15.0) | PDF/A conformance needs font embedding and subsetting, ICC colour conversion, output intents, XMP metadata and validation against the standard. PDF/X adds bleed, trim and separation rules. No bundled JS library implements those format profiles, and an unvalidated "PDF/A" flag would be a false claim. |
 | 38 | Edit existing page text in place | Boundary | - | Rewriting existing page text needs font subsetting and content-stream editing no JS library provides. |
-| 39 | Convert Word, Excel or HTML to PDF | Boundary | - | Rendering those formats needs a layout engine; there is no local renderer available inside Obsidian. |
+| 39 | Convert Word, Excel or HTML to PDF | Boundary | never-do (0.15.0) | Office formats and HTML need their own parsers plus a layout engine with font shaping, pagination and table layout. Obsidian has no local renderer PDFBat can call, and a hosted converter would violate the no-network guarantee. A faithful conversion would be a separate application, not a plugin feature. |
 | 40 | Compare two PDFs | Partial | planned | A text or page-image diff is possible, but a visual diff needs page rasterisation and thresholds, so near-misses will be reported as differences. |
 
 ## Tier 6 - From PDF to practice
@@ -107,10 +112,10 @@ complete in the UI or the README.
 
 ## Counts
 
-- **Implementable: 28** (10 page operations, 3 annotations/forms, 3 stamps/numbering/signature, 2 metadata, 1 page rendering, 1 question import, 2 study notes, 1 search, 1 annotation flattening, 1 panel, 1 packaging, 1 flashcards, 1 folder search)
-- **Partial: 11**
-- **Boundary: 17**
-- 56 rows in total.
+- **Implementable: 29** (10 page operations, 3 annotations/forms, 3 stamps/numbering/signature, 2 metadata, 1 page rendering, 1 question import, 2 study notes, 1 search, 1 annotation flattening, 1 panel, 1 packaging, 1 flashcards, 1 folder search, 1 reachability)
+- **Partial: 10**
+- **Boundary: 19** (9 of them are closed as **never-do** in 0.15.0: rows 13, 21, 22, 23, 25, 27, 37, 39 and 57)
+- 58 rows in total.
 
 ## Shipped scope
 
@@ -311,11 +316,12 @@ and that a blank PDF reports no text layer, no outline, no annotations and no fi
 `src/ui/PdfPanelView.ts` draws that data as a sidebar view with a thumbnail grid (first
 48 pages, all pages reachable through the page-number control), the outline as a
 nested list, annotations grouped by page with a colour swatch, and 19 action buttons
-under Read, Edit, Convert and Finish. Every button calls `runPanelAction`, which calls
+under Read, Edit, Convert and Finish (21 actions since 0.14.0). Every button calls `runPanelAction`, which calls
 the same plugin methods as the commands. The view is registered with the plugin, opened
 from a ribbon icon and the "Open the PDF panel" command, and refreshed on file-open and
-active-leaf-change. `src/ui/SettingsTab.ts` holds the open-on-PDF-activation toggle and
-the saved signature with a Clear button.
+active-leaf-change. A second ribbon icon opens a grouped menu, and the status bar shows
+the active PDF and page count (0.15.0). `src/ui/SettingsTab.ts` holds the
+open-on-PDF-activation toggle and the saved signature with a Clear button.
 
 ### 0.13.0 - installable by someone else (row 54)
 
@@ -330,8 +336,8 @@ shortened to Obsidian's 250-character limit and `versions.json` gained the relea
 telemetry identifiers) and Node APIs (`fs`, `path`, `os`, `child_process`, `require`,
 `process`, `Buffer`, `__dirname`, Electron). It also checks the manifest fields, the
 version agreement across manifest/package/versions, the licence, every CHANGELOG version,
-the install wording and that the README command list equals the 29 registered commands in
-order. A source scan is evidence about the code, not about the bundled pdf.js internals;
+the install wording and that the README command list equals the registered commands in
+order (31 since 0.14.0). A source scan is evidence about the code, not about the bundled pdf.js internals;
 those are the upstream browser builds and make no requests on PDFBat's behalf.
 
 ### 0.14.0 - flashcards, inserting with both counts, folder search (rows 2, 55, 56)
@@ -358,6 +364,29 @@ confirms.
 (default 25), grouped by file with page numbers, a deliberate statement of how many
 PDFs were not scanned, and a list of files that could not be read. Hits are opened as
 `file.pdf#page=N`.
+
+### 0.15.0 - reachable by default, and boundaries closed in writing (row 58)
+
+`src/ui/hotkeys.ts` gives fifteen major commands default `Mod+Alt+letter` keys: open
+panel (P), find (F), annotate (A), extract text (T), page images (I), questions (Q),
+flashcards (K), insert (N), folder search (S), split (X), merge (M), fill form (O), sign
+(G), compress (Z) and metadata (D). Obsidian's own Mod and Mod+Shift defaults and the
+plugin's previous lack of keys were checked; every default is unique. `tests/reachability.test.ts`
+asserts each key is attached to the actual registered `addCommand` call, not merely
+stored in a map, and that none shadows a listed Obsidian default.
+
+`src/ui/ribbon.ts` is one grouped menu behind a second ribbon icon (Open, Read, Pages,
+Finish), covering every command with a default key instead of adding fifteen ribbon
+buttons. `src/ui/status-bar.ts` formats the status item: active PDF basename and page
+count, "reading…" while counting, "page count unavailable" on failure, or "No PDF open".
+The item is keyboard-clickable (Enter/Space), opens the panel, and is removed on unload.
+
+Nine boundary rows are now closed as **never-do** in both this plan and
+`docs/capabilities.md`: true redaction (13), certificate signing/verification/certification
+(21-23), OCR and its invisible text layer (25, 27), PDF/A and PDF/X (37), Office/HTML
+conversion (39), and PDF creation from scratch beyond images-to-PDF (57). Each states the
+missing library, format implementation or key material rather than calling the feature
+hard.
 
 Known gaps that must not be described as working:
 
@@ -478,4 +507,5 @@ Known gaps that must not be described as working:
 Moving a row to `shipped` requires the operation in `src/pdf/`, a test on real PDF bytes
 in `tests/`, and a UI path that reaches it from the command palette and the file context
 menu. Moving a row out of `boundary` requires a concrete library that removes the stated
-reason, not a nicer placeholder.
+reason, not a nicer placeholder. The nine rows marked never-do are closed rather than
+scheduled; they change only when a concrete implementation removes the named blocker.
