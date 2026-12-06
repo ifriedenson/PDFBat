@@ -249,12 +249,121 @@
 	display: none;
 }
 
+/* Form and stamp controls */
+
+.pdfbat-form-body {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+	max-height: 56vh;
+	overflow-y: auto;
+	padding: 4px;
+}
+
+.pdfbat-field {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.pdfbat-field-label {
+	font-size: var(--font-ui-small);
+	color: var(--text-muted);
+}
+
+.pdfbat-input,
+.pdfbat-select {
+	min-height: 44px;
+	padding: 0 10px;
+	border-radius: var(--radius-s);
+	border: 1px solid var(--background-modifier-border);
+	background: var(--background-modifier-form-field);
+	color: var(--text-normal);
+	width: 100%;
+}
+
+.pdfbat-input:disabled,
+.pdfbat-select:disabled {
+	opacity: 0.6;
+}
+
+.pdfbat-field-hint {
+	font-size: var(--font-ui-smaller);
+	color: var(--text-faint);
+}
+
+.pdfbat-choice {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-height: 44px;
+}
+
+.pdfbat-choice-label {
+	font-size: var(--font-ui-small);
+	cursor: pointer;
+}
+
+.pdfbat-checkbox {
+	width: 22px;
+	height: 22px;
+	cursor: pointer;
+}
+
+.pdfbat-fieldset {
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s);
+	padding: 6px 10px 10px;
+	margin: 0;
+}
+
+.pdfbat-readonly-row {
+	display: flex;
+	justify-content: space-between;
+	align-items: baseline;
+	gap: 10px;
+	padding: 6px 0;
+	border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.pdfbat-readonly-label {
+	color: var(--text-muted);
+}
+
+.pdfbat-readonly-note {
+	font-size: var(--font-ui-smaller);
+	color: var(--text-faint);
+}
+
+.pdfbat-stamp-section {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding-bottom: 10px;
+	border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.pdfbat-grid-fields {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+	gap: 10px 14px;
+}
+
+.pdfbat-preview {
+	font-size: var(--font-ui-smaller);
+	color: var(--text-faint);
+	min-height: 18px;
+}
+
 .pdfbat-tile:focus-visible,
 .pdfbat-button:focus-visible,
 .pdfbat-icon-button:focus-visible,
 .pdfbat-file-row:focus-visible,
 .pdfbat-range-input:focus-visible,
-.pdfbat-search:focus-visible {
+.pdfbat-search:focus-visible,
+.pdfbat-input:focus-visible,
+.pdfbat-select:focus-visible,
+.pdfbat-checkbox:focus-visible {
 	outline: 2px solid var(--interactive-accent);
 	outline-offset: 2px;
 }

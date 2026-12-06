@@ -10,11 +10,18 @@ import {
 	reorderPages,
 	rotatePages,
 } from "./pdf/ops";
+import {
+	FormValues,
+	fillForm as fillFormPdf,
+	flattenForm as flattenFormPdf,
+	readFormFields,
+} from "./pdf/forms";
+import { StampOptions, stampPages } from "./pdf/stamp";
 import { describePageLabel, uniqueFileName } from "./pdf/naming";
 import { PagePickerModal } from "./ui/PagePickerModal";
 import { PdfFilePickerModal } from "./ui/PdfFilePickerModal";
-
-const VERSION = "0.1.0";
+import { FormAction, FormModal } from "./ui/FormModal";
+import { StampModal } from "./ui/StampModal";
 
 function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
 	return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
@@ -22,7 +29,7 @@ function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
 
 export default class PdfBatPlugin extends Plugin {
 	override async onload(): Promise<void> {
-		console.log(`PDFBat ${VERSION} loaded`);
+		console.log(`PDFBat ${this.manifest.version} loaded`);
 
 		this.addCommand({
 			id: "pdfbat-merge",
@@ -54,12 +61,32 @@ export default class PdfBatPlugin extends Plugin {
 			name: "Insert pages from another PDF",
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.insert(file)),
 		});
+		this.addCommand({
+			id: "pdfbat-form-fill",
+			name: "Fill form fields",
+			callback: () => void this.withPdf(this.activePdf(), (file) => this.fillFormFields(file)),
+		});
+		this.addCommand({
+			id: "pdfbat-form-flatten",
+			name: "Flatten form fields",
+			callback: () => void this.withPdf(this.activePdf(), (file) => this.flattenFormFields(file)),
+		});
+		this.addCommand({
+			id: "pdfbat-page-numbers",
+			name: "Add page numbers",
+			callback: () => void this.withPdf(this.activePdf(), (file) => this.pageNumbers(file)),
+		});
+		this.addCommand({
+			id: "pdfbat-header-footer",
+			name: "Add header or footer",
+			callback: () => void this.withPdf(this.activePdf(), (file) => this.headerFooter(file)),
+		});
 
 		this.registerEvent(
 			this.app.workspace.on("file-menu", (menu: Menu, file: TAbstractFile) => {
 				if (!(file instanceof TFile) || file.extension.toLowerCase() !== "pdf") return;
 				menu.addSeparator();
-				const items: [string, () => void][] = [
+				const pageItems: [string, () => void][] = [
 					["Merge with other PDFs\u2026", () => void this.merge(file)],
 					["Extract or split out pages\u2026", () => void this.extract(file)],
 					["Reorder pages\u2026", () => void this.reorder(file)],
@@ -67,7 +94,19 @@ export default class PdfBatPlugin extends Plugin {
 					["Delete pages\u2026", () => void this.deletePagesIn(file)],
 					["Insert pages from another PDF\u2026", () => void this.insert(file)],
 				];
-				for (const [title, onClick] of items) {
+				const contentItems: [string, () => void][] = [
+					["Fill form fields\u2026", () => void this.fillFormFields(file)],
+					["Flatten form fields", () => void this.flattenFormFields(file)],
+					["Add page numbers\u2026", () => void this.pageNumbers(file)],
+					["Add header or footer\u2026", () => void this.headerFooter(file)],
+				];
+				for (const [title, onClick] of pageItems) {
+					menu.addItem((item) =>
+						item.setTitle(title).setIcon("file-text").setSection("pdfbat").onClick(onClick),
+					);
+				}
+				menu.addSeparator();
+				for (const [title, onClick] of contentItems) {
 					menu.addItem((item) =>
 						item.setTitle(title).setIcon("file-text").setSection("pdfbat").onClick(onClick),
 					);
@@ -393,6 +432,128 @@ export default class PdfBatPlugin extends Plugin {
 					}).open();
 				},
 			}).open();
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async fillFormFields(file: TFile): Promise<void> {
+		try {
+			const bytes = await this.bytes(file);
+			const fields = await readFormFields(bytes);
+			if (fields.length === 0) {
+				new Notice("PDFBat: this PDF has no AcroForm fields to fill.");
+				return;
+			}
+			const pageCount = await countPages(bytes);
+			new FormModal(this.app, {
+				fileName: file.name,
+				pageCount,
+				fields,
+				onSubmit: (action, values) => void this.submitForm(file, bytes, action, values),
+			}).open();
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async submitForm(
+		file: TFile,
+		bytes: Uint8Array,
+		action: FormAction,
+		values: FormValues,
+	): Promise<void> {
+		try {
+			const output =
+				action === "flatten"
+					? await flattenFormPdf(bytes, values)
+					: await fillFormPdf(bytes, values);
+			const label = action === "flatten" ? "flattened" : "filled";
+			const saved = await this.saveNextTo(this.folderOf(file), file.basename, label, output);
+			new Notice(`PDFBat: created ${saved.name}`);
+			await this.open(saved);
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async flattenFormFields(file: TFile): Promise<void> {
+		try {
+			const bytes = await this.bytes(file);
+			const fields = await readFormFields(bytes);
+			if (fields.length === 0) {
+				new Notice("PDFBat: this PDF has no form fields to flatten.");
+				return;
+			}
+			const output = await flattenFormPdf(bytes);
+			const saved = await this.saveNextTo(
+				this.folderOf(file),
+				file.basename,
+				"flattened",
+				output,
+			);
+			new Notice(
+				`PDFBat: flattened ${fields.length} field${fields.length === 1 ? "" : "s"} into ${saved.name}`,
+			);
+			await this.open(saved);
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async pageNumbers(file: TFile): Promise<void> {
+		try {
+			const bytes = await this.bytes(file);
+			const pageCount = await countPages(bytes);
+			new StampModal(this.app, {
+				title: `Page numbers for ${file.name}`,
+				description: `${pageCount} page${pageCount === 1 ? "" : "s"}. The numbers are drawn into a new copy; the original is untouched.`,
+				pageCount,
+				fields: [
+					{
+						key: "numbers",
+						label: "Page number",
+						defaultTemplate: "Page {page} of {pages}",
+						defaultPosition: "bottom-center",
+					},
+				],
+				onSubmit: (options) => void this.submitStamp(file, bytes, "page numbers", options),
+			}).open();
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async headerFooter(file: TFile): Promise<void> {
+		try {
+			const bytes = await this.bytes(file);
+			const pageCount = await countPages(bytes);
+			new StampModal(this.app, {
+				title: `Header or footer for ${file.name}`,
+				description: `${pageCount} page${pageCount === 1 ? "" : "s"}. Leave a line empty to skip it. The result is a new file.`,
+				pageCount,
+				fields: [
+					{ key: "header", label: "Header", defaultTemplate: "", defaultPosition: "top-left" },
+					{ key: "footer", label: "Footer", defaultTemplate: "", defaultPosition: "bottom-left" },
+				],
+				onSubmit: (options) => void this.submitStamp(file, bytes, "header footer", options),
+			}).open();
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async submitStamp(
+		file: TFile,
+		bytes: Uint8Array,
+		label: string,
+		options: StampOptions,
+	): Promise<void> {
+		try {
+			const output = await stampPages(bytes, options);
+			const saved = await this.saveNextTo(this.folderOf(file), file.basename, label, output);
+			new Notice(`PDFBat: created ${saved.name}`);
+			await this.open(saved);
 		} catch (error) {
 			this.fail(error);
 		}

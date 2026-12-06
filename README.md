@@ -1,12 +1,15 @@
 # PDFBat
 
-Acrobat-style PDF page tools inside Obsidian, so the vault is the only place you need
-to be. Version 0.1.0 ships **tier 1: page operations**.
+Acrobat-style PDF tools inside Obsidian, so the vault is the only place you need to be.
+Version 0.2.0 ships **tier 1 page operations** and **tier 2 forms, page numbers and
+headers/footers**.
 
 ## What works today
 
 Every operation reads the PDF, writes a **new file next to the original** (with a
 `(1)`, `(2)` ... suffix if that name is taken) and opens it. Nothing is overwritten.
+
+Page operations:
 
 - **Merge PDFs** - pick two or more PDFs in the order you want them.
 - **Extract or split out pages** - choose pages or ranges; the result is a new PDF.
@@ -15,10 +18,27 @@ Every operation reads the PDF, writes a **new file next to the original** (with 
 - **Delete pages** - the selected pages are removed from the copy.
 - **Insert pages from another PDF** - pick a source PDF, its pages, and where they go.
 
+Forms:
+
+- **Fill form fields** - every AcroForm field is detected and shown with a matching
+  control: text inputs, checkboxes, radio groups, dropdowns and option lists, with
+  `input type="date"` for fields carrying a date format. Values are written as
+  `YYYY-MM-DD` for dates.
+- **Flatten form fields** - bake the answers into the page and remove the interactive
+  fields, so the copy prints and shares the same way everywhere. You can also choose
+  "Save flattened copy" straight from the fill dialog.
+
+Page numbers and running heads:
+
+- **Add page numbers** - `Page {page} of {pages}` by default, editable.
+- **Add header or footer** - one line each, editable templates, any of six positions,
+  font size, margin, first stamped page and starting number. Placement is
+  rotation-aware, so stamps stay upright on pages with `/Rotate 90/180/270`.
+
 Each command is available from the command palette and from the right-click menu on a
 PDF file. Page selection uses a grid of page numbers with a range box (`1-3, 7`),
-multi-select, and per-page move-left/move-right for reordering. Controls meet a 44 px
-touch target and carry accessible names.
+multi-select, and per-page move-left/move-right for reordering. Every control meets a
+44 px touch target and carries an accessible name.
 
 ## What this will not do
 

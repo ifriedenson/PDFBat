@@ -13,9 +13,10 @@ Legend:
   must be stated in the UI.
 - **Boundary** - cannot be done faithfully here. The reason is the second column.
 
-Status: `shipped` means it ships in v0.1.0 and is covered by tests. `planned` means
-implementable but not built yet. Every `planned` and `partial` row is unbuilt until
-this file says otherwise.
+Status: `shipped` means it works end to end in the current release and is covered by
+tests on real PDF bytes. `partially shipped` names exactly which part works. `planned`
+means implementable but not built. A `partially shipped` row is never described as
+complete in the UI or the README.
 
 ## Tier 1 - Page operations
 
@@ -39,8 +40,8 @@ this file says otherwise.
 | 11 | Edit or delete annotations made elsewhere | Partial | planned | Their objects can be found and removed, but third-party authoring apps use private keys and appearance streams we cannot faithfully regenerate. |
 | 12 | Flatten annotations into page content | Partial | planned | Already-drawn appearances can be reused, but appearance streams that rely on viewer widgets or fonts we cannot resolve stay as annotations. |
 | 13 | True redaction (remove the text under a black box) | Boundary | - | Removing content means parsing and rewriting the page content stream and every image XObject it draws, which no JS library provides; a black rectangle leaves the text extractable and is cosmetic only. |
-| 14 | Fill existing AcroForm fields | Implementable | planned | pdf-lib has a form API; text, checkbox and radio values are writable. |
-| 15 | Regenerate appearances for filled fields | Partial | planned | Default appearances work for the standard fonts, but fields using embedded or CJK fonts need the original font program and metrics to look right. |
+| 14 | Fill existing AcroForm fields | Implementable | shipped (0.2.0) | pdf-lib reads and writes text, checkbox, radio, dropdown and option-list values; fields carrying an Acrobat date format are typed as dates in the UI. |
+| 15 | Regenerate appearances for filled fields | Partial | partially shipped (0.2.0) | Every filled field is redrawn with Helvetica so its value is visible in all viewers, but a field that used an embedded or CJK font is redrawn in the standard font instead of its original face. |
 | 16 | Create new form fields | Partial | planned | New widgets can be written, but matching Acrobat's field appearance and tab order across viewers is best-effort. |
 | 17 | XFA forms | Boundary | - | XFA is an XML form program interpreted by Adobe's renderer; no JS library evaluates XFA layout, so values cannot be mapped onto the printed form. |
 | 18 | PDF JavaScript actions and validation scripts | Boundary | - | Running them needs a sandboxed PDF JavaScript engine with Acrobat's JS API, which does not exist outside Acrobat. |
@@ -49,8 +50,8 @@ this file says otherwise.
 
 | # | Capability | Verdict | Status | Why / caveat |
 |---|---|---|---|---|
-| 19 | Text and image stamps, watermarks, headers and footers | Implementable | planned | Drawing text and images onto pages is core pdf-lib, including opacity and rotation. |
-| 20 | Page numbering and Bates stamping | Implementable | planned | Page labels are just per-page text with a counter and a format string. |
+| 19 | Text and image stamps, watermarks, headers and footers | Implementable | partially shipped (0.2.0) | Text headers and footers ship, including rotation-aware placement on pages with /Rotate 90, 180 or 270; image stamps, diagonal watermarks and opacity are still planned. |
+| 20 | Page numbering and Bates stamping | Implementable | partially shipped (0.2.0) | Page numbers ship as a {page}/{pages} template with start page and start number; Bates zero-padding (ABC-000123) is not implemented yet. |
 | 21 | Digital signing with a certificate (PAdES / PKCS#7) | Partial | planned | A signature field and byte-range digest can be written, but CMS signing needs a crypto stack and a certificate the user owns, so it is a deliberate later step. |
 | 22 | Verify an existing signature | Boundary | - | Verification needs byte-range digest hashing plus a trust store and revocation checks; no JS library provides the PDF signing model. |
 | 23 | Certification signatures and DocMDP permissions | Boundary | - | Certification requires incremental updates with exact byte-range digests and permission dictionaries the way Adobe validates them, which pdf-lib does not model. |
@@ -88,23 +89,46 @@ this file says otherwise.
 - **Partial: 12**
 - **Boundary: 15**
 
-## v0.1.0 scope
+## Shipped scope
 
-Only tier 1, rows 1-6, are shipped. They are implemented in `src/pdf/ops.ts`, work on
-PDF bytes, and are covered by `tests/ops.test.ts`. Every operation writes a new file
-next to the original with a collision suffix; nothing overwrites a file in place.
+Every shipped operation works on PDF bytes, writes a **new** file next to the original
+with a collision suffix (nothing is ever overwritten) and is covered by tests on real
+PDF bytes, including a SHA-256 check that the source file is unchanged.
 
-Known gaps in 0.1.0 that must not be described as working:
+### 0.1.0 - page operations (tier 1, rows 1-6)
 
+`src/pdf/ops.ts`, tested in `tests/ops.test.ts`: merge, extract/split a page range,
+reorder, rotate, delete, insert pages from another PDF.
+
+### 0.2.0 - forms, page numbers, headers and footers (tier 2, rows 14, 15, 19, 20)
+
+`src/pdf/forms.ts`, tested in `tests/forms.test.ts`: detect AcroForm fields (text,
+date-typed text, checkbox, radio, dropdown, option list), fill them, and flatten the
+answers into the page so the result no longer has interactive fields.
+
+`src/pdf/stamp.ts`, tested in `tests/stamp.test.ts`: page numbers, headers and footers
+from a `{page}` / `{pages}` template, six positions, font size, margin, first stamped
+page and start number, with rotation-aware placement.
+
+Known gaps that must not be described as working:
+
+- XFA forms are refused with a message (row 17); only classic AcroForm fields are read.
+- Date fields are written as ISO `YYYY-MM-DD` strings; the field's own format action
+  decides how a viewer displays them.
+- Values that the standard PDF fonts cannot encode (for example Cyrillic, Greek or CJK
+  text) are refused for both form fields and stamps, instead of being silently mangled.
+- Filled fields are redrawn with Helvetica (row 15); an original embedded face is lost.
+- No image stamps, diagonal watermarks or opacity controls yet (row 19).
+- No Bates zero-padding yet (row 20).
 - No thumbnails in the page grid (row 9).
-- No undo inside the modal; it writes a new file, so the original is the undo.
+- No undo inside a modal; each run writes a new file, so the original is the undo.
 - Encrypted PDFs are refused with a message (rows 34-35).
 - Reordering and deleting preserve page objects but not document-level outlines or
   bookmarks, which pdf-lib does not expose.
 
 ## How a row changes
 
-Moving a row from `planned` to `shipped` requires the operation in `src/pdf/ops.ts`,
-a test on real PDF bytes in `tests/`, and a UI path that reaches it from the command
-palette and the file context menu. Moving a row out of `boundary` requires a concrete
-library that removes the stated reason, not a nicer placeholder.
+Moving a row to `shipped` requires the operation in `src/pdf/`, a test on real PDF bytes
+in `tests/`, and a UI path that reaches it from the command palette and the file context
+menu. Moving a row out of `boundary` requires a concrete library that removes the stated
+reason, not a nicer placeholder.
