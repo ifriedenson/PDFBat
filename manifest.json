@@ -1,9 +1,9 @@
 {
   "id": "pdf-bat",
   "name": "PDFBat",
-  	"version": "0.4.0",
+  	"version": "0.5.0",
   "minAppVersion": "1.4.0",
-  	"description": "Acrobat-style PDF tools inside your vault: page operations, forms, page numbers, stamps, watermarks, visual signatures, text extraction to Markdown and page image export.",
+  	"description": "Acrobat-style PDF tools inside your vault: page operations, forms, stamps, text extraction to Markdown, page image export, and turning a PDF's questions into MCQ Tracker practice notes.",
   "author": "Isaac Friedenson",
   "authorUrl": "https://github.com/ifriedenson",
   "isDesktopOnly": false

@@ -1,9 +1,9 @@
 # PDFBat
 
 Acrobat-style PDF tools inside Obsidian, so the vault is the only place you need to be.
-Version 0.4.0 ships **tier 1 page operations**, **tier 2 forms**, **tier 3 stamps,
-watermarks, page numbers and visual signatures**, and **tier 4 text extraction and
-page images**.
+Version 0.5.0 ships **tier 1 page operations**, **tier 2 forms**, **tier 3 stamps,
+watermarks, page numbers and visual signatures**, **tier 4 text extraction and page
+images**, and **tier 6: turning a PDF's questions into MCQ Tracker practice notes**.
 
 ## What works today
 
@@ -62,6 +62,27 @@ Text and page images:
 > megabytes of models in every install, or downloading models at runtime, so row 25 of
 > [docs/plan.md](docs/plan.md) is a boundary: the plugin reports that a scan has no text
 > layer and stops there rather than guessing.
+
+Turn a PDF into practice:
+
+- **Turn a PDF into MCQ Tracker questions** - reads the PDF's text layer (or a note
+  PDFBat extracted from it), finds numbered questions with lettered choices and their
+  answer keys, and opens a review screen: every question with its page, choices and
+  detected key. Fix a key, edit a stem, untick a false positive, then choose a folder
+  and create the notes. Nothing is written before you confirm.
+- **The notes are ordinary MCQ Tracker question notes** - `question_id`,
+  `question_type`, `answer`, `## Question`, `- A. ...` choices and the `## Answer`
+  callout, in the format that plugin documents in its README, sample vault and
+  `src/notes.js`. They are plain Markdown and work without that plugin installed.
+  Existing files are never overwritten; a collision gets a `(1)` suffix.
+- **A missing key stays missing** - if the PDF never states the answer, the note is
+  written with an empty `answer` and a warning callout telling you to set it. PDFBat
+  does not guess, and a key that names a choice the question does not have is treated
+  as missing too.
+
+The parser is deliberately narrow: numbered stems (`1.`, `1)`, `Q3.`) with at least two
+lettered choices, plus an inline key or an `Answer Key` block such as `1. B 2. C`.
+Unnumbered questions, scans and keys printed only as an image are not detected.
 
 Each command is available from the command palette and from the right-click menu on a
 PDF file. Page selection uses a grid of page numbers with a range box (`1-3, 7`),

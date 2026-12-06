@@ -1,7 +1,8 @@
 # PDFBat capability map
 
 PDFBat aims to replace the parts of Adobe Acrobat that matter while you are living
-in Obsidian: page surgery, stamps and numbering, light annotation, text extraction.
+in Obsidian: page surgery, stamps and numbering, light annotation, text extraction,
+and turning a PDF's own questions into practice notes.
 This document is the contract. A row marked **boundary** is not a to-do item with a
 placeholder behind it; it is a capability this plugin will not claim. Nothing in the
 UI may describe a boundary or partial row as done.
@@ -85,12 +86,19 @@ complete in the UI or the README.
 | 39 | Convert Word, Excel or HTML to PDF | Boundary | - | Rendering those formats needs a layout engine; there is no local renderer available inside Obsidian. |
 | 40 | Compare two PDFs | Partial | planned | A text or page-image diff is possible, but a visual diff needs page rasterisation and thresholds, so near-misses will be reported as differences. |
 
+## Tier 6 - From PDF to practice
+
+| # | Capability | Verdict | Status | Why / caveat |
+|---|---|---|---|---|
+| 43 | Find multiple-choice questions and their key in a PDF's text layer | Partial | shipped (0.5.0) | Recognises numbered stems (`1.`, `1)`, `Q3.`) with at least two lettered choices (`A.`, `A)`, `(A)`, also packed several to a line), an inline key (`Answer: B`, `Correct Answer: (C)`, `**Answer:** B.`) or a printed key block (`Answer Key` then `1. B 2. C`). A key is accepted only when it names a choice the question actually has. Unnumbered questions, table layouts, scans with no text layer and keys given only by position are not detected; a wrapped choice line is joined only when it continues in lower case. |
+| 44 | Write MCQ Tracker question notes from a PDF | Implementable | shipped (0.5.0) | Writes the format that plugin documents and parses (`question_id`, `question_type`, `answer`, `choices`, `## Question`, `- A. text` choices, `## Answer` callout with `**Correct Answer: B**`) after a review screen where the key can be fixed, a stem edited or a false positive dropped. A missing key is written as an empty `answer` with a warning callout, never guessed. |
+
 ## Counts
 
-- **Implementable: 15** (7 page operations, 2 annotations/forms, 3 stamps/numbering/signature, 2 metadata, 1 page rendering)
-- **Partial: 11**
+- **Implementable: 16** (7 page operations, 2 annotations/forms, 3 stamps/numbering/signature, 2 metadata, 1 page rendering, 1 question import)
+- **Partial: 12**
 - **Boundary: 16**
-- 42 rows in total.
+- 44 rows in total.
 
 ## Shipped scope
 
@@ -136,6 +144,23 @@ inclusive range or every page to PNG or JPEG at a chosen scale (0.5-4, i.e. 36-2
 dpi), with a quality setting for JPEG, into a new folder. The extraction dialog can
 export the images too and embeds each one under its page marker with `![[...]]`.
 
+### 0.5.0 - a PDF becomes practice (tier 6, rows 43 and 44)
+
+`src/questions/parse.ts`, tested in `tests/questions.test.ts`: read the text layer of a
+PDF (or of a note 0.4.0 extracted) and find numbered multiple-choice blocks - stems,
+lettered choices on their own line or packed several to a line, inline keys, and a
+printed answer-key block that may come after the questions. A block needs a stem and at
+least two choices, so numbered headings are dropped. Keys are resolved after the whole
+document is read, because answer-key blocks usually come last.
+
+`src/questions/note.ts`: write the note format MCQ Tracker documents and parses in its
+`src/notes.js`: `question_id`, `question_type`, `answer` and `choices` properties, a
+`## Question` stem, `- A. text` choices and the `## Answer` callout with
+`**Correct Answer: B**`. The review screen shows every detected question with its page,
+choices and key; a key can be corrected, a stem edited, a false positive unticked, and
+nothing is written until the user confirms. A question whose key cannot be recovered is
+written with `answer: ""` and a warning callout that says PDFBat did not guess.
+
 Known gaps that must not be described as working:
 
 - XFA forms are refused with a message (row 17); only classic AcroForm fields are read.
@@ -159,6 +184,14 @@ Known gaps that must not be described as working:
 - The bundled pdf.js makes `main.js` about 2 MB. That is the cost of real text
   extraction and page rendering; it is still pure JavaScript with no native modules,
   and it runs the parser on the main thread, so exporting many pages blocks briefly.
+- The question parser needs numbered stems with lettered choices. Unnumbered questions,
+  choices laid out in a table, scans with no text layer and keys that only exist in an
+  answer image or a separate teacher's edition are not found; the command reports that
+  nothing was written instead of inventing questions.
+- Only letters A-H are read. A key written as a word ("option two"), as a page position,
+  or as a key printed in a column that the text layer scrambles is left missing.
+- A wrapped choice line is joined only when it continues in lower case; a continuation
+  starting with a capital letter is left out rather than guessed.
 - No Bates zero-padding yet (row 20).
 - No thumbnails in the page grid (row 9).
 - No undo inside a modal; each run writes a new file, so the original is the undo.

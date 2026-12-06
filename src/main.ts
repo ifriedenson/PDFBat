@@ -24,7 +24,7 @@ import {
 	uniqueFileNameInFolder,
 	uniqueFolderName,
 } from "./pdf/naming";
-import { ExtractedText, NoteImageLink, buildNoteMarkdown, extractPdfText } from "./pdf/extract";
+import { ExtractedText, NoteImageLink, PageText, buildNoteMarkdown, extractPdfText } from "./pdf/extract";
 import { CanvasFactory, renderPageImages } from "./pdf/page-images";
 import { PagePickerModal } from "./ui/PagePickerModal";
 import { FilePickerModal } from "./ui/FilePickerModal";
@@ -32,6 +32,14 @@ import { FormAction, FormModal } from "./ui/FormModal";
 import { StampKind, StampPanelModal, StampPanelTemplates } from "./ui/StampPanelModal";
 import { ExtractModal, ExtractNoteValues } from "./ui/ExtractModal";
 import { PageImagesModal, PageImagesValues } from "./ui/PageImagesModal";
+import { parseQuestions, pagesFromMarkdown } from "./questions/parse";
+import {
+	buildQuestionNote,
+	questionFileName,
+	questionIdFor,
+	uniqueQuestionId,
+} from "./questions/note";
+import { QuestionsModal, QuestionsValues } from "./ui/QuestionsModal";
 
 function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
 	return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
@@ -112,6 +120,11 @@ export default class PdfBatPlugin extends Plugin {
 			name: "Export pages as images",
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.exportPages(file)),
 		});
+		this.addCommand({
+			id: "pdfbat-to-questions",
+			name: "Turn a PDF into MCQ Tracker questions",
+			callback: () => void this.toQuestions(this.app.workspace.getActiveFile()),
+		});
 
 		this.registerEvent(
 			this.app.workspace.on("file-menu", (menu: Menu, file: TAbstractFile) => {
@@ -137,6 +150,7 @@ export default class PdfBatPlugin extends Plugin {
 					],
 					["Extract text to a Markdown note\u2026", () => void this.extractText(file)],
 					["Export pages as images\u2026", () => void this.exportPages(file)],
+					["Turn into MCQ Tracker questions\u2026", () => void this.toQuestions(file)],
 				];
 				for (const [title, onClick] of pageItems) {
 					menu.addItem((item) =>
@@ -770,6 +784,109 @@ export default class PdfBatPlugin extends Plugin {
 		} catch (error) {
 			this.fail(error);
 		}
+	}
+
+	private async toQuestions(active: TFile | null): Promise<void> {
+		if (active && active.extension.toLowerCase() === "md") {
+			await this.questionsFromNote(active);
+			return;
+		}
+		await this.withPdf(active, (file) => this.questionsFromPdf(file));
+	}
+
+	private async questionsFromPdf(file: TFile): Promise<void> {
+		try {
+			const bytes = await this.bytes(file);
+			const extracted = await extractPdfText(bytes);
+			if (extracted.empty) {
+				new Notice(
+					"PDFBat: this PDF has no text layer \u2014 it is a scan, so there is no text to read questions from.",
+					9000,
+				);
+				return;
+			}
+			this.showQuestions(file.name, extracted.pages, `[[${file.path}]]`, file.basename);
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async questionsFromNote(file: TFile): Promise<void> {
+		try {
+			const text = await this.app.vault.read(file);
+			this.showQuestions(
+				file.name,
+				pagesFromMarkdown(text),
+				`[[${file.path}]]`,
+				file.basename.replace(/\s+-\s+text$/i, ""),
+			);
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private showQuestions(
+		fileName: string,
+		pages: PageText[],
+		sourceLink: string,
+		baseName: string,
+	): void {
+		const parsed = parseQuestions(pages);
+		if (parsed.questions.length === 0) {
+			new Notice(
+				"PDFBat: no numbered questions with at least two lettered choices were found here. Nothing was written.",
+				9000,
+			);
+			return;
+		}
+		new QuestionsModal(this.app, {
+			fileName,
+			questions: parsed.questions,
+			defaultFolder: "Questions",
+			onSubmit: (values) => void this.writeQuestions(values, sourceLink, baseName),
+		}).open();
+	}
+
+	private async writeQuestions(
+		values: QuestionsValues,
+		sourceLink: string,
+		baseName: string,
+	): Promise<void> {
+		try {
+			const folder = normalizeFolder(values.folder);
+			await this.ensureFolder(folder);
+			const ids = this.existingQuestionIds();
+			let created = 0;
+			let first: TFile | null = null;
+
+			for (const question of values.questions) {
+				const id = uniqueQuestionId(questionIdFor(baseName, question.number), ids);
+				ids.add(id);
+				const name = uniqueFileNameInFolder(questionFileName(question), (candidate) =>
+					Boolean(this.app.vault.getAbstractFileByPath(joinPath(folder, candidate))),
+				);
+				const note = buildQuestionNote({ questionId: id, question, sourceLink });
+				const saved = await this.app.vault.create(joinPath(folder, name), note);
+				created += 1;
+				first = first ?? saved;
+			}
+
+			new Notice(
+				`PDFBat: created ${created} question note${created === 1 ? "" : "s"} in ${folder || "the vault root"}.`,
+			);
+			if (first) await this.open(first);
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private existingQuestionIds(): Set<string> {
+		const ids = new Set<string>();
+		for (const file of this.app.vault.getMarkdownFiles()) {
+			const id = this.app.metadataCache.getFileCache(file)?.frontmatter?.question_id;
+			if (typeof id === "string" && id.length > 0) ids.add(id);
+		}
+		return ids;
 	}
 }
 
