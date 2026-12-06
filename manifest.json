@@ -1,0 +1,10 @@
+{
+  "id": "pdf-bat",
+  "name": "PDFBat",
+  "version": "0.1.0",
+  "minAppVersion": "1.4.0",
+  "description": "Acrobat-style PDF tools inside your vault: merge, split, reorder, rotate, delete and insert pages.",
+  "author": "Isaac Friedenson",
+  "authorUrl": "https://github.com/ifriedenson",
+  "isDesktopOnly": false
+}

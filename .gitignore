@@ -1,0 +1,10 @@
+node_modules/
+main.js
+*.map
+data.json
+.env
+.env.*
+.obsidian/
+coverage/
+*.log
+.DS_Store

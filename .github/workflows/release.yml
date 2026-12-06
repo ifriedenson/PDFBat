@@ -1,0 +1,54 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check that the tag matches the plugin version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          set -eu
+          tag="${GITHUB_REF_NAME}"
+          manifest="$(node -p "JSON.parse(require('fs').readFileSync('manifest.json','utf8')).version")"
+          pkg="$(node -p "JSON.parse(require('fs').readFileSync('package.json','utf8')).version")"
+          echo "tag=$tag manifest=$manifest package=$pkg"
+          if [ "$tag" != "$manifest" ] || [ "$tag" != "$pkg" ]; then
+            echo "::error::Tag $tag does not match manifest.json ($manifest) and package.json ($pkg)"
+            exit 1
+          fi
+
+      - name: Typecheck, test and build
+        run: npm run verify
+
+      - name: Create GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: PDFBat ${{ github.ref_name }}
+          tag_name: ${{ github.ref_name }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            main.js
+            manifest.json
+            styles.css

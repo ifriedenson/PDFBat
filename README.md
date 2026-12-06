@@ -1,1 +1,62 @@
 # PDFBat
+
+Acrobat-style PDF page tools inside Obsidian, so the vault is the only place you need
+to be. Version 0.1.0 ships **tier 1: page operations**.
+
+## What works today
+
+Every operation reads the PDF, writes a **new file next to the original** (with a
+`(1)`, `(2)` ... suffix if that name is taken) and opens it. Nothing is overwritten.
+
+- **Merge PDFs** - pick two or more PDFs in the order you want them.
+- **Extract or split out pages** - choose pages or ranges; the result is a new PDF.
+- **Reorder pages** - click pages in the new order, or use the arrows.
+- **Rotate pages** - 90, 180 or 270 degrees, for any selection of pages.
+- **Delete pages** - the selected pages are removed from the copy.
+- **Insert pages from another PDF** - pick a source PDF, its pages, and where they go.
+
+Each command is available from the command palette and from the right-click menu on a
+PDF file. Page selection uses a grid of page numbers with a range box (`1-3, 7`),
+multi-select, and per-page move-left/move-right for reordering. Controls meet a 44 px
+touch target and carry accessible names.
+
+## What this will not do
+
+`docs/plan.md` is the capability contract: every Acrobat feature is marked
+implementable, partial or boundary, with the reason for each boundary. Read it before
+believing any "Acrobat in Obsidian" claim, including this plugin's own.
+
+## Install (manual, while unreleased)
+
+1. Build (below) or download `main.js`, `manifest.json` and `styles.css` from a release.
+2. Create `<vault>/.obsidian/plugins/pdf-bat/` and copy those three files in.
+3. Reload Obsidian and enable **PDFBat** in Community plugins.
+
+## Develop
+
+```bash
+npm install
+npm run dev        # esbuild watch, writes main.js
+npm run typecheck  # tsc --noEmit, strict
+npm test           # vitest, real PDF bytes generated in the tests
+npm run build      # typecheck + minified main.js
+npm run verify     # typecheck + tests + build (what CI runs)
+```
+
+`main.js` is generated and git-ignored; `manifest.json` and `styles.css` are source.
+
+## Releasing
+
+Push a tag that equals the version in `manifest.json` and `package.json`:
+
+```bash
+git tag 0.1.0 && git push origin 0.1.0
+```
+
+GitHub Actions (`.github/workflows/release.yml`) typechecks, tests, builds, checks the
+tag against both version fields, and attaches `main.js`, `manifest.json` and
+`styles.css` to the release. That release is what Obsidian's updater reads.
+
+## Licence
+
+MIT, Copyright (c) 2026 Isaac Friedenson.
