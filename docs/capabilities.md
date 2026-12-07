@@ -4,9 +4,12 @@ This is the short, user-facing contract behind `docs/plan.md`. It exists so a mi
 feature is never mistaken for a bug or a backlog item.
 
 PDFBat runs entirely inside Obsidian as pure JavaScript on desktop and mobile. It makes
-no network requests and keeps no key store. Its only large optional files are the OCR
-engine and language packs, installed by hand from the release into the plugin folder and
-never fetched at runtime. Those constraints decide several boundaries below.
+no network request while loading and keeps no key store. The one network action is the
+OCR add-on download a user starts by clicking **Install OCR add-on**: the 9.4 MB zip is
+fetched from this plugin's own versioned GitHub release through Obsidian's `requestUrl`,
+checked against a pinned SHA-256 and every file hash, then unpacked locally. A zip in
+the vault is the offline fallback, and OCR itself never fetches models from a CDN. Those
+constraints decide several boundaries below.
 
 ## Shipped scope
 
@@ -29,7 +32,8 @@ streams are extracted. Page-picker thumbnails cover the first 60 pages.
 Comparison, scanning and signature constraints (0.20.0): comparison is page-level — line
 text diffs, a 72 dpi image diff with a 0.05% noise floor, and moved-page matching by
 text or identical image — not a word-coordinate diff. OCR is desktop-only, offline and
-optional: the 14 MB add-on is installed in `ocr/`; the text layer is invisible Helvetica,
+optional: the 14 MB add-on is installed in `ocr/` by the one-click release installer or
+a vault zip; the text layer is invisible Helvetica,
 so only six WinAnsi Latin languages are written and other scripts are skipped and
 counted; rotated pages are refused; there is no PDF/A text layer. Signing creates a real
 incremental update with a detached CMS/PKCS#7 SignedData over the ByteRange, using an RSA
@@ -81,7 +85,8 @@ meet are:
 
 - Comparison is page-level, not word-coordinate (row 40); scan cleanup is image-only and
   refuses text PDFs (row 69); OCR is an optional desktop add-on with six Latin languages
-  and no rotated pages (rows 25, 27).
+  and no rotated pages (rows 25, 27). Its installer fetches only the pinned release zip
+  after a click; it does not make the engine itself work on mobile.
 - Signing/verification proves integrity and names the certificate, but never trusts it:
   there is no trust store, chain building or revocation (rows 21, 22). PDF/A is image-only
   PDF/A-2b, not PDF/X or preflight (row 37). Markdown/HTML creation uses standard fonts

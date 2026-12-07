@@ -66,15 +66,40 @@ const NODE_APIS: Array<[string, RegExp]> = [
 	["__dirname", /\b__dirname\b/g],
 ];
 
-describe("no network, no telemetry", () => {
+// The only network entry point is the user-clicked OCR installer. Every other
+// source file must stay offline, and even the installer may not use fetch.
+const OCR_DOWNLOAD = "src/ocr/download.ts";
+const OCR_INSTALLER = "src/ocr/installer.ts";
+
+describe("no automatic network, no telemetry", () => {
 	for (const [name, pattern] of NETWORK_APIS) {
-		it(`src/ never uses ${name}`, () => {
-			const hits = filesWith(pattern).filter(
-				(hit) => name !== "remote URL" || !XML_NAMESPACES.has(hit.match),
-			);
+		it(`src/ never uses ${name} outside the clicked OCR installer`, () => {
+			const hits = filesWith(pattern).filter((hit) => {
+				if (name === "remote URL") {
+					return (
+						!XML_NAMESPACES.has(hit.match) &&
+						hit.file !== OCR_INSTALLER &&
+						hit.file !== OCR_DOWNLOAD
+					);
+				}
+				if (name === "requestUrl") return hit.file !== OCR_DOWNLOAD;
+				return true;
+			});
 			expect(hits, name).toEqual([]);
 		});
 	}
+
+	it("downloads the OCR asset only from its own pinned release URL", () => {
+		const download = read("src/ocr/download.ts");
+		const installer = read("src/ocr/installer.ts");
+		expect(download).toContain("requestUrl");
+		expect(download).toContain("OCR_ASSET_URL");
+		expect(download).not.toMatch(/\bfetch\s*\(/);
+		expect(installer).toMatch(
+			/https:\/\/github\.com\/ifriedenson\/PDFBat\/releases\/download\/\$\{OCR_ASSET_RELEASE\}\/pdfbat-ocr-assets\.zip/,
+		);
+		expect(installer).toMatch(/OCR_ASSET_SHA256\s*=\s*\n?\s*"[0-9a-f]{64}"/);
+	});
 });
 
 describe("mobile-safe source", () => {
@@ -169,10 +194,11 @@ describe("Obsidian community-plugin packaging", () => {
 		expect(readme).toMatch(/ifriedenson\/PDFBat/);
 	});
 
-	it("states the no-network guarantee and groups the limitations", () => {
+	it("states the click-only download and offline fallback, and groups the limitations", () => {
 		const readme = read("README.md");
-		expect(readme).toMatch(/no network/i);
 		expect(readme).toMatch(/no telemetry/i);
+		expect(readme).toMatch(/pinned SHA-256/i);
+		expect(readme).toMatch(/without (?:a|any) network|offline fallback/i);
 		expect(readme).toMatch(/^## Limitations$/m);
 		expect(readme).toMatch(/^## What it can't do yet$/m);
 	});

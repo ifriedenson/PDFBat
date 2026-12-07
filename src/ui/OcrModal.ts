@@ -12,6 +12,8 @@ export interface OcrModalOptions {
 	/** True when the optional worker/core/language files are not in the plugin folder. */
 	missingAssets: boolean;
 	assetsHint: string;
+	/** Install the add-on, then reopen this dialog against the new files. */
+	onInstall?: () => void;
 	onSubmit: (values: OcrModalValues) => void;
 }
 
@@ -50,6 +52,10 @@ export class OcrModal extends Modal {
 				text: `The OCR add-on is not installed. ${this.options.assetsHint}`,
 				cls: "pdfbat-error",
 			});
+			this.contentEl.createEl("p", {
+				text: "Install it once from PDFBat's own release. The download is verified against a pinned checksum before anything is written, or you can pick a zip already in the vault from Settings → PDFBat.",
+				cls: "pdfbat-field-hint",
+			});
 		}
 
 		this.contentEl.createEl("p", {
@@ -72,6 +78,18 @@ export class OcrModal extends Modal {
 		const cancel = footer.createEl("button", { text: "Cancel", cls: "pdfbat-button" });
 		cancel.type = "button";
 		cancel.onclick = () => this.close();
+
+		if (this.options.missingAssets && this.options.onInstall) {
+			const install = footer.createEl("button", {
+				text: "Install OCR add-on",
+				cls: "pdfbat-button mod-cta",
+			});
+			install.type = "button";
+			install.onclick = () => {
+				this.close();
+				this.options.onInstall?.();
+			};
+		}
 
 		const confirm = footer.createEl("button", {
 			text: "Make searchable",

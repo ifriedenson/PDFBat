@@ -3,6 +3,36 @@
 All notable changes to PDFBat. Every entry is a released version; the detailed
 capability contract lives in [docs/plan.md](docs/plan.md).
 
+## 0.22.0
+
+One-click OCR installation, with the download pinned to the release asset and never
+started at plugin load time.
+
+- **Install OCR add-on** in Settings → PDFBat and in the OCR command's missing-files
+dialog. It downloads the 9.4 MB asset from PDFBat's own 0.22.0 GitHub release only after
+the click, verifies the pinned archive SHA-256 and all 13 entry hashes, then unpacks the
+10 files into a staging folder and swaps it into `<plugin dir>/ocr/` through Obsidian's
+`vault.adapter`. No reload is needed; the OCR dialog reopens against the installed files.
+- **Named failures and no partial installs.** Download, verify and unpack progress is
+shown in a persistent notice and in the settings row. Network errors, checksum
+mismatches, malformed or traversing zips, mobile restrictions and write refusals have
+distinct messages. Verification happens before any write; a staging failure removes the
+staging folder and a failed reinstall restores the previous install.
+- **Idempotent and offline-safe.** A second run hashes the installed files and skips the
+download when they match. Reinstall, Remove (only `ocr/`) and a vault-zip fallback are
+offered; the fallback uses the same checks with no network call. Installed files survive
+plugin restarts and updates and are re-checked instead of re-downloaded.
+- **Privacy boundary made precise.** The only network action is the clicked OCR install,
+using Obsidian `requestUrl` and one versioned GitHub release URL. Packaging tests allow
+that one call and fail on any other `requestUrl`, `fetch`, remote URL or telemetry. The
+release zip is committed and verified by `scripts/verify-ocr-assets.mjs` instead of being
+re-zipped on the runner, so its bytes and pinned hash stay in step.
+- Ten new tests in `tests/ocr-installer.test.ts` cover the real archive, a wrong hash
+installing nothing, idempotence, an older nine-file manual install, removal, path
+traversal, the offline fallback, network failure, write cleanup and the mobile
+restriction. Full suite: 466 tests in 53 files.
+  `main.js` grows by 18,325 bytes to 3,581,415 bytes, with no new dependency.
+
 ## 0.21.0
 
 The final surface, and the final capability statement. Every plan row is now either

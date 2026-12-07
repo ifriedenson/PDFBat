@@ -1,12 +1,17 @@
 # PDFBat
 
 Acrobat-style PDF tools inside Obsidian, so the vault is the only place you need to be.
-Version 0.21.0 completes the remaining Acrobat surface: **splitting by bookmarks, text
-or measured file size**, **merging chosen page ranges with bookmark remapping**,
-**page transitions**, **safe document-action inspection**, **optional-content layer
-visibility and flattening**, and **3D/portfolio listing with non-PDF asset extraction**.
-It also adds **page thumbnails to every page picker** and **list-box and button form
-fields**. It keeps the 0.20.0 **comparison, scanning and signatures** work: **PDF-to-PDF
+Version 0.22.0 adds a one-click **Install OCR add-on** in PDFBat's settings and in the
+OCR command's missing-files dialog. It downloads only after that click, from PDFBat's
+own GitHub release; verifies the pinned SHA-256 and every file hash; and unpacks all 13
+entries through Obsidian's adapter. A zip already in the vault is the offline fallback,
+and nothing downloads when the plugin loads. It keeps 0.21.0's completed Acrobat
+surface: **splitting by bookmarks, text or measured file size**, **merging chosen page
+ranges with bookmark remapping**, **page transitions**, **safe document-action
+inspection**, **optional-content layer visibility and flattening**, and **3D/portfolio
+listing with non-PDF asset extraction**, plus **page thumbnails in every page picker**
+and **list-box and button form fields**. It keeps the 0.20.0 **comparison, scanning and
+signatures** work: **PDF-to-PDF
 text, pixel and moved-page comparison with a Markdown report**, **real offline OCR with
 an invisible text layer** (optional desktop add-on), **scan cleanup**, and
 **certificate-backed PKCS#7 signatures with honest verification**. It keeps the 0.19.0
@@ -28,9 +33,9 @@ images, annotations and PDF search**, **outline and highlight notes for studying
 notes**, **images to PDF and image extraction**, **flashcards from a PDF's own explicit
 pairs**, **search across every PDF in a folder**, **a PDF panel that gives all of it a
 home**, plus **a grouped ribbon menu and a status bar that shows the open PDF**. It ships no default hotkeys: every
-command can be bound in Obsidian's Hotkeys settings. It makes no network
-requests and collects no telemetry; see [Privacy](#privacy) and
-[CHANGELOG.md](CHANGELOG.md).
+command can be bound in Obsidian's Hotkeys settings. It collects no telemetry; its only
+network request is the OCR add-on download you explicitly click. See
+[Privacy](#privacy) and [CHANGELOG.md](CHANGELOG.md).
 
 ## The PDF panel
 
@@ -156,10 +161,11 @@ Print preparation and cleanup:
 - The **Images to PDF** command remains the image-specific path: PNG or JPEG files in the
   order you picked, with fit-to-image, A4 or Letter and a margin.
 
-> **No OCR.** PDFBat does not recognise words in scans. Tesseract would mean tens of
-> megabytes of models in every install, or downloading models at runtime, so row 25 of
-> [docs/plan.md](docs/plan.md) is a boundary: the plugin reports that a scan has no text
-> layer and stops there rather than guessing.
+> **OCR is optional, not bundled.** The community plugin download cannot carry the
+> 14 MB engine and language files. PDFBat's settings and the OCR dialog now install them
+> with one click from this plugin's own release. The 9.4 MB zip is pinned by SHA-256,
+> unpacked into the plugin folder, and never fetched from a CDN or at plugin load time;
+> a zip already in the vault works as an offline fallback.
 
 Comparison, scanning and signatures:
 
@@ -171,10 +177,11 @@ Comparison, scanning and signatures:
   tesseract.js LSTM recognition entirely offline, and writes each recognised word as an
   invisible Helvetica text layer over the original scan. The scan image, annotations,
   forms and metadata stay in place. Languages: English, German, French, Spanish, Italian
-  and Portuguese. The OCR engine is an optional 13.8 MB add-on in the plugin's `ocr`
-  folder; nothing is downloaded, and the command gates clearly when the files are
-  missing or on mobile. Non-WinAnsi words are skipped and counted rather than written as
-  gibberish.
+  and Portuguese. Install the optional 13.8 MB add-on once with **Install OCR add-on**
+  in Settings → PDFBat or from the missing-files dialog; it downloads from PDFBat's
+  pinned release, verifies the hashes, and unpacks into the plugin's `ocr` folder. The
+  vault-zip fallback is offline. Non-WinAnsi words are skipped and counted rather than
+  written as gibberish.
 - **Clean up a scan** - orient, deskew (-10° to 10°), despeckle isolated pixels and crop
   white margins, with a per-page preview of the rotation, angle, crop and speckle count
   before anything is written. The output is image-only and refuses PDFs that already
@@ -433,13 +440,16 @@ Hotkeys. The 0.15.0 release did ship `Mod+Alt+letter` defaults; 0.16.0 removed t
 
 ## Privacy
 
-PDFBat makes **no network requests** and collects **no telemetry**. It does not call
-`fetch`, `XMLHttpRequest`, `requestUrl`, `sendBeacon`, WebSockets or an event source, and
-contains no remote URL apart from the five inert XML namespace identifiers required by
-XMP (they are name strings, never fetched; the scan exempts only those exact values).
-`tests/packaging.test.ts` scans every file under `src/` for all of those and fails the
-build if one appears. Nothing about your vault, files or usage
-is sent anywhere; all work happens in the Obsidian process.
+PDFBat makes **no network request while it loads** and collects **no telemetry**. The
+single network action is the OCR add-on download that you explicitly start by clicking
+**Install OCR add-on**. It uses Obsidian's `requestUrl`, points at one versioned
+`github.com/ifriedenson/PDFBat` release asset, verifies a pinned SHA-256 and every file
+hash before writing, and never uses a CDN or a runtime model fetch. The vault-zip
+fallback installs without a network request. `tests/packaging.test.ts` scans every file
+under `src/`: only `src/ocr/download.ts` may call `requestUrl`, only the installer may
+hold the release URL, and no source file may call `fetch`, `XMLHttpRequest`,
+`sendBeacon`, WebSockets or an event source. Nothing about your vault, files or usage is
+sent anywhere; OCR and all PDF work happen in the Obsidian process.
 
 The only data PDFBat stores is its own settings in `plugins/pdf-bat/data.json` inside
 your vault's configuration folder (`.obsidian` unless you renamed it): the panel
@@ -453,9 +463,10 @@ These are the honest limits of what ships today; the reasons are in
 [docs/plan.md](docs/plan.md) and the short contract in
 [docs/capabilities.md](docs/capabilities.md).
 
-- **Scans are not searchable or highlightable.** There is no OCR (plan row 25), so a PDF
-  with no text layer gets a plain message and Find, text highlighting and text
-  extraction find nothing. Sticky notes and text boxes still work.
+- **A scan needs the optional OCR add-on** (rows 25, 27). The community plugin cannot
+  bundle the 14 MB engine and language files, so install it once from PDFBat's settings
+  or the missing-files dialog. Until then a scan gets a plain message and Find, text
+  highlighting and text extraction find nothing. Sticky notes and text boxes still work.
 - **Redaction removes text, not pictures** (row 13). It cuts the glyphs that the content
   stream draws and scrubs matching metadata, XMP and annotation text; words drawn as
   images, vector outlines or Type3 glyphs cannot be removed, and a font with no usable
@@ -543,12 +554,14 @@ These are the honest limits of what ships today; the reasons are in
   annotation removal was also selected. Removed data cannot be recovered from the new
   copy, and controlled printing is still not exposed by Obsidian (row 36).
 - **OCR is an optional desktop add-on** (rows 25, 27). The community plugin download
-  cannot carry the 13.8 MB engine and language files, so they are a separate release asset
-  that must be unpacked into the plugin's `ocr` folder. Without it the command explains
-  what is missing and writes nothing. Mobile is gated because its WebView does not run
-  the worker reliably. The text layer uses Helvetica, so only the six WinAnsi Latin
-  languages are written; other scripts are recognised but skipped and counted. Rotated
-  pages are refused (straighten them first), and there is no PDF/A text layer.
+  cannot carry the 13.8 MB engine and language files, so they are a separate release asset.
+  **Install OCR add-on** downloads it from PDFBat's own release only after your click,
+  checks the pinned SHA-256 and per-file hashes, and unpacks it locally; the vault-zip
+  fallback is offline. Without it the command explains what is missing and writes nothing.
+  Mobile is gated because its WebView does not run the worker reliably. The text layer
+  uses Helvetica, so only the six WinAnsi Latin languages are written; other scripts are
+  recognised but skipped and counted. Rotated pages are refused (straighten them first),
+  and there is no PDF/A text layer.
 - **A digital signature proves integrity, not identity** (rows 21-22). Signing accepts an
   RSA PEM key and PEM certificate from the vault; EC keys and PKCS#12 bundles are
   refused. Verification proves the covered bytes are unchanged and that the signing key
@@ -655,10 +668,13 @@ believing any "Acrobat in Obsidian" claim, including this plugin's own.
 
 OCR is the one feature that cannot fit in the three-file community plugin download. The
 release also carries `pdfbat-ocr-assets.zip` (9.4 MB compressed, 13.8 MB unpacked,
-containing the tesseract.js worker, SIMD wasm core and six fast language packs). Unzip it so the plugin folder has
-`ocr/worker.min.js`, `ocr/core/` and `ocr/tessdata/`, then reload Obsidian. It is never
-downloaded at runtime; without it the OCR command says exactly what is missing. Obsidian
-mobile is gated and does not run the worker.
+containing the tesseract.js worker, SIMD wasm core and six fast language packs). After
+enabling PDFBat, open **Settings → PDFBat** and click **Install OCR**. It downloads the
+zip from PDFBat's own release, checks the pinned SHA-256 and file hashes, and unpacks it
+into the plugin folder; no manual folder work or reload is needed. The OCR dialog offers
+the same button when the assets are missing. If the machine is offline, use **Install OCR
+add-on from a zip in this vault** instead. Obsidian mobile is gated and does not run the
+worker.
 
 ### BRAT
 
@@ -694,24 +710,27 @@ npm run verify     # alias for check
 
 `main.js` is generated and git-ignored; `manifest.json` and `styles.css` are source.
 Text extraction and page rendering use pdf.js, bundled into `main.js`; there are no
-native modules, no worker files and nothing is downloaded at runtime.
+native modules and no runtime model downloads. The optional OCR worker is installed
+explicitly from the release (or a vault zip) and is never fetched by the OCR command.
 
 ## Releasing
 
 Push a tag that equals the version in `manifest.json` and `package.json`:
 
 ```bash
-git tag 0.15.0 && git push origin 0.15.0
+git tag 0.22.0 && git push origin 0.22.0
 ```
 
 GitHub Actions (`.github/workflows/release.yml`) typechecks, tests, builds, checks the
 tag against `manifest.json`, and attaches `main.js`, `manifest.json`, `styles.css`,
-`SHA256SUMS` and the optional `pdfbat-ocr-assets.zip`. That release is what Obsidian's
-updater reads; the zip is not installed by the community updater.
+`SHA256SUMS` and the optional `pdfbat-ocr-assets.zip`. The zip is committed and
+verified against the installer's pinned hash rather than re-zipped on the runner, so
+its bytes cannot change between releases. The release is what Obsidian's updater reads;
+the add-on is installed later by the user's click, not by the community updater.
 
 A push to `main` also runs the same job and creates the tag when it is missing, so
 the first release needs no manual tag. The job then reads the release back from the
-GitHub API, asserts the tag and the three non-zero assets, and records the result in
+GitHub API, asserts the tag and all five non-zero assets, and records the result in
 `docs/release-verification.json`.
 
 ## Licence

@@ -58,16 +58,15 @@ jobs:
         run: npm run check
 
       # The OCR engine and language packs are too large for the community
-      # plugin download, so they ship as an optional release asset. They are
-      # read from the plugin folder at runtime and never fetched by the plugin.
-      - name: Package the optional OCR add-on
+      # plugin download, so they ship as an optional release asset. The zip is
+      # committed rather than rebuilt: its bytes and pinned SHA-256 must match
+      # the installer, and re-zipping on each runner would change its mtime.
+      - name: Verify the optional OCR add-on package
         run: |
           set -eu
-          test -s ocr/worker.min.js
-          test -s ocr/core/tesseract-core-simd-lstm.wasm.js
-          test -s ocr/tessdata/eng.traineddata.gz
-          zip -qr pdfbat-ocr-assets.zip ocr
           test -s pdfbat-ocr-assets.zip
+          node scripts/verify-ocr-assets.mjs
+          unzip -t pdfbat-ocr-assets.zip > /dev/null
 
       # Build provenance for the executable/style assets and the OCR add-on.
       # Requires the id-token and attestations permissions.
