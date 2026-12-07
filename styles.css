@@ -840,3 +840,52 @@
 	align-items: flex-end;
 	gap: 6px;
 }
+
+.pdfbat-compare-summary {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin: 8px 0 12px;
+}
+.pdfbat-compare-stat {
+	min-width: 120px;
+	padding: 8px;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 6px;
+}
+.pdfbat-compare-section {
+	margin-top: 12px;
+}
+.pdfbat-compare-pages {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.pdfbat-compare-page {
+	margin: 0 0 8px;
+	padding: 8px;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 6px;
+}
+.pdfbat-compare-page-title {
+	font-weight: var(--font-medium);
+}
+.pdfbat-compare-changes {
+	margin: 4px 0 0;
+	padding-left: 20px;
+}
+.pdfbat-compare-added {
+	color: var(--text-success);
+}
+.pdfbat-compare-removed {
+	color: var(--text-error);
+}
+.pdfbat-signature-record {
+	margin: 10px 0;
+	padding: 10px;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 6px;
+}
+.pdfbat-signature-record h3 {
+	margin: 0 0 6px;
+}

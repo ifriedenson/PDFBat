@@ -96,10 +96,12 @@ describe("mobile-safe source", () => {
 		}
 		expect([...external].sort()).toEqual([
 			"@cantoo/pdf-lib",
+			"node-forge",
 			"obsidian",
 			"pdf-lib",
 			"pdfjs-dist/legacy/build/pdf.mjs",
 			"pdfjs-dist/legacy/build/pdf.worker.mjs",
+			"tesseract.js",
 		]);
 	});
 });
@@ -188,7 +190,7 @@ describe("Obsidian community-plugin packaging", () => {
 		const section = nextHeading >= 0 ? after.slice(0, nextHeading) : after;
 		const listed = [...section.matchAll(/^- \*\*(.+?)\*\*/gm)].map((match) => match[1]!);
 
-		expect(registered).toHaveLength(52);
+		expect(registered).toHaveLength(58);
 		expect(listed).toEqual(registered);
 	});
 });

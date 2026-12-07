@@ -24,6 +24,12 @@ export type PanelActionId =
 	| "impose"
 	| "page-boxes"
 	| "cleanup"
+	| "compare"
+	| "ocr"
+	| "scan-cleanup"
+	| "signature-field"
+	| "sign-digital"
+	| "verify-signatures"
 	| "form-fill"
 	| "sign"
 	| "watermark"
@@ -98,6 +104,17 @@ export const PANEL_ACTION_GROUPS: PanelActionGroup[] = [
 			{ id: "impose", label: "Booklet or N-up", description: "Reorder and combine pages for printing" },
 			{ id: "page-boxes", label: "Page boxes", description: "Set CropBox, TrimBox, BleedBox and ArtBox" },
 			{ id: "cleanup", label: "Clean up", description: "Flatten, strip metadata and remove scripts or forms" },
+		],
+	},
+	{
+		title: "Advanced",
+		actions: [
+			{ id: "compare", label: "Compare two PDFs", description: "Text, pixels and moved pages, with a report" },
+			{ id: "ocr", label: "OCR a scan", description: "Write a real searchable text layer over a scan" },
+			{ id: "scan-cleanup", label: "Clean up a scan", description: "Deskew, despeckle, crop and fix orientation" },
+			{ id: "signature-field", label: "Add signature field", description: "Place an empty digital-signature field" },
+			{ id: "sign-digital", label: "Sign digitally", description: "Sign with a key and certificate from the vault" },
+			{ id: "verify-signatures", label: "Verify signatures", description: "Check integrity and read the signer certificate" },
 		],
 	},
 	{

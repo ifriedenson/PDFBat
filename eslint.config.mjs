@@ -10,6 +10,8 @@ export default defineConfig([
 		"vitest.config.ts",
 		"esbuild.config.mjs",
 		"scripts",
+		// Third-party OCR worker/wasm assets, shipped verbatim and not our source.
+		"ocr",
 		"docs",
 		"CHANGELOG.md",
 		"README.md",

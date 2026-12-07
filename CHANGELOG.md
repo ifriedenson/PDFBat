@@ -3,6 +3,53 @@
 All notable changes to PDFBat. Every entry is a released version; the detailed
 capability contract lives in [docs/plan.md](docs/plan.md).
 
+## 0.20.0
+
+Comparison, scanning and signatures: Batch D's four capabilities, with the limits stated
+rather than hidden.
+
+- **Compare two PDFs.** A real line-level LCS diff for each page, a 72 dpi RGBA image diff
+  with an 8-per-channel tolerance, changed-pixel count and a bounding box, and moved-page
+  detection by normalised text or byte-identical image fingerprint. The dialog reports
+  unchanged/changed/added/removed/moved pages and exports a page-by-page Markdown report
+  next to the first PDF. Anti-aliasing noise below 0.05% is ignored; this is not a
+  word-coordinate redline.
+- **Offline OCR with a real text layer.** tesseract.js LSTM recognition at 288 dpi writes
+  each word as invisible Helvetica text over the untouched scan image, so selection and
+  search work while forms, annotations and metadata survive. Six Latin language packs
+  (English, German, French, Spanish, Italian, Portuguese) are chosen in the dialog, with a
+  live page/percent progress notice. The engine is an optional 13.8 MB release add-on
+  unpacked into the plugin's `ocr/` folder: worker, SIMD wasm core and tessdata, loaded
+  from `app://` local resource URLs, never a CDN or runtime download. Mobile is gated with
+  an explanation; missing files name exactly what to install. Non-WinAnsi words are
+  skipped and counted, and rotated pages are refused.
+- **Scan cleanup.** Deterministic 144 dpi image work: 0/90/180/270 orientation scoring, a
+  -10° to 10° projection-profile deskew, one-neighbour despeckle and an ink-bounding-box
+  autocrop with a 12 px margin. The dialog previews rotation, angle, crop and speckle
+  count per page before writing an image-only copy. PDFs with a text layer are refused so
+  selectable text cannot be silently discarded.
+- **Signature fields.** Creates a real empty `/FT /Sig` widget with a name, page and
+  rectangle, and lists existing fields as signed or unsigned.
+- **Sign with a certificate.** Signs an unsigned field with an RSA private key and X.509
+  certificate supplied from the vault as PEM, producing a detached CMS/PKCS#7 SignedData
+  with SHA-256 and contentType/messageDigest/signingTime attributes over a genuine PDF
+  incremental update. The key is read into memory, never generated, stored or logged; a
+  passphrase-protected key is supported. EC keys, PKCS#12 and mismatched key/cert pairs
+  are refused. There is no timestamp, visible appearance or PAdES claim.
+- **Verify signatures.** Re-hashes each `/ByteRange`, verifies the CMS signature and
+  messageDigest, and reports certificate subject, issuer, serial, validity dates, signing
+  time and the exact covered bytes. Trust is always reported **untrusted**: no trust
+  store, chain building or OCSP/CRL. It proves integrity and which certificate signed, not
+  real-world identity; the report says so in the dialog and the exported Markdown.
+- Six new commands (58 in total), an Advanced panel group (48 actions) and an Advanced
+  ribbon group (7 groups). Runtime dependencies `node-forge@1.3.1` and `tesseract.js@6.0.1`
+  add 364,486 bytes to `main.js` (3,157,915 -> 3,522,401 bytes): forge is the CMS/X.509
+  implementation, and tesseract.js is the OCR API. The 13.8 MB engine and language data
+  stay out of the community bundle as `pdfbat-ocr-assets.zip`.
+- 433 tests in 48 files, including real OCR, real CMS signing and tamper detection,
+  comparison of rebuilt PDFs, deterministic scan cleanup, opened with pdf.js and checked
+  against the source SHA-256.
+
 ## 0.19.0
 
 Conversion and output: Batch C's four capabilities, proved on real bytes and, for PDF/A,

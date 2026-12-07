@@ -170,12 +170,13 @@ describe("panel actions", () => {
 			"Edit",
 			"Convert",
 			"Output",
+			"Advanced",
 			"Finish",
 			"Document",
 			"Markup",
 		]);
 		const actions = PANEL_ACTION_GROUPS.flatMap((group) => group.actions);
-		expect(actions).toHaveLength(42);
+		expect(actions).toHaveLength(48);
 		expect(new Set(actions.map((action) => action.id)).size).toBe(actions.length);
 		for (const action of actions) {
 			expect(action.label.trim().length).toBeGreaterThan(0);
@@ -197,6 +198,14 @@ describe("panel actions", () => {
 				"impose",
 				"page-boxes",
 				"cleanup",
+			],
+			[
+				"compare",
+				"ocr",
+				"scan-cleanup",
+				"signature-field",
+				"sign-digital",
+				"verify-signatures",
 			],
 			["form-fill", "sign", "watermark", "metadata", "compress"],
 			[

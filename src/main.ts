@@ -1,4 +1,4 @@
-import { Menu, Notice, Plugin, TAbstractFile, TFile, normalizePath } from "obsidian";
+import { Menu, Notice, Platform, Plugin, TAbstractFile, TFile, normalizePath } from "obsidian";
 import {
 	PdfOpError,
 	Rotation,
@@ -84,6 +84,17 @@ import { exportAsHtml, exportAsMarkdown, exportAsText } from "./pdf/export-docum
 import { PdfAOptions, convertToPdfA2b } from "./pdf/pdfa";
 import { ImposeOptions, imposePdf, setPageBoxes } from "./pdf/imposition";
 import { CleanupOptions, cleanupPdf, inspectCleanup } from "./pdf/cleanup";
+import { comparePdfs } from "./pdf/compare";
+import { analyzeScan, cleanupScan, ScanCleanupOptions } from "./pdf/scan-cleanup";
+import {
+	SignatureFieldOptions,
+	SignOptions,
+	createSignatureField,
+	listSignatureFields,
+	signPdf,
+	verifySignatures,
+} from "./pdf/signature";
+import { OCR_LANGUAGES, OcrAssets, ocrPdf } from "./pdf/ocr";
 import { extractPdfImages } from "./pdf/extract-images";
 import { PdfMetadata, readPdfMetadata, writePdfMetadata } from "./pdf/metadata";
 import { reducePdfSize } from "./pdf/compress";
@@ -149,6 +160,12 @@ import { PdfAModal } from "./ui/PdfAModal";
 import { ImposeModal } from "./ui/ImposeModal";
 import { CleanupModal } from "./ui/CleanupModal";
 import { PageBoxInsetValues, PageBoxesModal } from "./ui/PageBoxesModal";
+import { CompareModal } from "./ui/CompareModal";
+import { ScanCleanupModal } from "./ui/ScanCleanupModal";
+import { SignatureFieldModal } from "./ui/SignatureFieldModal";
+import { SignDigitalModal, SignDigitalValues } from "./ui/SignDigitalModal";
+import { VerifySignatureModal } from "./ui/VerifySignatureModal";
+import { OcrModal } from "./ui/OcrModal";
 import { PDFBAT_PANEL_VIEW, PdfPanelView } from "./ui/PdfPanelView";
 import { PanelActionId } from "./ui/panel-actions";
 import { RIBBON_GROUPS, RibbonTarget } from "./ui/ribbon";
@@ -344,6 +361,36 @@ export default class PdfBatPlugin extends Plugin {
 			id: "pdfbat-cleanup",
 			name: "Clean up and sanitise",
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.cleanUp(file)),
+		});
+		this.addCommand({
+			id: "pdfbat-compare",
+			name: "Compare two PDFs",
+			callback: () => void this.withPdf(this.activePdf(), (file) => this.compare(file)),
+		});
+		this.addCommand({
+			id: "pdfbat-ocr",
+			name: "Make a scan searchable (OCR)",
+			callback: () => void this.withPdf(this.activePdf(), (file) => this.runOcr(file)),
+		});
+		this.addCommand({
+			id: "pdfbat-scan-cleanup",
+			name: "Clean up a scan",
+			callback: () => void this.withPdf(this.activePdf(), (file) => this.cleanScan(file)),
+		});
+		this.addCommand({
+			id: "pdfbat-signature-field",
+			name: "Add a signature field",
+			callback: () => void this.withPdf(this.activePdf(), (file) => this.addSignatureField(file)),
+		});
+		this.addCommand({
+			id: "pdfbat-sign-digital",
+			name: "Sign with a certificate",
+			callback: () => void this.withPdf(this.activePdf(), (file) => this.signDigitally(file)),
+		});
+		this.addCommand({
+			id: "pdfbat-verify-signatures",
+			name: "Verify digital signatures",
+			callback: () => void this.withPdf(this.activePdf(), (file) => this.showSignatures(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-to-questions",
@@ -1711,6 +1758,24 @@ export default class PdfBatPlugin extends Plugin {
 			case "cleanup":
 				void this.cleanUp(file);
 				break;
+			case "compare":
+				void this.compare(file);
+				break;
+			case "ocr":
+				void this.runOcr(file);
+				break;
+			case "scan-cleanup":
+				void this.cleanScan(file);
+				break;
+			case "signature-field":
+				void this.addSignatureField(file);
+				break;
+			case "sign-digital":
+				void this.signDigitally(file);
+				break;
+			case "verify-signatures":
+				void this.showSignatures(file);
+				break;
 			case "form-fill":
 				void this.fillFormFields(file);
 				break;
@@ -2082,6 +2147,298 @@ export default class PdfBatPlugin extends Plugin {
 			);
 			await this.open(saved);
 		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async compare(file: TFile): Promise<void> {
+		try {
+			if (this.pdfFiles().length < 2) {
+				new Notice("PDFBat: comparison needs a second PDF in the vault.");
+				return;
+			}
+			const bytes = await this.bytes(file);
+			new CompareModal(this.app, {
+				primaryName: file.name,
+				pdfs: this.pdfFiles().filter((candidate) => candidate.path !== file.path),
+				onCompare: (second) =>
+					this.bytes(second).then((secondBytes) =>
+						comparePdfs(bytes, secondBytes, { createCanvas: this.canvasFactory }),
+					),
+				onExport: (markdown) => void this.writeTextReport(file, "comparison", markdown),
+			}).open();
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async writeTextReport(file: TFile, label: string, markdown: string): Promise<void> {
+		try {
+			const saved = await this.saveMarkdownNextTo(this.folderOf(file), file.basename, label, markdown);
+			new Notice(`PDFBat: wrote ${saved.name}`);
+			await this.open(saved);
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async cleanScan(file: TFile): Promise<void> {
+		try {
+			const bytes = await this.bytes(file);
+			const analysis = await analyzeScan(bytes, { createCanvas: this.canvasFactory });
+			new ScanCleanupModal(this.app, {
+				fileName: file.name,
+				pageCount: analysis.pageCount,
+				preview: analysis.preview,
+				onSubmit: (options) => void this.writeScanCleanup(file, bytes, options),
+			}).open();
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async writeScanCleanup(
+		file: TFile,
+		bytes: Uint8Array,
+		options: ScanCleanupOptions,
+	): Promise<void> {
+		try {
+			const result = await cleanupScan(bytes, options, { createCanvas: this.canvasFactory });
+			const saved = await this.saveNextTo(
+				this.folderOf(file),
+				file.basename,
+				"cleaned",
+				result.bytes,
+			);
+			const rotated = result.pages.filter((page) => page.rotation !== 0).length;
+			const cropped = result.pages.filter((page) => page.cropped).length;
+			const speckles = result.pages.reduce((sum, page) => sum + page.speckles, 0);
+			new Notice(
+				`PDFBat: created ${saved.name} (${rotated} rotated, ${cropped} cropped, ${speckles} speckles removed)`,
+			);
+			await this.open(saved);
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async addSignatureField(file: TFile): Promise<void> {
+		try {
+			const bytes = await this.bytes(file);
+			const pageCount = await countPages(bytes);
+			new SignatureFieldModal(this.app, {
+				fileName: file.name,
+				pageCount,
+				onSubmit: (options) => void this.writeSignatureField(file, bytes, options),
+			}).open();
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async writeSignatureField(
+		file: TFile,
+		bytes: Uint8Array,
+		options: SignatureFieldOptions,
+	): Promise<void> {
+		try {
+			const output = await createSignatureField(bytes, options);
+			const saved = await this.saveNextTo(
+				this.folderOf(file),
+				file.basename,
+				"signature field",
+				output,
+			);
+			new Notice(`PDFBat: created ${saved.name}`);
+			await this.open(saved);
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async signDigitally(file: TFile): Promise<void> {
+		try {
+			const bytes = await this.bytes(file);
+			const fields = await listSignatureFields(bytes);
+			if (fields.filter((field) => !field.signed).length === 0) {
+				new Notice("PDFBat: add an unsigned signature field first.");
+				return;
+			}
+			const files = this.app.vault.getFiles();
+			const keyFiles = files
+				.filter((candidate) => ["pem", "key", "txt"].includes(candidate.extension.toLowerCase()))
+				.sort((a, b) => a.path.localeCompare(b.path));
+			const certFiles = files
+				.filter((candidate) => ["pem", "crt", "cer", "txt"].includes(candidate.extension.toLowerCase()))
+				.sort((a, b) => a.path.localeCompare(b.path));
+			if (keyFiles.length === 0 || certFiles.length === 0) {
+				new Notice("PDFBat: put a PEM private key and a PEM certificate in the vault first.");
+				return;
+			}
+			new SignDigitalModal(this.app, {
+				fileName: file.name,
+				fields,
+				keyFiles,
+				certFiles,
+				onSubmit: (values) => void this.writeSignature(file, bytes, values),
+			}).open();
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async writeSignature(
+		file: TFile,
+		bytes: Uint8Array,
+		values: SignDigitalValues,
+	): Promise<void> {
+		try {
+			const privateKeyPem = await this.app.vault.read(values.keyFile);
+			const certificatePem = await this.app.vault.read(values.certFile);
+			const options: SignOptions = {
+				field: values.field,
+				privateKeyPem,
+				certificatePem,
+				reason: values.reason.trim() || undefined,
+				location: values.location.trim() || undefined,
+				contactInfo: values.contactInfo.trim() || undefined,
+			};
+			if (values.passphrase) options.passphrase = values.passphrase;
+			const output = await signPdf(bytes, options);
+			const saved = await this.saveNextTo(
+				this.folderOf(file),
+				file.basename,
+				"signed",
+				output,
+			);
+			new Notice(`PDFBat: created ${saved.name} with a detached CMS signature`);
+			await this.open(saved);
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async showSignatures(file: TFile): Promise<void> {
+		try {
+			const bytes = await this.bytes(file);
+			const records = await verifySignatures(bytes);
+			if (records.length === 0) {
+				new Notice("PDFBat: this PDF has no signed signature fields.");
+				return;
+			}
+			new VerifySignatureModal(this.app, {
+				fileName: file.name,
+				records,
+				onExport: (markdown) => void this.writeTextReport(file, "signatures", markdown),
+			}).open();
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async ocrAssetState(): Promise<{ assets: OcrAssets | null; hint: string }> {
+		const dir = this.manifest.dir;
+		if (!dir) return { assets: null, hint: "PDFBat could not find its own plugin folder." };
+		const root = normalizePath(`${dir}/ocr`);
+		const adapter = this.app.vault.adapter;
+		const required = [
+			"worker.min.js",
+			"core/tesseract-core-simd-lstm.wasm.js",
+			"core/tesseract-core-simd-lstm.wasm",
+			...OCR_LANGUAGES.map((language) => `tessdata/${language.code}.traineddata.gz`),
+		];
+		const missing: string[] = [];
+		for (const relative of required) {
+			if (!(await adapter.exists(normalizePath(`${root}/${relative}`)))) missing.push(relative);
+		}
+		if (missing.length > 0) {
+			return {
+				assets: null,
+				hint: `Missing ${missing.slice(0, 3).join(", ")}${
+					missing.length > 3 ? ` and ${missing.length - 3} more` : ""
+				}. Put the release's ocr folder in ${dir}/ocr, then reload Obsidian.`,
+			};
+		}
+		const workerUrl = adapter.getResourcePath(normalizePath(`${root}/worker.min.js`));
+		const base = workerUrl.slice(0, workerUrl.lastIndexOf("/"));
+		return {
+			assets: {
+				workerPath: `${base}/worker.min.js`,
+				corePath: `${base}/core`,
+				langPath: `${base}/tessdata`,
+			},
+			hint: "",
+		};
+	}
+
+	private async runOcr(file: TFile): Promise<void> {
+		try {
+			if (Platform.isMobile) {
+				new Notice(
+					"PDFBat: OCR needs the desktop OCR add-on. Obsidian mobile does not run its worker reliably, so nothing was written.",
+					9000,
+				);
+				return;
+			}
+			const state = await this.ocrAssetState();
+			const bytes = await this.bytes(file);
+			const pageCount = await countPages(bytes);
+			new OcrModal(this.app, {
+				fileName: file.name,
+				pageCount,
+				missingAssets: state.assets === null,
+				assetsHint: state.hint,
+				onSubmit: (values) => void this.writeOcr(file, bytes, values.languages, state.assets),
+			}).open();
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async writeOcr(
+		file: TFile,
+		bytes: Uint8Array,
+		languages: string[],
+		assets: OcrAssets | null,
+	): Promise<void> {
+		if (!assets) {
+			new Notice("PDFBat: the OCR add-on is not installed; nothing was written.");
+			return;
+		}
+		const progress = new Notice("PDFBat: starting OCR…", 0);
+		try {
+			let lastPercent = -1;
+			const result = await ocrPdf(
+				bytes,
+				assets,
+				{ createCanvas: this.canvasFactory },
+				{
+					languages,
+					onProgress: (done, total, pageProgress) => {
+						const percent = Math.min(100, Math.round(((done + pageProgress) / total) * 100));
+						if (percent !== lastPercent) {
+							lastPercent = percent;
+							progress.setMessage(`PDFBat: OCR ${percent}% (${done}/${total} pages)`);
+						}
+					},
+				},
+			);
+			progress.hide();
+			const saved = await this.saveNextTo(
+				this.folderOf(file),
+				file.basename,
+				"ocr",
+				result.bytes,
+			);
+			const added = result.pages.reduce((sum, page) => sum + page.added, 0);
+			const skipped = result.pages.reduce((sum, page) => sum + page.skipped, 0);
+			new Notice(
+				`PDFBat: created ${saved.name} (${added} words added${skipped > 0 ? `, ${skipped} skipped` : ""})`,
+				9000,
+			);
+			await this.open(saved);
+		} catch (error) {
+			progress.hide();
 			this.fail(error);
 		}
 	}

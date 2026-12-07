@@ -1,0 +1,144 @@
+import { createHash } from "node:crypto";
+import { createCanvas } from "@napi-rs/canvas";
+import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
+import { describe, expect, it } from "vitest";
+import { comparisonMarkdown, comparePdfs } from "../src/pdf/compare";
+import { protectPdf } from "../src/pdf/encrypt";
+import { CanvasLike } from "../src/pdf/page-images";
+
+const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
+
+const deps = {
+	createCanvas: (width: number, height: number) =>
+		createCanvas(width, height) as unknown as CanvasLike,
+};
+
+async function fixture(bool: "a" | "b"): Promise<Uint8Array> {
+	const doc = await PDFDocument.create();
+	const font = await doc.embedFont(StandardFonts.Helvetica);
+
+	const first = doc.addPage([612, 792]);
+	first.drawText(bool === "a" ? "Alpha original" : "Alpha changed", {
+		x: 60,
+		y: 700,
+		size: 18,
+		font,
+	});
+	first.drawRectangle({
+		x: 60,
+		y: 500,
+		width: 120,
+		height: 60,
+		color: bool === "a" ? rgb(0.8, 0.1, 0.1) : rgb(0.1, 0.2, 0.8),
+	});
+
+	const second = doc.addPage([612, 792]);
+	if (bool === "a") {
+		second.drawText("Moved page", { x: 60, y: 700, size: 18, font });
+	}
+
+	const third = doc.addPage([612, 792]);
+	if (bool === "a") {
+		third.drawRectangle({ x: 60, y: 600, width: 160, height: 80, color: rgb(0, 0, 0) });
+		third.drawText("Rectangle page", { x: 60, y: 700, size: 18, font });
+	} else {
+		third.drawText("Moved page", { x: 60, y: 700, size: 18, font });
+	}
+	return doc.save();
+}
+
+async function twoPageOther(): Promise<Uint8Array> {
+	const doc = await PDFDocument.create();
+	const font = await doc.embedFont(StandardFonts.Helvetica);
+	for (const label of ["Alpha changed", "Something else"]) {
+		const page = doc.addPage([612, 792]);
+		page.drawText(label, { x: 60, y: 700, size: 18, font });
+	}
+	return doc.save();
+}
+
+describe("PDF comparison", () => {
+	it("reports text changes, pixel changes and a moved page", async () => {
+		const a = await fixture("a");
+		const b = await fixture("b");
+		const beforeA = sha256(a);
+		const beforeB = sha256(b);
+
+		const report = await comparePdfs(a, b, deps);
+		expect(report.pageCountA).toBe(3);
+		expect(report.pageCountB).toBe(3);
+		expect(report.summary).toEqual({
+			textChanged: 1,
+			pixelsChanged: 1,
+			moved: 1,
+			onlyA: 0,
+			onlyB: 0,
+		});
+		expect(report.moved).toHaveLength(1);
+		expect(report.moved[0]?.from).toBe(2);
+		expect(report.moved[0]?.to).toBe(3);
+		expect(report.identical).toBe(false);
+
+		const first = report.pages[0]!;
+		expect(first.status).toBe("both-changed");
+		expect(first.textChanges).toContainEqual({ kind: "removed", text: "Alpha original" });
+		expect(first.textChanges).toContainEqual({ kind: "added", text: "Alpha changed" });
+		expect(first.changeBox).not.toBeNull();
+		expect(first.changeBox!.x).toBeGreaterThanOrEqual(0);
+		expect(first.changeBox!.y).toBeGreaterThanOrEqual(0);
+		expect(first.changeBox!.x + first.changeBox!.width).toBeLessThanOrEqual(612);
+		expect(first.changeBox!.y + first.changeBox!.height).toBeLessThanOrEqual(792);
+		expect(sha256(a)).toBe(beforeA);
+		expect(sha256(b)).toBe(beforeB);
+	});
+
+	it("says two copies of the same PDF are identical", async () => {
+		const a = await fixture("a");
+		const report = await comparePdfs(a, a, deps);
+		expect(report.identical).toBe(true);
+		expect(report.summary).toEqual({
+			textChanged: 0,
+			pixelsChanged: 0,
+			moved: 0,
+			onlyA: 0,
+			onlyB: 0,
+		});
+		expect(report.pages.every((page) => page.status === "identical")).toBe(true);
+	});
+
+	it("reports pages that exist in only one document", async () => {
+		const a = await fixture("a");
+		const b = await twoPageOther();
+		const report = await comparePdfs(a, b, deps);
+		expect(report.summary.onlyA).toBe(1);
+		expect(report.pages[2]?.status).toBe("only-in-a");
+		expect(report.pages[2]?.textChanges).toEqual([{ kind: "removed", text: "Rectangle page" }]);
+	});
+
+	it("writes a Markdown report with the moved page and both text sides", async () => {
+		const report = await comparePdfs(await fixture("a"), await fixture("b"), deps);
+		const markdown = comparisonMarkdown("before.pdf", "after.pdf", report);
+		expect(markdown).toContain("# PDF comparison: before.pdf vs after.pdf");
+		expect(markdown).toContain("page 2 -> page 3");
+		expect(markdown).toContain("Added:");
+		expect(markdown).toContain("- Alpha changed");
+		expect(markdown).toContain("Removed:");
+		expect(markdown).toContain("- Alpha original");
+		expect(markdown).not.toMatch(/\d{4}-\d{2}-\d{2}T/);
+	});
+
+	it("refuses encrypted input", async () => {
+		const a = await fixture("a");
+		const encrypted = await protectPdf(a, {
+			userPassword: "open",
+			ownerPassword: "owner",
+			printing: "high",
+			copying: false,
+			modifying: false,
+			annotating: false,
+		});
+		await expect(comparePdfs(encrypted, await fixture("b"), deps)).rejects.toThrow(
+			/encrypted|password/i,
+		);
+	});
+});

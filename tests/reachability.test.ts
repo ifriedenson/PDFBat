@@ -27,6 +27,12 @@ const MAJOR_COMMAND_IDS = [
 	"pdfbat-impose",
 	"pdfbat-page-boxes",
 	"pdfbat-cleanup",
+	"pdfbat-compare",
+	"pdfbat-ocr",
+	"pdfbat-scan-cleanup",
+	"pdfbat-signature-field",
+	"pdfbat-sign-digital",
+	"pdfbat-verify-signatures",
 	"pdfbat-to-questions",
 	"pdfbat-flashcards",
 	"pdfbat-insert",
@@ -89,6 +95,7 @@ describe("grouped ribbon menu", () => {
 			"Pages",
 			"Markup",
 			"Output",
+			"Advanced",
 			"Finish",
 		]);
 		const items = RIBBON_GROUPS.flatMap((group) => group.items);

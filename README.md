@@ -1,11 +1,14 @@
 # PDFBat
 
 Acrobat-style PDF tools inside Obsidian, so the vault is the only place you need to be.
-Version 0.19.0 adds **conversion and output**: **PDFs from Markdown, HTML and images**,
+Version 0.20.0 adds **comparison, scanning and signatures**: **PDF-to-PDF text, pixel and
+moved-page comparison with a Markdown report**, **real offline OCR with an invisible
+text layer** (optional desktop add-on), **deskew/despeckle/autocrop/orientation scan
+cleanup**, and **certificate-backed PKCS#7 signatures with honest verification**. It
+keeps the 0.19.0 **conversion and output** work: **PDFs from Markdown, HTML and images**,
 **HTML, plain-text and Markdown export**, **image-only PDF/A-2b proved against a
-veraPDF-compatible validator**, **booklet and N-up print preparation**, **CropBox,
-TrimBox, BleedBox and ArtBox editing**, and a **cleanup pass that flattens, strips
-metadata and removes JavaScript, embedded files and form fields**. It keeps the 0.18.0
+veraPDF-compatible validator**, **booklet and N-up print preparation**, **page boxes**,
+and **cleanup**. It keeps the 0.18.0
 **markup and editing** work: a **pen/highlighter/shape canvas that writes real ink
 annotations**, **one-line text editing where the font and width allow it**, a
 **vault-wide comment browser**, **annotation copy/layer/restyle tools**, **form field
@@ -35,8 +38,8 @@ and Finish,
 so they are reachable without the command palette. If the PDF has no text layer, no form fields or no outline, the panel
 says so instead of showing an empty section, and a non-PDF file is explained rather
 than breaking. Actions are grouped the way Acrobat groups them — Read, Edit, Convert,
-Output, Finish, Document and Markup — and each button runs the same command as the
-palette, never a copy.
+Output, Advanced, Finish, Document and Markup — and each button runs the same command
+as the palette, never a copy.
 Accessible names and 44 px targets are used throughout. The panel opens with the active
 PDF by default; you can turn that off in Settings, which is also where the saved
 signature lives and can be cleared.
@@ -152,6 +155,36 @@ Print preparation and cleanup:
 > megabytes of models in every install, or downloading models at runtime, so row 25 of
 > [docs/plan.md](docs/plan.md) is a boundary: the plugin reports that a scan has no text
 > layer and stops there rather than guessing.
+
+Comparison, scanning and signatures:
+
+- **Compare two PDFs** - per-page line diff with added and removed text, a 72 dpi image
+  diff with a changed-pixel count and bounding box, and moved-page detection by text or
+  identical image fingerprint. The dialog summarises the changes and exports a Markdown
+  report next to the first PDF. Pixel noise below 0.05% is ignored.
+- **Make a scan searchable (OCR)** - renders each page at 288 dpi, runs real
+  tesseract.js LSTM recognition entirely offline, and writes each recognised word as an
+  invisible Helvetica text layer over the original scan. The scan image, annotations,
+  forms and metadata stay in place. Languages: English, German, French, Spanish, Italian
+  and Portuguese. The OCR engine is an optional 14 MB add-on in the plugin's `ocr`
+  folder; nothing is downloaded, and the command gates clearly when the files are
+  missing or on mobile. Non-WinAnsi words are skipped and counted rather than written as
+  gibberish.
+- **Clean up a scan** - orient, deskew (-10° to 10°), despeckle isolated pixels and crop
+  white margins, with a per-page preview of the rotation, angle, crop and speckle count
+  before anything is written. The output is image-only and refuses PDFs that already
+  have a text layer.
+- **Add a signature field** - place a real `/FT /Sig` widget with a name, page and
+  rectangle. The field is empty until it is signed.
+- **Sign with a certificate** - sign an empty field with an RSA private key and X.509
+  certificate read from the vault (PEM), as a detached PKCS#7/CMS signature over the PDF
+  ByteRange in a genuine incremental update. The key is used in memory only: PDFBat does
+  not generate, store, print or transmit it. A passphrase-protected key is supported.
+- **Verify digital signatures** - re-hash the ByteRange, verify the CMS signature and
+  messageDigest, and report the certificate's subject, issuer, serial, validity dates and
+  signing time. Trust is always reported as **untrusted** because PDFBat has no
+  certificate trust store and checks no revocation; it reports exactly what the signature
+  proves (covered bytes unchanged, which certificate signed) and what it does not.
 
 Turn a PDF into practice:
 
@@ -325,6 +358,12 @@ file menu.
 - **Prepare for print (booklet or N-up)**
 - **Set page boxes**
 - **Clean up and sanitise**
+- **Compare two PDFs**
+- **Make a scan searchable (OCR)**
+- **Clean up a scan**
+- **Add a signature field**
+- **Sign with a certificate**
+- **Verify digital signatures**
 - **Turn a PDF into MCQ Tracker questions**
 - **Combine images into a PDF**
 - **Extract images from a PDF**
@@ -464,6 +503,28 @@ These are the honest limits of what ships today; the reasons are in
   `/JavaScript`, may survive; flattening an appearance-less annotation is refused unless
   annotation removal was also selected. Removed data cannot be recovered from the new
   copy, and controlled printing is still not exposed by Obsidian (row 36).
+- **OCR is an optional desktop add-on** (rows 25, 27). The community plugin download
+  cannot carry the 14 MB engine and language files, so they are a separate release asset
+  that must be unpacked into the plugin's `ocr` folder. Without it the command explains
+  what is missing and writes nothing. Mobile is gated because its WebView does not run
+  the worker reliably. The text layer uses Helvetica, so only the six WinAnsi Latin
+  languages are written; other scripts are recognised but skipped and counted. Rotated
+  pages are refused (straighten them first), and there is no PDF/A text layer.
+- **A digital signature proves integrity, not identity** (rows 21-22). Signing accepts an
+  RSA PEM key and PEM certificate from the vault; EC keys and PKCS#12 bundles are
+  refused. Verification proves the covered bytes are unchanged and that the signing key
+  matched that certificate, but PDFBat has no trust store, no chain validation and no
+  revocation check, so every signature is reported untrusted. There is no timestamp
+  authority, no visible signature appearance and no PAdES profile claim. The older
+  visual **Sign a PDF** command is a picture, not a digital signature.
+- **Comparison is page-level, not word-level** (row 40). Text changes are line-level; the
+  image diff samples rendered pixels at 72 dpi and ignores changes below 0.05% to absorb
+  anti-aliasing. Moved-page detection needs non-empty text or a byte-identical image, and
+  duplicate pages can make the mapping ambiguous.
+- **Scan cleanup throws away the text layer** (row 69). It refuses PDFs that already have
+  searchable text, then writes image-only pages; annotations, links, forms and metadata
+  do not survive. Despeckling removes only isolated single pixels, and 180° orientation
+  is a layout heuristic rather than OCR, so a top-heavy page can be turned the wrong way.
 - **Flashcards come only from explicit pairs.** PDFBat does not infer cards from prose,
   two-column tables, highlights, cloze text or arbitrary question/answer paragraphs, and
   it writes basic cards only (no reversed or vocabulary notes). The preview is there so
@@ -491,30 +552,29 @@ These are the honest limits of what ships today; the reasons are in
 ## What it can't do yet
 
 These are the capability boundaries in [docs/plan.md](docs/plan.md) and
-[docs/capabilities.md](docs/capabilities.md), not guesses. Rows 21-23, 25, 27 and 39
-are closed as **never-do** with concrete reasons: certificate signing needs a crypto
-library, key store and certificate; OCR needs a multi-megabyte model that would ship or
-be downloaded; Office conversion needs a full format and layout implementation. PDF/A is
-now a partial, image-only implementation (row 37), and Markdown/HTML creation is a
-partial standard-font layout engine (row 57). Four things are impossible rather than
-unfinished: Adobe Sign / Document Cloud (Adobe's service), Acrobat's licensed preflight
-profiles, Office-to-PDF without a converter, and CA issuance/validation beyond a local
-verifier.
+[docs/capabilities.md](docs/capabilities.md), not guesses. Only rows 23 and 39 remain
+closed as **never-do**: certification/DocMDP signing and Office conversion. Digital
+signing (row 21), verification (row 22), OCR (row 25) and a searchable scan text layer
+(row 27) are now partial implementations with the limits stated above and below. PDF/A is
+an image-only partial (row 37), and Markdown/HTML creation is a standard-font layout
+engine (row 57). Four things are impossible rather than unfinished: Adobe Sign /
+Document Cloud (Adobe's service), Acrobat's licensed preflight profiles, Office-to-PDF
+without a converter, and CA issuance/validation beyond a local verifier.
 
-- OCR and making a scan searchable (rows 25, 27), or repairing text extraction for fonts
-  without a ToUnicode map (row 28).
-- Editing existing page text in place (row 38), or comparing two PDFs (row 40).
+- OCR languages outside the six Latin packs, rotated-page text layers, or repairing text
+  extraction for fonts without a ToUnicode map (rows 25, 27, 28).
+- Editing existing page text in place (row 38).
 - Removing a password or opening an encrypted file (row 35), PDF/X output or
   text-preserving PDF/A (row 37), web-view/linearisation (row 33), or non-JPEG image
   recompression (row 32).
 - Word, Excel or other Office formats to PDF (row 39), or controlled printing (row 36).
-- Certificate signing, signature verification and certification/DocMDP permissions
-  (rows 21-23), and PDF JavaScript or XFA forms (rows 17, 18).
+- Certification signatures and DocMDP permissions (row 23), certificate chain building,
+  trust stores and revocation checks (rows 21-22), and PDF JavaScript or XFA forms
+  (rows 17, 18).
 - Creating new form fields (row 16), editing or deleting annotations made by other apps
   (row 11), or freehand ink (row 52).
 - Poster tiling and crop/bleed marks (row 8), page thumbnails in the page picker
-  (row 9), visual PDF comparison (row 40), and in-document search outside the PDF
-  panel's Find command.
+  (row 9), and in-document search outside the PDF panel's Find command.
 
 `docs/plan.md` is the capability contract: every Acrobat feature is marked
 implementable, partial or boundary, with the reason for each boundary. Read it before
@@ -531,6 +591,15 @@ believing any "Acrobat in Obsidian" claim, including this plugin's own.
 3. Reload Obsidian, then enable **PDFBat** under Settings → Community plugins. If it is
    not listed, turn off Restricted mode first.
 
+### Optional OCR add-on (desktop)
+
+OCR is the one feature that cannot fit in the three-file community plugin download. The
+release also carries `pdfbat-ocr-assets.zip` (about 14 MB, containing the tesseract.js
+worker, SIMD wasm core and six fast language packs). Unzip it so the plugin folder has
+`ocr/worker.min.js`, `ocr/core/` and `ocr/tessdata/`, then reload Obsidian. It is never
+downloaded at runtime; without it the OCR command says exactly what is missing. Obsidian
+mobile is gated and does not run the worker.
+
 ### BRAT
 
 1. Install [BRAT](https://github.com/TfTHacker/obsidian42-brat) from Community plugins.
@@ -545,9 +614,10 @@ which is the version that added declarative settings definitions (used so both s
 appear in settings search). The plugin uses only Obsidian's vault and
 workspace APIs, plus the bundled pdf.js and pdf-lib; `tests/packaging.test.ts` scans
 `src/` to prove there is no `fs`, `path`, `child_process`, `process`, `Buffer`, `require`
-or Electron import. There are no native modules and no separately downloaded worker
-files. The interface has 44 px targets and named controls, but the panel has not been
-visually tested on a physical phone.
+or Electron import. There are no native modules. pdf.js and tesseract.js workers are
+bundled or run on the main thread; the only optional separate files are the OCR add-on
+above, which is read from the plugin folder. The interface has 44 px targets and named
+controls, but the panel has not been visually tested on a physical phone.
 
 ## Develop
 
@@ -559,7 +629,7 @@ npm run lint       # eslint with eslint-plugin-obsidianmd's recommended config
 npm test           # vitest, real PDF bytes generated in the tests
 npm run build      # typecheck + minified main.js
 npm run check      # typecheck + lint + tests + build + bundle scan (what release runs)
-npm run verify     # typecheck + tests + build (what CI runs)
+npm run verify     # alias for check
 ```
 
 `main.js` is generated and git-ignored; `manifest.json` and `styles.css` are source.
@@ -575,8 +645,9 @@ git tag 0.15.0 && git push origin 0.15.0
 ```
 
 GitHub Actions (`.github/workflows/release.yml`) typechecks, tests, builds, checks the
-tag against `manifest.json`, and attaches `main.js`, `manifest.json` and
-`styles.css` to the release. That release is what Obsidian's updater reads.
+tag against `manifest.json`, and attaches `main.js`, `manifest.json`, `styles.css`,
+`SHA256SUMS` and the optional `pdfbat-ocr-assets.zip`. That release is what Obsidian's
+updater reads; the zip is not installed by the community updater.
 
 A push to `main` also runs the same job and creates the tag when it is missing, so
 the first release needs no manual tag. The job then reads the release back from the

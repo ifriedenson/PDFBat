@@ -93,6 +93,17 @@ export const RIBBON_GROUPS: RibbonGroup[] = [
 		],
 	},
 	{
+		title: "Advanced",
+		items: [
+			{ commandId: "pdfbat-compare", label: "Compare two PDFs", target: "compare" },
+			{ commandId: "pdfbat-ocr", label: "Make a scan searchable", target: "ocr" },
+			{ commandId: "pdfbat-scan-cleanup", label: "Clean up a scan", target: "scan-cleanup" },
+			{ commandId: "pdfbat-signature-field", label: "Add a signature field", target: "signature-field" },
+			{ commandId: "pdfbat-sign-digital", label: "Sign with a certificate", target: "sign-digital" },
+			{ commandId: "pdfbat-verify-signatures", label: "Verify digital signatures", target: "verify-signatures" },
+		],
+	},
+	{
 		title: "Finish",
 		items: [
 			{ commandId: "pdfbat-form-fill", label: "Fill form fields", target: "form-fill" },
