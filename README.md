@@ -166,7 +166,7 @@ Comparison, scanning and signatures:
   tesseract.js LSTM recognition entirely offline, and writes each recognised word as an
   invisible Helvetica text layer over the original scan. The scan image, annotations,
   forms and metadata stay in place. Languages: English, German, French, Spanish, Italian
-  and Portuguese. The OCR engine is an optional 14 MB add-on in the plugin's `ocr`
+  and Portuguese. The OCR engine is an optional 13.8 MB add-on in the plugin's `ocr`
   folder; nothing is downloaded, and the command gates clearly when the files are
   missing or on mobile. Non-WinAnsi words are skipped and counted rather than written as
   gibberish.
@@ -504,7 +504,7 @@ These are the honest limits of what ships today; the reasons are in
   annotation removal was also selected. Removed data cannot be recovered from the new
   copy, and controlled printing is still not exposed by Obsidian (row 36).
 - **OCR is an optional desktop add-on** (rows 25, 27). The community plugin download
-  cannot carry the 14 MB engine and language files, so they are a separate release asset
+  cannot carry the 13.8 MB engine and language files, so they are a separate release asset
   that must be unpacked into the plugin's `ocr` folder. Without it the command explains
   what is missing and writes nothing. Mobile is gated because its WebView does not run
   the worker reliably. The text layer uses Helvetica, so only the six WinAnsi Latin
@@ -594,8 +594,8 @@ believing any "Acrobat in Obsidian" claim, including this plugin's own.
 ### Optional OCR add-on (desktop)
 
 OCR is the one feature that cannot fit in the three-file community plugin download. The
-release also carries `pdfbat-ocr-assets.zip` (about 14 MB, containing the tesseract.js
-worker, SIMD wasm core and six fast language packs). Unzip it so the plugin folder has
+release also carries `pdfbat-ocr-assets.zip` (9.4 MB compressed, 13.8 MB unpacked,
+containing the tesseract.js worker, SIMD wasm core and six fast language packs). Unzip it so the plugin folder has
 `ocr/worker.min.js`, `ocr/core/` and `ocr/tessdata/`, then reload Obsidian. It is never
 downloaded at runtime; without it the OCR command says exactly what is missing. Obsidian
 mobile is gated and does not run the worker.

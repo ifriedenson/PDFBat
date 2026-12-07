@@ -18,7 +18,7 @@ rather than hidden.
   each word as invisible Helvetica text over the untouched scan image, so selection and
   search work while forms, annotations and metadata survive. Six Latin language packs
   (English, German, French, Spanish, Italian, Portuguese) are chosen in the dialog, with a
-  live page/percent progress notice. The engine is an optional 13.8 MB release add-on
+  live page/percent progress notice. The engine is an optional 13.8 MB unpacked add-on
   unpacked into the plugin's `ocr/` folder: worker, SIMD wasm core and tessdata, loaded
   from `app://` local resource URLs, never a CDN or runtime download. Mobile is gated with
   an explanation; missing files name exactly what to install. Non-WinAnsi words are
@@ -44,7 +44,7 @@ rather than hidden.
 - Six new commands (58 in total), an Advanced panel group (48 actions) and an Advanced
   ribbon group (7 groups). Runtime dependencies `node-forge@1.3.1` and `tesseract.js@6.0.1`
   add 364,486 bytes to `main.js` (3,157,915 -> 3,522,401 bytes): forge is the CMS/X.509
-  implementation, and tesseract.js is the OCR API. The 13.8 MB engine and language data
+  implementation, and tesseract.js is the OCR API. The 13.8 MB unpacked engine and language data
   stay out of the community bundle as `pdfbat-ocr-assets.zip`.
 - 433 tests in 48 files, including real OCR, real CMS signing and tamper detection,
   comparison of rebuilt PDFs, deterministic scan cleanup, opened with pdf.js and checked
