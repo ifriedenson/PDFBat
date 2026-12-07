@@ -24,6 +24,12 @@ export type PanelActionId =
 	| "impose"
 	| "page-boxes"
 	| "cleanup"
+	| "split-advanced"
+	| "merge-ranges"
+	| "page-transitions"
+	| "document-actions"
+	| "layers"
+	| "portfolio"
 	| "compare"
 	| "ocr"
 	| "scan-cleanup"
@@ -108,7 +114,13 @@ export const PANEL_ACTION_GROUPS: PanelActionGroup[] = [
 	},
 	{
 		title: "Advanced",
-		actions: [
+					actions: [
+			{ id: "split-advanced", label: "Split by bookmarks, text or size", description: "Rule-based split with measured sizes" },
+			{ id: "merge-ranges", label: "Merge with page ranges", description: "Merge chosen ranges and remap bookmarks" },
+			{ id: "page-transitions", label: "Page transitions", description: "Read and write /Trans on pages" },
+			{ id: "document-actions", label: "Document actions", description: "Inspect or remove open and event actions" },
+			{ id: "layers", label: "Optional layers", description: "Toggle OCG visibility or export a flattened copy" },
+			{ id: "portfolio", label: "3D and portfolio", description: "List 3D content and extract non-PDF assets" },
 			{ id: "compare", label: "Compare two PDFs", description: "Text, pixels and moved pages, with a report" },
 			{ id: "ocr", label: "OCR a scan", description: "Write a real searchable text layer over a scan" },
 			{ id: "scan-cleanup", label: "Clean up a scan", description: "Deskew, despeckle, crop and fix orientation" },

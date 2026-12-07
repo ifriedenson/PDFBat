@@ -45,6 +45,36 @@ import { CanvasFactory, renderPageImages } from "./pdf/page-images";
 import { PagePickerModal } from "./ui/PagePickerModal";
 import { FilePickerModal } from "./ui/FilePickerModal";
 import { splitPdf } from "./pdf/split";
+import {
+	AdvancedSplitRule,
+	mergeWithRanges,
+	planAdvancedSplit,
+} from "./pdf/split-advanced";
+import {
+	PageTransition,
+	readDocumentActions,
+	readTransitions,
+	removeDocumentActions,
+	setOpenActionToFirstPage,
+	writeTransitions,
+} from "./pdf/transitions";
+import {
+	PdfLayer,
+	flattenLayers,
+	readLayers,
+	setLayerVisibility,
+} from "./pdf/layers";
+import {
+	PortfolioReport,
+	extractNonPdfAssets,
+	readPortfolio,
+} from "./pdf/portfolio";
+import { SplitAdvancedModal } from "./ui/SplitAdvancedModal";
+import { MergeRangesModal } from "./ui/MergeRangesModal";
+import { PageTransitionsModal } from "./ui/PageTransitionsModal";
+import { DocumentActionsModal } from "./ui/DocumentActionsModal";
+import { LayersModal } from "./ui/LayersModal";
+import { PortfolioModal } from "./ui/PortfolioModal";
 import { SplitModal, SplitValues } from "./ui/SplitModal";
 import { FormAction, FormModal } from "./ui/FormModal";
 import {
@@ -361,6 +391,36 @@ export default class PdfBatPlugin extends Plugin {
 			id: "pdfbat-cleanup",
 			name: "Clean up and sanitise",
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.cleanUp(file)),
+		});
+		this.addCommand({
+			id: "pdfbat-split-advanced",
+			name: "Split by bookmarks, text or size",
+			callback: () => void this.withPdf(this.activePdf(), (file) => this.splitAdvanced(file)),
+		});
+		this.addCommand({
+			id: "pdfbat-merge-ranges",
+			name: "Merge with page ranges",
+			callback: () => void this.mergeRanges(this.activePdf()),
+		});
+		this.addCommand({
+			id: "pdfbat-page-transitions",
+			name: "Set page transitions",
+			callback: () => void this.withPdf(this.activePdf(), (file) => this.setPageTransitions(file)),
+		});
+		this.addCommand({
+			id: "pdfbat-document-actions",
+			name: "Inspect document actions",
+			callback: () => void this.withPdf(this.activePdf(), (file) => this.showDocumentActions(file)),
+		});
+		this.addCommand({
+			id: "pdfbat-layers",
+			name: "Manage optional-content layers",
+			callback: () => void this.withPdf(this.activePdf(), (file) => this.manageLayers(file)),
+		});
+		this.addCommand({
+			id: "pdfbat-portfolio",
+			name: "Inspect 3D and portfolio",
+			callback: () => void this.withPdf(this.activePdf(), (file) => this.inspectPortfolio(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-compare",
@@ -726,6 +786,8 @@ export default class PdfBatPlugin extends Plugin {
 				title: `Extract pages from ${file.name}`,
 				description: `${pageCount} page${pageCount === 1 ? "" : "s"}. Pick the pages for the new file; the original stays untouched.`,
 				pageCount,
+				bytes,
+				createCanvas: this.canvasFactory,
 				mode: "select",
 				confirmLabel: "Extract",
 				onSubmit: (result) => void (async () => {
@@ -761,6 +823,8 @@ export default class PdfBatPlugin extends Plugin {
 				title: `Reorder pages of ${file.name}`,
 				description: `Click pages in the new order, or use the arrows below. All ${pageCount} pages are needed; the result is a new file.`,
 				pageCount,
+				bytes,
+				createCanvas: this.canvasFactory,
 				mode: "reorder",
 				confirmLabel: "Reorder",
 				onSubmit: (result) => void (async () => {
@@ -792,6 +856,8 @@ export default class PdfBatPlugin extends Plugin {
 				title: `Rotate pages of ${file.name}`,
 				description: "Pick the pages to rotate and an angle. The result is a new file.",
 				pageCount,
+				bytes,
+				createCanvas: this.canvasFactory,
 				mode: "select",
 				rotation: true,
 				confirmLabel: "Rotate",
@@ -829,6 +895,8 @@ export default class PdfBatPlugin extends Plugin {
 				title: `Delete pages from ${file.name}`,
 				description: `${pageCount} pages. Pick what to remove; the result is a new file.`,
 				pageCount,
+				bytes,
+				createCanvas: this.canvasFactory,
 				mode: "select",
 				confirmLabel: "Delete",
 				onSubmit: (result) => void (async () => {
@@ -1231,6 +1299,8 @@ export default class PdfBatPlugin extends Plugin {
 				title: `Crop pages in ${file.name}`,
 				description: `${pageCount} pages. Pick the pages whose visible area should shrink; the content itself is not moved.`,
 				pageCount,
+				bytes,
+				createCanvas: this.canvasFactory,
 				mode: "select",
 				confirmLabel: "Choose crop",
 				onSubmit: (result) => void this.configureCrop(file, bytes, result.pages),
@@ -1329,6 +1399,8 @@ export default class PdfBatPlugin extends Plugin {
 				title: `Duplicate pages in ${file.name}`,
 				description: `${pageCount} pages. The copies are inserted right after the last page you pick, in a new file.`,
 				pageCount,
+				bytes,
+				createCanvas: this.canvasFactory,
 				mode: "select",
 				confirmLabel: "Duplicate",
 				onSubmit: (result) => void (async () => {
@@ -1390,6 +1462,8 @@ export default class PdfBatPlugin extends Plugin {
 				title: `Pages from ${source.name}`,
 				description: `${sourceCount} page${sourceCount === 1 ? "" : "s"} in ${source.name}, inserting into ${target.name} (${targetCount} page${targetCount === 1 ? "" : "s"}). Pick the pages to insert.`,
 				pageCount: sourceCount,
+				bytes: sourceBytes,
+				createCanvas: this.canvasFactory,
 				mode: "select",
 				confirmLabel: "Next",
 				onSubmit: (result) => {
@@ -1397,6 +1471,8 @@ export default class PdfBatPlugin extends Plugin {
 						title: "Where should they go?",
 						description: `${target.name} has ${targetCount} page${targetCount === 1 ? "" : "s"}; inserting ${result.pages.length} page${result.pages.length === 1 ? "" : "s"} from ${source.name} makes ${targetCount + result.pages.length}. Pick the page they go before, or the end.`,
 						pageCount: targetCount,
+						bytes: targetBytes,
+						createCanvas: this.canvasFactory,
 						mode: "single",
 						confirmLabel: "Insert",
 						onSubmit: (placement) => void (async () => {
@@ -1757,6 +1833,24 @@ export default class PdfBatPlugin extends Plugin {
 				break;
 			case "cleanup":
 				void this.cleanUp(file);
+				break;
+			case "split-advanced":
+				void this.splitAdvanced(file);
+				break;
+			case "merge-ranges":
+				void this.mergeRanges(file);
+				break;
+			case "page-transitions":
+				void this.setPageTransitions(file);
+				break;
+			case "document-actions":
+				void this.showDocumentActions(file);
+				break;
+			case "layers":
+				void this.manageLayers(file);
+				break;
+			case "portfolio":
+				void this.inspectPortfolio(file);
 				break;
 			case "compare":
 				void this.compare(file);
@@ -2439,6 +2533,299 @@ export default class PdfBatPlugin extends Plugin {
 			await this.open(saved);
 		} catch (error) {
 			progress.hide();
+			this.fail(error);
+		}
+	}
+
+	private async splitAdvanced(file: TFile): Promise<void> {
+		try {
+			const bytes = await this.bytes(file);
+			const pageCount = await countPages(bytes);
+			const bookmarks = await readBookmarks(bytes);
+			new SplitAdvancedModal(this.app, {
+				fileName: file.name,
+				pageCount,
+				bookmarkCount: bookmarks.length,
+				onSubmit: (rule: AdvancedSplitRule) => void this.runAdvancedSplit(file, bytes, rule),
+			}).open();
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async runAdvancedSplit(
+		file: TFile,
+		bytes: Uint8Array,
+		rule: AdvancedSplitRule,
+	): Promise<void> {
+		try {
+			const notice = new Notice("PDFBat: planning the split…", 0);
+			let parts;
+			try {
+				parts = await planAdvancedSplit(bytes, rule);
+			} finally {
+				notice.hide();
+			}
+			const outputs = await splitPdf(bytes, parts);
+			let first: TFile | null = null;
+			for (const output of outputs) {
+				const saved = await this.saveNextTo(
+					this.folderOf(file),
+					file.basename,
+					output.label,
+					output.bytes,
+				);
+				first ??= saved;
+			}
+			new Notice(
+				`PDFBat: split ${file.name} into ${outputs.length} PDF${outputs.length === 1 ? "" : "s"}.`,
+			);
+			if (first) await this.open(first);
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async mergeRanges(active: TFile | null): Promise<void> {
+		try {
+			const files = this.pdfFiles();
+			if (files.length < 2) {
+				new Notice("PDFBat: merging needs at least two PDFs in the vault.");
+				return;
+			}
+			new FilePickerModal(this.app, {
+				title: "Merge with page ranges",
+				description:
+					"Pick the PDFs in merge order. Then choose ranges for each source; bookmarks from included pages are remapped where possible.",
+				files,
+				multi: true,
+				min: 2,
+				confirmLabel: "Choose ranges",
+				preselected: active ? [active] : [],
+				onSubmit: (chosen) => void this.configureMergeRanges(chosen),
+			}).open();
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async configureMergeRanges(chosen: TFile[]): Promise<void> {
+		try {
+			const entries = [];
+			for (const file of chosen) {
+				entries.push({ file, pageCount: await countPages(await this.bytes(file)) });
+			}
+			new MergeRangesModal(this.app, {
+				files: entries,
+				onSubmit: (selected, preserveBookmarks) =>
+					void this.runMergeRanges(selected, preserveBookmarks),
+			}).open();
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async runMergeRanges(
+		entries: Array<{ file: TFile; ranges: string }>,
+		preserveBookmarks: boolean,
+	): Promise<void> {
+		try {
+			const sources = [];
+			for (const entry of entries) {
+				sources.push({
+					bytes: await this.bytes(entry.file),
+					ranges: entry.ranges,
+					label: entry.file.name,
+				});
+			}
+			const merged = await mergeWithRanges(sources, { preserveBookmarks });
+			const first = entries[0]?.file;
+			if (!first) return;
+			const saved = await this.saveNextTo(
+				this.folderOf(first),
+				first.basename,
+				`ranges merged ${entries.length} files`,
+				merged,
+			);
+			new Notice(`PDFBat: merged ${entries.length} sources into ${saved.name}`);
+			await this.open(saved);
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async setPageTransitions(file: TFile): Promise<void> {
+		try {
+			const bytes = await this.bytes(file);
+			const pageCount = await countPages(bytes);
+			const preview: PageTransition[] = await readTransitions(bytes);
+			new PageTransitionsModal(this.app, {
+				fileName: file.name,
+				pageCount,
+				preview,
+				onSubmit: (options) => void (async () => {
+					try {
+						const output = await writeTransitions(bytes, options);
+						const saved = await this.saveNextTo(
+							this.folderOf(file),
+							file.basename,
+							options.style === "None" ? "transitions removed" : "transitions",
+							output,
+						);
+						new Notice(`PDFBat: wrote ${saved.name}`);
+						await this.open(saved);
+					} catch (error) {
+						this.fail(error);
+					}
+				})(),
+			}).open();
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async showDocumentActions(file: TFile): Promise<void> {
+		try {
+			const bytes = await this.bytes(file);
+			const records = await readDocumentActions(bytes);
+			new DocumentActionsModal(this.app, {
+				fileName: file.name,
+				records,
+				onRemove: (selection) => void (async () => {
+					try {
+						const output = await removeDocumentActions(bytes, selection);
+						const saved = await this.saveNextTo(
+							this.folderOf(file),
+							file.basename,
+							"actions removed",
+							output,
+						);
+						new Notice(`PDFBat: wrote ${saved.name}`);
+						await this.open(saved);
+					} catch (error) {
+						this.fail(error);
+					}
+				})(),
+				onSetOpenAction: () => void (async () => {
+					try {
+						const output = await setOpenActionToFirstPage(bytes);
+						const saved = await this.saveNextTo(
+							this.folderOf(file),
+							file.basename,
+							"open at page 1",
+							output,
+						);
+						new Notice(`PDFBat: wrote ${saved.name}`);
+						await this.open(saved);
+					} catch (error) {
+						this.fail(error);
+					}
+				})(),
+			}).open();
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async manageLayers(file: TFile): Promise<void> {
+		try {
+			const bytes = await this.bytes(file);
+			const layers: PdfLayer[] = await readLayers(bytes);
+			if (layers.length === 0) {
+				new Notice("PDFBat: this PDF has no optional-content layers (OCGs).");
+				return;
+			}
+			new LayersModal(this.app, {
+				fileName: file.name,
+				layers,
+				onApply: (visibility) => void (async () => {
+					try {
+						const output = await setLayerVisibility(bytes, visibility);
+						const saved = await this.saveNextTo(
+							this.folderOf(file),
+							file.basename,
+							"layers",
+							output,
+						);
+						new Notice(`PDFBat: wrote ${saved.name}`);
+						await this.open(saved);
+					} catch (error) {
+						this.fail(error);
+					}
+				})(),
+				onFlatten: () => void (async () => {
+					try {
+						const output = await flattenLayers(bytes, { createCanvas: this.canvasFactory });
+						const saved = await this.saveNextTo(
+							this.folderOf(file),
+							file.basename,
+							"layers flattened",
+							output,
+						);
+						new Notice(`PDFBat: wrote image-only ${saved.name}`);
+						await this.open(saved);
+					} catch (error) {
+						this.fail(error);
+					}
+				})(),
+			}).open();
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async inspectPortfolio(file: TFile): Promise<void> {
+		try {
+			const bytes = await this.bytes(file);
+			const report: PortfolioReport = await readPortfolio(bytes);
+			new PortfolioModal(this.app, {
+				fileName: file.name,
+				report,
+				onSubmit: (names) => void this.extractPortfolio(file, bytes, names),
+			}).open();
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async extractPortfolio(
+		file: TFile,
+		bytes: Uint8Array,
+		names: string[],
+	): Promise<void> {
+		try {
+			const assets = (await extractNonPdfAssets(bytes)).filter((asset) =>
+				names.includes(asset.name),
+			);
+			if (assets.length === 0) {
+				new Notice("PDFBat: no non-PDF assets were selected.");
+				return;
+			}
+			const parent = this.folderOf(file);
+			const join = (name: string) => normalizePath(parent ? `${parent}/${name}` : name);
+			const folderName = uniqueFolderName(file.basename, "portfolio assets", (name) =>
+				Boolean(this.app.vault.getAbstractFileByPath(join(name))),
+			);
+			const folder = join(folderName);
+			if (!this.app.vault.getAbstractFileByPath(folder)) {
+				await this.app.vault.createFolder(folder);
+			}
+			for (const asset of assets) {
+				const safe = asset.name.replace(/[\\/:*?"<>|#^[\]]/g, "-").trim() || "asset.bin";
+				const name = uniqueFileNameInFolder(safe, (candidate) =>
+					Boolean(this.app.vault.getAbstractFileByPath(normalizePath(`${folder}/${candidate}`))),
+				);
+				await this.app.vault.createBinary(
+					normalizePath(`${folder}/${name}`),
+					toArrayBuffer(asset.bytes),
+				);
+			}
+			new Notice(
+				`PDFBat: extracted ${assets.length} non-PDF asset${
+					assets.length === 1 ? "" : "s"
+				} into ${folderName}`,
+			);
+		} catch (error) {
 			this.fail(error);
 		}
 	}

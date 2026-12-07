@@ -3,6 +3,41 @@
 All notable changes to PDFBat. Every entry is a released version; the detailed
 capability contract lives in [docs/plan.md](docs/plan.md).
 
+## 0.21.0
+
+The final surface, and the final capability statement. Every plan row is now either
+implementable/shipped or an explicit boundary; there are no partial rows left.
+
+- **Split by bookmarks, text or size.** Top-level bookmark pages start parts; a
+  case-insensitive text query starts a part at every matching page; a size target is met by
+  measuring each candidate saved PDF rather than estimating. Every page appears once, and a
+  single oversized page gets its own part.
+- **Merge with page ranges and bookmarks.** Each source contributes one or more ranges in
+  the chosen order. Bookmarks whose pages survive are remapped to merged page numbers;
+  children of dropped parents are promoted; duplicate pages inside one source are refused.
+- **Page transitions.** Real page `/Trans` dictionaries for all twelve standard styles,
+  with duration, axis, motion, direction and scale, read and written; None removes them.
+  PDFBat does not play the animation.
+- **Document actions.** Lists catalog open actions, catalog `/AA` events and page open/close
+  actions, naming destinations, JavaScript, Launch and form actions without executing
+  anything. Removes selected slots or sets a safe open-at-page-1 destination; never authors
+  executable actions.
+- **Optional-content layers.** Lists OCGs and default visibility, toggles them in a new
+  copy, and exports an image-only flattened copy with every layer visible at 2x. Flattening
+  explicitly loses text, links, forms, annotations and metadata.
+- **3D and portfolio inspection.** Lists 3D annotations with decoded stream size and view
+  count, reports `/Collection` portfolios, and extracts non-PDF embedded assets byte for
+  byte. It never renders or parses 3D content or collection previews.
+- **Page picker thumbnails.** Every page picker renders real thumbnails for its first 60
+  tiles, keeping the page number readable; later pages stay numeric and failures fall back
+  to numbers.
+- **List boxes and buttons.** Form creation now covers text, checkbox, radio, dropdown,
+  list box, button and signature fields.
+- Six new commands (64 total), six Advanced panel actions (54 total), no new dependency.
+  `main.js` grows by 40,689 bytes to 3,563,090 bytes. 455 tests in 52 files, including
+  measured-size splits, bookmark remapping, transition round-trips, action removal, layer
+  visibility/flattening, 3D/portfolio extraction and the new form widgets on real bytes.
+
 ## 0.20.0
 
 Comparison, scanning and signatures: Batch D's four capabilities, with the limits stated

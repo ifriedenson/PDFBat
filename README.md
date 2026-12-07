@@ -1,11 +1,16 @@
 # PDFBat
 
 Acrobat-style PDF tools inside Obsidian, so the vault is the only place you need to be.
-Version 0.20.0 adds **comparison, scanning and signatures**: **PDF-to-PDF text, pixel and
-moved-page comparison with a Markdown report**, **real offline OCR with an invisible
-text layer** (optional desktop add-on), **deskew/despeckle/autocrop/orientation scan
-cleanup**, and **certificate-backed PKCS#7 signatures with honest verification**. It
-keeps the 0.19.0 **conversion and output** work: **PDFs from Markdown, HTML and images**,
+Version 0.21.0 completes the remaining Acrobat surface: **splitting by bookmarks, text
+or measured file size**, **merging chosen page ranges with bookmark remapping**,
+**page transitions**, **safe document-action inspection**, **optional-content layer
+visibility and flattening**, and **3D/portfolio listing with non-PDF asset extraction**.
+It also adds **page thumbnails to every page picker** and **list-box and button form
+fields**. It keeps the 0.20.0 **comparison, scanning and signatures** work: **PDF-to-PDF
+text, pixel and moved-page comparison with a Markdown report**, **real offline OCR with
+an invisible text layer** (optional desktop add-on), **scan cleanup**, and
+**certificate-backed PKCS#7 signatures with honest verification**. It keeps the 0.19.0
+**conversion and output** work: **PDFs from Markdown, HTML and images**,
 **HTML, plain-text and Markdown export**, **image-only PDF/A-2b proved against a
 veraPDF-compatible validator**, **booklet and N-up print preparation**, **page boxes**,
 and **cleanup**. It keeps the 0.18.0
@@ -186,6 +191,34 @@ Comparison, scanning and signatures:
   certificate trust store and checks no revocation; it reports exactly what the signature
   proves (covered bytes unchanged, which certificate signed) and what it does not.
 
+Structure, layers and the last Acrobat surface:
+
+- **Split by bookmarks, text or size** - three real rules in one dialog. Bookmarks split
+  at each top-level bookmark page; a text query starts a new part on every matching page;
+  a size target is met by measuring each candidate saved PDF, not by estimating. Every
+  page appears exactly once, and a single oversized page gets its own part.
+- **Merge with page ranges** - choose files in order, then give each one ranges such as
+  `1-3, 7`; an empty field means every page. Source bookmarks on included pages are
+  remapped to the merged page, children of dropped parents are promoted, and duplicate
+  pages inside one source are refused.
+- **Page transitions** - read and write real `/Trans` dictionaries for the twelve standard
+  styles, with duration, axis, motion, direction and scale. `None` removes the transition.
+  PDFBat stores the values; it does not play the animation.
+- **Inspect document actions** - list the catalog open action, document event actions and
+  page open/close actions, naming destinations, JavaScript, Launch and form actions.
+  JavaScript is never executed. You can remove any of those slots or set a safe
+  open-at-page-1 destination; PDFBat will not author executable actions.
+- **Manage optional-content layers** - list OCGs and their default visibility, toggle them
+  in a new copy, or export an image-only flattened copy with every layer visible at 2x.
+  Flattening is honest: text, links, forms, annotations and metadata do not survive it.
+- **Inspect 3D and portfolio** - list 3D annotations with their stream size and view count,
+  report whether the catalog is a portfolio, and extract non-PDF embedded assets byte for
+  byte. 3D content and collection previews are never rendered, parsed or executed.
+- **Page thumbnails everywhere** - every page picker renders real thumbnails for its first
+  60 pages and keeps the page number readable. Picking still works if rendering fails.
+- **List boxes and buttons** - the form builder now creates all common widget types:
+  text, checkbox, radio, dropdown, list box, button and signature field.
+
 Turn a PDF into practice:
 
 - **Turn a PDF into MCQ Tracker questions** - reads the PDF's text layer (or a note
@@ -358,6 +391,12 @@ file menu.
 - **Prepare for print (booklet or N-up)**
 - **Set page boxes**
 - **Clean up and sanitise**
+- **Split by bookmarks, text or size**
+- **Merge with page ranges**
+- **Set page transitions**
+- **Inspect document actions**
+- **Manage optional-content layers**
+- **Inspect 3D and portfolio**
 - **Compare two PDFs**
 - **Make a scan searchable (OCR)**
 - **Clean up a scan**
@@ -522,9 +561,28 @@ These are the honest limits of what ships today; the reasons are in
   anti-aliasing. Moved-page detection needs non-empty text or a byte-identical image, and
   duplicate pages can make the mapping ambiguous.
 - **Scan cleanup throws away the text layer** (row 69). It refuses PDFs that already have
-  searchable text, then writes image-only pages; annotations, links, forms and metadata
-  do not survive. Despeckling removes only isolated single pixels, and 180° orientation
+  searchable text, then writes image-only pages; annotations, links, forms and metadata do
+  not survive. Despeckling removes only isolated single pixels, and 180° orientation
   is a layout heuristic rather than OCR, so a top-heavy page can be turned the wrong way.
+- **Advanced splits are rule-based, not semantic** (row 70). Text splitting is a
+  case-insensitive substring search on the text layer, so scans without OCR never match;
+  bookmark splitting uses top-level bookmark destinations, not chapters inferred from
+  formatting; size splitting measures output bytes but cannot make a single page smaller.
+- **Range merge keeps only bookmarks whose pages survive** (row 71). A bookmark pointing
+  at an excluded page is dropped and its children are promoted, so the tree can change
+  shape. Duplicate pages inside one source are refused rather than silently repeated.
+- **Document actions are read-only except removal** (row 73). PDFBat never executes
+  JavaScript, Launch or form-submit actions, and can only remove action slots or set an
+  open-at-page-1 destination. It does not create open/close scripts.
+- **Layer flattening is visual** (row 74). Toggling visibility preserves the page content;
+  flattening renders every page with all layers visible and writes images, losing text,
+  links, forms, annotations and metadata. Viewers that ignore `/OCProperties` will show
+  every layer regardless.
+- **3D and portfolios are listed, not viewed** (row 75). 3D scenes, collection previews
+  and portfolio layouts are not rendered or parsed. Only embedded file streams are
+  extracted, and PDF attachments are left to the Attachments command.
+- **Picker thumbnails cover the first 60 pages** (row 9). Later pages stay numeric to
+  avoid rendering an entire large document in a modal; the panel has its own 48-page cap.
 - **Flashcards come only from explicit pairs.** PDFBat does not infer cards from prose,
   two-column tables, highlights, cloze text or arbitrary question/answer paragraphs, and
   it writes basic cards only (no reversed or vocabulary notes). The preview is there so
@@ -551,18 +609,20 @@ These are the honest limits of what ships today; the reasons are in
 
 ## What it can't do yet
 
-These are the capability boundaries in [docs/plan.md](docs/plan.md) and
-[docs/capabilities.md](docs/capabilities.md), not guesses. Only rows 23 and 39 remain
-closed as **never-do**: certification/DocMDP signing and Office conversion. Digital
-signing (row 21), verification (row 22), OCR (row 25) and a searchable scan text layer
-(row 27) are now partial implementations with the limits stated above and below. PDF/A is
-an image-only partial (row 37), and Markdown/HTML creation is a standard-font layout
-engine (row 57). Four things are impossible rather than unfinished: Adobe Sign /
-Document Cloud (Adobe's service), Acrobat's licensed preflight profiles, Office-to-PDF
-without a converter, and CA issuance/validation beyond a local verifier.
+This is the final capability statement in [docs/plan.md](docs/plan.md): **75 rows, 52
+implementable and shipped, 0 partial, 23 boundary** (two of those closed as **never-do**).
+There is no remaining backlog disguised as a partial feature. The boundaries name a
+concrete loss: image-only PDF/A rather than PDF/X (row 37), one-line text editing
+(row 38), the six Latin OCR packs (rows 25, 27), local-only signature integrity (rows
+21-22), and standard-font creation (row 57). Named refusals that will not change are
+written once in the plan: JavaScript form scripting, XFA, Adobe Sign / Document Cloud,
+licensed preflight profiles, Office-to-PDF, and CA issuance or trust chains.
 
 - OCR languages outside the six Latin packs, rotated-page text layers, or repairing text
   extraction for fonts without a ToUnicode map (rows 25, 27, 28).
+- XFA form layout, PDF JavaScript execution, Adobe Sign / Document Cloud, licensed
+  preflight profiles, Office-to-PDF, or certificate trust chains and revocation (rows 17,
+  18, 22, 37, 39; see the named refusals in the plan).
 - Editing existing page text in place (row 38).
 - Removing a password or opening an encrypted file (row 35), PDF/X output or
   text-preserving PDF/A (row 37), web-view/linearisation (row 33), or non-JPEG image
@@ -571,10 +631,10 @@ without a converter, and CA issuance/validation beyond a local verifier.
 - Certification signatures and DocMDP permissions (row 23), certificate chain building,
   trust stores and revocation checks (rows 21-22), and PDF JavaScript or XFA forms
   (rows 17, 18).
-- Creating new form fields (row 16), editing or deleting annotations made by other apps
-  (row 11), or freehand ink (row 52).
-- Poster tiling and crop/bleed marks (row 8), page thumbnails in the page picker
-  (row 9), and in-document search outside the PDF panel's Find command.
+- Editing annotations whose appearance is a fixed stream, or deleting another app's
+  annotations without supporting their appearance (row 11).
+- Poster tiling and crop/bleed marks (row 8), and in-document search outside the PDF
+  panel's Find command.
 
 `docs/plan.md` is the capability contract: every Acrobat feature is marked
 implementable, partial or boundary, with the reason for each boundary. Read it before

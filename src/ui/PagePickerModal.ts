@@ -1,4 +1,5 @@
 import { App, Modal, Setting } from "obsidian";
+import { CanvasFactory, renderPageImages } from "../pdf/page-images";
 import { SelectionError, formatSelection, parseSelection } from "../pdf/selection";
 
 export type PickerMode = "select" | "reorder" | "single";
@@ -20,6 +21,9 @@ export interface PickerOptions {
 	confirmLabel: string;
 	/** Show a 90/180/270 dropdown. */
 	rotation?: boolean;
+	/** Optional source bytes; with createCanvas, page tiles get real thumbnails. */
+	bytes?: Uint8Array;
+	createCanvas?: CanvasFactory;
 	onSubmit: (result: PickerResult) => void;
 }
 
@@ -39,6 +43,9 @@ export class PagePickerModal extends Modal {
 
 	private bodyEl!: HTMLElement;
 	private confirmBtn!: HTMLButtonElement;
+	private thumbs = new Map<number, string>();
+	private thumbToken = 0;
+	private loadingThumbs = false;
 
 	constructor(app: App, options: PickerOptions) {
 		super(app);
@@ -66,6 +73,9 @@ export class PagePickerModal extends Modal {
 	}
 
 	override onClose(): void {
+		this.thumbToken += 1;
+		for (const url of this.thumbs.values()) URL.revokeObjectURL(url);
+		this.thumbs.clear();
 		this.contentEl.empty();
 	}
 
@@ -171,13 +181,22 @@ export class PagePickerModal extends Modal {
 			this.options.mode === "single" ? "Choose an insert position" : "Page numbers",
 		);
 
+		const withThumbs = Boolean(this.options.bytes && this.options.createCanvas);
 		for (let index = 0; index < this.options.pageCount; index++) {
 			let isSelected: boolean;
 			if (this.options.mode === "single") isSelected = this.single === index;
 			else if (this.options.mode === "reorder") isSelected = this.order.includes(index);
 			else isSelected = this.selected.has(index);
 
-			const tile = grid.createEl("button", { cls: "pdfbat-tile", text: String(index + 1) });
+			const tile = grid.createEl("button", {
+				cls: withThumbs ? "pdfbat-tile pdfbat-tile-thumb" : "pdfbat-tile",
+				text: withThumbs ? "" : String(index + 1),
+			});
+			if (withThumbs) {
+				tile.createSpan({ cls: "pdfbat-tile-number", text: String(index + 1) });
+				const cached = this.thumbs.get(index);
+				if (cached) tile.style.backgroundImage = `url("${cached}")`;
+			}
 			tile.type = "button";
 			tile.setAttribute("aria-pressed", String(isSelected));
 			tile.setAttribute(
@@ -192,6 +211,44 @@ export class PagePickerModal extends Modal {
 			}
 
 			tile.onclick = () => this.toggle(index);
+		}
+		if (withThumbs) void this.loadThumbnails();
+	}
+
+	/**
+	 * Render the first 60 page tiles once and cache object URLs. A failure leaves
+	 * the page numbers usable; thumbnails are an aid, not a prerequisite.
+	 */
+	private async loadThumbnails(): Promise<void> {
+		if (this.loadingThumbs || !this.options.bytes || !this.options.createCanvas) return;
+		const missing: number[] = [];
+		for (let index = 0; index < Math.min(this.options.pageCount, 60); index++) {
+			if (!this.thumbs.has(index)) missing.push(index);
+		}
+		if (missing.length === 0) return;
+		this.loadingThumbs = true;
+		const token = ++this.thumbToken;
+		try {
+			const rendered = await renderPageImages(
+				this.options.bytes,
+				{ pages: missing, scale: 0.16, format: "png", quality: 0.65 },
+				this.options.createCanvas,
+			);
+			if (token !== this.thumbToken) return;
+			for (const page of rendered) {
+				const buffer = page.bytes.slice().buffer;
+				const url = URL.createObjectURL(new Blob([buffer], { type: "image/png" }));
+				this.thumbs.set(page.page - 1, url);
+			}
+			const tiles = this.bodyEl.querySelectorAll<HTMLButtonElement>(".pdfbat-tile-thumb");
+			tiles.forEach((tile, index) => {
+				const url = this.thumbs.get(index);
+				if (url) tile.style.backgroundImage = `url("${url}")`;
+			});
+		} catch {
+			// Numeric tiles remain fully usable when rasterisation is unavailable.
+		} finally {
+			this.loadingThumbs = false;
 		}
 	}
 

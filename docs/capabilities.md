@@ -15,6 +15,17 @@ suffix; the source is never modified. Tests use real PDF bytes and check the sou
 SHA-256 before and after. The full row-by-row map and release notes live in
 [plan.md](plan.md).
 
+Final surface constraints (0.21.0): splitting by bookmarks uses top-level destinations;
+text splitting is a case-insensitive text-layer search; size splitting measures each
+candidate saved PDF and cannot shrink a single oversized page. Range merging keeps only
+bookmarks whose pages survive and promotes their children. Page transitions are real
+`/Trans` dictionaries, but PDFBat does not play them. Document actions are read-only
+except removal and a safe open-at-page-1 destination; executable actions are never
+authored or run. Layer toggling preserves content, but flattening rasterises every page
+with all layers visible and loses text, links, forms, annotations and metadata. 3D scenes
+and portfolio previews are listed, never rendered or parsed; only embedded non-PDF file
+streams are extracted. Page-picker thumbnails cover the first 60 pages.
+
 Comparison, scanning and signature constraints (0.20.0): comparison is page-level — line
 text diffs, a 72 dpi image diff with a 0.05% noise floor, and moved-page matching by
 text or identical image — not a word-coordinate diff. OCR is desktop-only, offline and
@@ -49,8 +60,8 @@ place only for a single-operator line in a non-embedded standard font with an
 equal-or-narrower replacement; every other case is refused with its exact reason. The
 comment browser scans raw annotations and skips widgets, popups and links. Annotation
 copy/paste is same-page, and annotations whose look is a fixed appearance stream are not
-restyled. Form creation covers text, checkbox, radio and dropdown, and renaming cannot
-move a field between dotted groups. Links cover internal `/GoTo` and http/https/mailto
+restyled. Form creation covers text, checkbox, radio, dropdown, list box, button and
+signature fields, and renaming cannot move a field between dotted groups. Links cover internal `/GoTo` and http/https/mailto
 `/URI`; unsafe schemes and remote GoToR actions are refused or left alone.
 
 ## Closed as never-do
@@ -62,24 +73,27 @@ These rows are deliberately closed, not scheduled. Each names the concrete block
 | 23 | Certification signatures and DocMDP permissions | Certification needs exact byte-range digests, DocMDP permission dictionaries and a CMS signature Acrobat accepts as a certification signature. PDFBat signs ordinary approval signatures only and does not claim a PAdES profile; it has no certification UI or DocMDP enforcement, so it does not pretend to lock a document's permissions. |
 | 39 | Convert Word, Excel, HTML or other office formats to PDF | Office formats and HTML need their own parsers plus a layout engine with font shaping, pagination and table layout. Obsidian has no local renderer PDFBat can call, and a hosted converter would violate the no-network guarantee. A faithful conversion is a separate application, not a plugin feature. |
 
-## What remains a boundary or partial
+## Final boundary list
 
-Rows not listed above are either shipped, planned-possible with a stated loss, or a
-different boundary. Comparison (row 40) and scan cleanup (row 69) are shipped with the
-page-level and image-only limits above. OCR (rows 25, 27) and signing/verification (rows
-21, 22) are partial rather than closed, with the add-on, language, trust and revocation
-limits above. PDF/A-2b exists only as an image-only conversion (row 37): there is
-no text-preserving PDF/A, PDF/X or preflight, and validation is a test-time proof rather
-than a runtime check. Markdown and HTML can be laid out into a PDF with the standard
-fonts and fixed page defaults (row 57), but it is not a document editor and cannot shape
-arbitrary Unicode. PDFBat can add AES-256 protection with open and owner passwords and
-permission bits (row 34), but cannot open, edit or remove a password (row 35). Existing
-page text cannot be edited in place beyond one narrow line (row 38), and print is not
-exposed by Obsidian (row 36). See [plan.md](plan.md) for every row and its exact caveat, including the four
-things that are impossible rather than unfinished (Adobe Sign, licensed preflight
-profiles, Office-to-PDF without a converter, and CA issuance/validation).
+`docs/plan.md` has **75 rows: 52 implementable and shipped, 0 partial, 23 boundary**.
+The boundaries are deliberate caps, not a backlog. The ones a user is most likely to
+meet are:
 
-A never-do row changes only if a concrete implementation removes the named blocker: a
-DocMDP-aware certification signer that Acrobat accepts, or a complete Office layout
-engine. "It would be hard" is not a reason, and these rows are not a disguised to-do
-list.
+- Comparison is page-level, not word-coordinate (row 40); scan cleanup is image-only and
+  refuses text PDFs (row 69); OCR is an optional desktop add-on with six Latin languages
+  and no rotated pages (rows 25, 27).
+- Signing/verification proves integrity and names the certificate, but never trusts it:
+  there is no trust store, chain building or revocation (rows 21, 22). PDF/A is image-only
+  PDF/A-2b, not PDF/X or preflight (row 37). Markdown/HTML creation uses standard fonts
+  and a small layout engine (row 57).
+- Existing page text can be edited only one narrow line at a time (row 38); annotation
+  types with fixed appearance streams are not restyled (row 11); PDFBat can add AES-256
+  protection but cannot open or remove a password (rows 34, 35); print is not exposed by
+  Obsidian (row 36).
+
+JavaScript form scripting, XFA, Adobe Sign / Document Cloud, licensed preflight profiles,
+Office-to-PDF, and CA issuance or trust chains are named refusals in
+[plan.md](plan.md#named-refusals), each with its reason. They will not become features by
+adding a placeholder. A never-do row changes only if a concrete implementation removes
+the named blocker: a DocMDP-aware certification signer Acrobat accepts, or a complete
+Office layout engine. "It would be hard" is not a reason.

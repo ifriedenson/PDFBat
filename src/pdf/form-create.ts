@@ -1,9 +1,11 @@
 import {
 	PDFArray,
+	PDFButton,
 	PDFCheckBox,
 	PDFDict,
 	PDFDocument,
 	PDFDropdown,
+	PDFOptionList,
 	PDFField,
 	PDFName,
 	PDFRadioGroup,
@@ -14,7 +16,7 @@ import {
 import { PdfOpError, loadPdf } from "./ops";
 import { assertStandardFontText } from "./text";
 
-export type NewFieldKind = "text" | "checkbox" | "radio" | "dropdown";
+export type NewFieldKind = "text" | "checkbox" | "radio" | "dropdown" | "list" | "button";
 
 export interface NewField {
 	kind: NewFieldKind;
@@ -39,13 +41,22 @@ export interface FieldEntry {
 	kind: string;
 }
 
-const KINDS: NewFieldKind[] = ["text", "checkbox", "radio", "dropdown"];
+const KINDS: NewFieldKind[] = [
+	"text",
+	"checkbox",
+	"radio",
+	"dropdown",
+	"list",
+	"button",
+];
 
 function kindOf(field: PDFField): string {
 	if (field instanceof PDFTextField) return "text";
 	if (field instanceof PDFCheckBox) return "checkbox";
 	if (field instanceof PDFRadioGroup) return "radio";
 	if (field instanceof PDFDropdown) return "dropdown";
+	if (field instanceof PDFOptionList) return "list";
+	if (field instanceof PDFButton) return "button";
 	return "other";
 }
 
@@ -127,7 +138,7 @@ function validatePlan(doc: PDFDocument, fields: NewField[]): FieldPlan[] {
 			errors.push(error instanceof Error ? error.message : String(error));
 			continue;
 		}
-		if (field.kind === "radio" || field.kind === "dropdown") {
+		if (field.kind === "radio" || field.kind === "dropdown" || field.kind === "list") {
 			const options = (field.options ?? []).map((option) => option.trim()).filter(Boolean);
 			if (options.length < 2) {
 				errors.push(`"${label}" needs at least two options.`);
@@ -197,6 +208,18 @@ export async function addFormFields(bytes: Uint8Array, fields: NewField[]): Prom
 				if (field.value) group.select(field.value);
 				if (field.required) group.enableRequired();
 				if (field.tooltip) setTooltip(group, field.tooltip);
+			} else if (field.kind === "list") {
+				const list = form.createOptionList(field.name);
+				list.setOptions((field.options ?? []).map((option) => option.trim()).filter(Boolean));
+				if (field.value) list.select(field.value);
+				list.addToPage(page, rect);
+				if (field.required) list.enableRequired();
+				if (field.tooltip) setTooltip(list, field.tooltip);
+			} else if (field.kind === "button") {
+				const button = form.createButton(field.name);
+				button.addToPage(field.value?.trim() || "Button", page, rect);
+				if (field.required) button.enableRequired();
+				if (field.tooltip) setTooltip(button, field.tooltip);
 			} else {
 				const dropdown = form.createDropdown(field.name);
 				dropdown.setOptions((field.options ?? []).map((option) => option.trim()).filter(Boolean));

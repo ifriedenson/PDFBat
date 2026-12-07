@@ -176,7 +176,7 @@ describe("panel actions", () => {
 			"Markup",
 		]);
 		const actions = PANEL_ACTION_GROUPS.flatMap((group) => group.actions);
-		expect(actions).toHaveLength(48);
+		expect(actions).toHaveLength(54);
 		expect(new Set(actions.map((action) => action.id)).size).toBe(actions.length);
 		for (const action of actions) {
 			expect(action.label.trim().length).toBeGreaterThan(0);
@@ -200,6 +200,12 @@ describe("panel actions", () => {
 				"cleanup",
 			],
 			[
+				"split-advanced",
+				"merge-ranges",
+				"page-transitions",
+				"document-actions",
+				"layers",
+				"portfolio",
 				"compare",
 				"ocr",
 				"scan-cleanup",

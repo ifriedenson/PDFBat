@@ -170,6 +170,60 @@ describe("form field creation", () => {
 	});
 });
 
+describe("list box and button creation", () => {
+	it("creates a list box and a push button with readable widgets", async () => {
+		const source = await blankPdf();
+		const before = sha256(source);
+		const output = await addFormFields(source, [
+			{
+				kind: "list",
+				name: "contact.country",
+				page: 1,
+				x: 60,
+				y: 480,
+				width: 180,
+				height: 70,
+				options: ["France", "Germany", "Portugal"],
+				value: "Germany",
+				tooltip: "Country",
+			},
+			{
+				kind: "button",
+				name: "contact.submit",
+				page: 1,
+				x: 60,
+				y: 440,
+				width: 120,
+				height: 28,
+				value: "Send",
+				tooltip: "Send the form",
+			},
+		]);
+		expect(sha256(source)).toBe(before);
+
+		const fields = await readFormFields(output);
+		const byName = new Map(fields.map((field) => [field.name, field]));
+		expect(byName.get("contact.country")?.kind).toBe("optionlist");
+		expect(byName.get("contact.country")?.options).toEqual(["France", "Germany", "Portugal"]);
+		expect(byName.get("contact.country")?.value).toBe("Germany");
+		expect(byName.get("contact.country")?.label).toBe("Country");
+		expect(byName.get("contact.submit")?.kind).toBe("button");
+		expect(byName.get("contact.submit")?.label).toBe("Send the form");
+
+		const pdf = await openPdfDocument(output);
+		try {
+			const annotations = await (await pdf.getPage(1)).getAnnotations();
+			const names = annotations
+				.filter((annotation) => annotation.fieldName)
+				.map((annotation) => annotation.fieldName);
+			expect(names).toContain("contact.country");
+			expect(names).toContain("contact.submit");
+		} finally {
+			await pdf.destroy();
+		}
+	});
+});
+
 describe("field rename and order", () => {
 	it("renames one field and leaves the others alone", async () => {
 		const output = await addFormFields(await blankPdf(), sampleFields());

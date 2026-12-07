@@ -95,6 +95,12 @@ export const RIBBON_GROUPS: RibbonGroup[] = [
 	{
 		title: "Advanced",
 		items: [
+			{ commandId: "pdfbat-split-advanced", label: "Split by bookmarks, text or size", target: "split-advanced" },
+			{ commandId: "pdfbat-merge-ranges", label: "Merge with page ranges", target: "merge-ranges" },
+			{ commandId: "pdfbat-page-transitions", label: "Set page transitions", target: "page-transitions" },
+			{ commandId: "pdfbat-document-actions", label: "Inspect document actions", target: "document-actions" },
+			{ commandId: "pdfbat-layers", label: "Manage optional layers", target: "layers" },
+			{ commandId: "pdfbat-portfolio", label: "Inspect 3D and portfolio", target: "portfolio" },
 			{ commandId: "pdfbat-compare", label: "Compare two PDFs", target: "compare" },
 			{ commandId: "pdfbat-ocr", label: "Make a scan searchable", target: "ocr" },
 			{ commandId: "pdfbat-scan-cleanup", label: "Clean up a scan", target: "scan-cleanup" },

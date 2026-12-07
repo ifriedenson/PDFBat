@@ -36,6 +36,8 @@ const KIND_CHOICES: Array<{ value: NewFieldKind; label: string }> = [
 	{ value: "checkbox", label: "Checkbox" },
 	{ value: "radio", label: "Radio group" },
 	{ value: "dropdown", label: "Dropdown" },
+	{ value: "list", label: "List box" },
+	{ value: "button", label: "Button" },
 ];
 
 function kindLabel(kind: string): string {
@@ -84,7 +86,7 @@ export class FormBuilderModal extends Modal {
 		this.titleEl.setText("Create and arrange form fields");
 
 		this.contentEl.createEl("p", {
-			text: `${this.options.fileName}: add text fields, checkboxes, radio groups and dropdowns, rename existing fields, and set their order. Coordinates are in points from the bottom-left of the page. A new copy is written next to the original.`,
+			text: `${this.options.fileName}: add text fields, checkboxes, radio groups, dropdowns, list boxes and buttons, rename existing fields, and set their order. Coordinates are in points from the bottom-left of the page. A new copy is written next to the original.`,
 			cls: "pdfbat-description",
 		});
 
@@ -195,12 +197,19 @@ export class FormBuilderModal extends Modal {
 	}
 
 	private updateKindFields(): void {
-		const usesOptions = this.kind === "radio" || this.kind === "dropdown";
+		const usesOptions =
+			this.kind === "radio" || this.kind === "dropdown" || this.kind === "list";
 		this.optionsField.hidden = !usesOptions;
 		const multilineRow = this.addMultiline.parentElement;
 		if (multilineRow) multilineRow.hidden = this.kind !== "text";
 		this.addValue.placeholder =
-			this.kind === "checkbox" ? "on to start checked" : this.kind === "text" ? "Optional" : "One option";
+			this.kind === "checkbox"
+				? "on to start checked"
+				: this.kind === "button"
+					? "Button caption"
+					: this.kind === "text"
+						? "Optional"
+						: "One option";
 	}
 
 	private renderRows(): void {

@@ -889,3 +889,22 @@
 .pdfbat-signature-record h3 {
 	margin: 0 0 6px;
 }
+
+.pdfbat-tile-thumb {
+	background-size: cover;
+	background-position: center top;
+	background-repeat: no-repeat;
+	position: relative;
+	overflow: hidden;
+}
+.pdfbat-tile-number {
+	position: absolute;
+	right: 3px;
+	bottom: 2px;
+	padding: 0 4px;
+	border-radius: 4px;
+	background: var(--background-primary);
+	color: var(--text-normal);
+	font-size: 11px;
+	line-height: 1.35;
+}
