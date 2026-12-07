@@ -11,12 +11,35 @@
  * `createElement("script")`.
  */
 import { WorkerMessageHandler } from "pdfjs-dist/legacy/build/pdf.worker.mjs";
-import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
-import { PdfOpError } from "./ops";
+import "pdfjs-dist/legacy/build/pdf.mjs";
+import type * as PdfjsNamespace from "pdfjs-dist/legacy/build/pdf.mjs";
+import { asPdfReadError } from "./ops";
 
+type PdfjsModule = typeof PdfjsNamespace;
+
+/**
+ * pdf.js 4.x is a webpack async module: when esbuild converts it for Obsidian's
+ * CommonJS loader its namespace is a Promise, and a static `getDocument` import
+ * is undefined. Import it for its global assignment and await the namespace
+ * once, so every parser call sees the finished module.
+ */
 const pdfjsGlobals = window as unknown as {
+	pdfjsLib?: PdfjsModule | Promise<PdfjsModule>;
 	pdfjsWorker?: { WorkerMessageHandler: unknown };
 };
+
+let pdfjsModule: Promise<PdfjsModule> | null = null;
+
+export function getPdfjs(): Promise<PdfjsModule> {
+	if (!pdfjsModule) {
+		const library = pdfjsGlobals.pdfjsLib;
+		if (!library) {
+			return Promise.reject(new Error("pdf.js did not publish its module"));
+		}
+		pdfjsModule = Promise.resolve(library);
+	}
+	return pdfjsModule;
+}
 if (!pdfjsGlobals.pdfjsWorker) {
 	pdfjsGlobals.pdfjsWorker = { WorkerMessageHandler };
 }
@@ -83,6 +106,7 @@ export async function openPdfDocument(
 	password?: string,
 ): Promise<PdfDocumentProxy> {
 	try {
+		const { getDocument } = await getPdfjs();
 		const task = getDocument({
 			data: new Uint8Array(bytes),
 			...(password ? { password } : {}),
@@ -93,10 +117,6 @@ export async function openPdfDocument(
 		const pdf = await task.promise;
 		return pdf as unknown as PdfDocumentProxy;
 	} catch (error) {
-		const message = error instanceof Error ? error.message : String(error);
-		if (/password/i.test(message)) {
-			throw new PdfOpError("This PDF is password protected and cannot be read.");
-		}
-		throw new PdfOpError(`Could not read this PDF (${message}).`);
+		throw asPdfReadError(error, "Could not read this PDF");
 	}
 }

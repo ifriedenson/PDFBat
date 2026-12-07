@@ -1,8 +1,7 @@
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { readFile } from "node:fs/promises";
 import esbuild from "esbuild";
-
-const production = process.argv[2] === "production";
 
 const banner = `/*
 PDFBat - Copyright (c) 2026 Isaac Friedenson
@@ -16,6 +15,10 @@ Licensed under the MIT License.
 // on a plain object, so it is an identity operation: assign without it. If an
 // upgrade changes this line the build fails instead of silently reintroducing
 // top-level await or a stale patch.
+//
+// The patched module is still an esbuild async module: its namespace reaches
+// the bundle as a Promise. src/pdf/pdfjs.ts awaits that namespace before every
+// parser call; tests/bundle.test.ts opens real PDFs through the built bundle.
 const PDFJS_AWAIT_GLUE =
 	"__webpack_exports__ = globalThis.pdfjsLib = await (globalThis.pdfjsLibPromise = __webpack_exports__);";
 
@@ -38,38 +41,46 @@ const patchPdfjs = {
 	},
 };
 
-const context = await esbuild.context({
-	banner: { js: banner },
-	entryPoints: ["src/main.ts"],
-	bundle: true,
-	external: [
-		"obsidian",
-		"electron",
-		"@codemirror/autocomplete",
-		"@codemirror/collab",
-		"@codemirror/commands",
-		"@codemirror/language",
-		"@codemirror/lint",
-		"@codemirror/search",
-		"@codemirror/state",
-		"@codemirror/view",
-		"@lezer/common",
-		"@lezer/highlight",
-		"@lezer/lr",
-	],
-	format: "cjs",
-	target: "es2018",
-	logLevel: "info",
-	sourcemap: production ? false : "inline",
-	treeShaking: true,
-	plugins: [patchPdfjs],
-	outfile: "main.js",
-	minify: production,
-});
+export function buildOptions({ production = false, outfile = "main.js" } = {}) {
+	return {
+		banner: { js: banner },
+		entryPoints: ["src/main.ts"],
+		bundle: true,
+		external: [
+			"obsidian",
+			"electron",
+			"@codemirror/autocomplete",
+			"@codemirror/collab",
+			"@codemirror/commands",
+			"@codemirror/language",
+			"@codemirror/lint",
+			"@codemirror/search",
+			"@codemirror/state",
+			"@codemirror/view",
+			"@lezer/common",
+			"@lezer/highlight",
+			"@lezer/lr",
+		],
+		format: "cjs",
+		target: "es2018",
+		logLevel: "info",
+		sourcemap: production ? false : "inline",
+		treeShaking: true,
+		plugins: [patchPdfjs],
+		outfile,
+		minify: production,
+	};
+}
 
-if (production) {
-	await context.rebuild();
-	await context.dispose();
-} else {
-	await context.watch();
+const isEntryPoint = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
+
+if (isEntryPoint) {
+	const production = process.argv[2] === "production";
+	const context = await esbuild.context(buildOptions({ production }));
+	if (production) {
+		await context.rebuild();
+		await context.dispose();
+	} else {
+		await context.watch();
+	}
 }

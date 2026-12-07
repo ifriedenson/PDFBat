@@ -8,9 +8,8 @@ import {
 	PDFString,
 	type PDFPage,
 } from "pdf-lib";
-import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
-import "./pdfjs";
-import { PdfOpError } from "./ops";
+import { getPdfjs } from "./pdfjs";
+import { asPdfReadError, PdfOpError } from "./ops";
 import { CanvasFactory, CanvasLike, dataUrlToBytes } from "./page-images";
 import { SRGB_IDENTIFIER, srgbProfile } from "./srgb";
 
@@ -85,6 +84,7 @@ async function openForRendering(
 ): Promise<RenderDocument> {
 	const factory = renderFactory(createCanvas);
 	try {
+		const { getDocument } = await getPdfjs();
 		const task = getDocument({
 			data: new Uint8Array(bytes),
 			isEvalSupported: false,
@@ -94,11 +94,7 @@ async function openForRendering(
 		});
 		return await task.promise;
 	} catch (error) {
-		const message = error instanceof Error ? error.message : String(error);
-		if (/password/i.test(message)) {
-			throw new PdfOpError("This PDF is password protected and cannot be read.");
-		}
-		throw new PdfOpError(`Could not read this PDF (${message}).`);
+		throw asPdfReadError(error, "Could not read this PDF");
 	}
 }
 

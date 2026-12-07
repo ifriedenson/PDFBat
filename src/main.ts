@@ -1,5 +1,6 @@
 import { Menu, Notice, Platform, Plugin, TAbstractFile, TFile, normalizePath } from "obsidian";
 import {
+	describePdfError,
 	PdfOpError,
 	Rotation,
 	countPages,
@@ -725,12 +726,12 @@ export default class PdfBatPlugin extends Plugin {
 	}
 
 	private fail(error: unknown): void {
-		const message = error instanceof Error ? error.message : String(error);
+		const message = describePdfError(error, this.app.workspace.getActiveFile()?.name);
 		if (error instanceof PdfOpError) {
 			new Notice(`PDFBat: ${message}`, 10000);
 		} else {
 			console.error("PDFBat:", error);
-			new Notice(`PDFBat: ${message}`, 10000);
+			new Notice(`PDFBat: ${message}`, 12000);
 		}
 	}
 
@@ -1783,8 +1784,8 @@ export default class PdfBatPlugin extends Plugin {
 	}
 
 	private noticeOcrFailure(error: unknown): void {
-		const message = error instanceof Error ? error.message : String(error);
-		new Notice(`PDFBat: ${message}`, 12000);
+		if (!(error instanceof PdfOpError)) console.error("PDFBat OCR:", error);
+		new Notice(`PDFBat: ${describePdfError(error, this.app.workspace.getActiveFile()?.name)}`, 12000);
 	}
 
 	private setupStatusBar(): void {

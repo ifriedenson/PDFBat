@@ -8,6 +8,63 @@ export class PdfOpError extends Error {
 	}
 }
 
+/**
+ * A failure inside PDFBat itself, not in the file the user opened. The message
+ * is deliberately fixed: minified bundle symbols must never reach the UI.
+ */
+export class PdfInternalError extends Error {
+	readonly cause: unknown;
+
+	constructor(cause: unknown) {
+		super("internal error in PDFBat (please report)");
+		this.name = "PdfInternalError";
+		this.cause = cause;
+	}
+}
+
+const INTERNAL_MESSAGE = /\b[A-Za-z_$][\w$]{0,3} is not (?:a function|defined|a constructor|iterable)\b/;
+
+/** True for runtime breakage (minified symbols, missing globals), not bad input. */
+export function isInternalPdfError(error: unknown): boolean {
+	if (error instanceof PdfInternalError) return true;
+	if (error instanceof TypeError || error instanceof ReferenceError || error instanceof RangeError) {
+		return true;
+	}
+	return INTERNAL_MESSAGE.test(error instanceof Error ? error.message : String(error));
+}
+
+function errorMessage(error: unknown): string {
+	return error instanceof Error ? error.message : String(error);
+}
+
+function errorName(error: unknown): string {
+	return error instanceof Error ? error.name : "";
+}
+
+/**
+ * Turn a failure from a PDF parser into a user-facing read error, or into
+ * PdfInternalError when the parser itself broke. `prefix` is the sentence the
+ * user should see before the parser's own explanation.
+ */
+export function asPdfReadError(error: unknown, prefix: string): Error {
+	const message = errorMessage(error);
+	if (errorName(error) === "PasswordException" || /password/i.test(message)) {
+		return new PdfOpError("This PDF is password protected and cannot be read.");
+	}
+	if (isInternalPdfError(error)) {
+		console.error("PDFBat: internal PDF parser failure", error);
+		return new PdfInternalError(error);
+	}
+	return new PdfOpError(`${prefix} (${message}).`);
+}
+
+/** The only message the UI should show for an internal failure. */
+export function describePdfError(error: unknown, fileName?: string | null): string {
+	if (error instanceof PdfOpError) return error.message;
+	console.error("PDFBat: internal PDF failure", error);
+	return `internal error in PDFBat (please report)${fileName ? ` while reading "${fileName}"` : ""}.`;
+}
+
 export type Rotation = 90 | 180 | 270;
 
 const MAX_PAGES = 100_000;
@@ -17,13 +74,13 @@ export async function loadPdf(bytes: Uint8Array): Promise<PDFDocument> {
 	try {
 		return await PDFDocument.load(bytes, { updateMetadata: false });
 	} catch (error) {
-		const message = error instanceof Error ? error.message : String(error);
+		const message = errorMessage(error);
 		if (/encrypt|password/i.test(message)) {
 			throw new PdfOpError(
 				"This PDF is password protected. PDFBat cannot decrypt or rewrite encrypted PDFs yet.",
 			);
 		}
-		throw new PdfOpError(`Could not read this file as a PDF (${message}).`);
+		throw asPdfReadError(error, "Could not read this file as a PDF");
 	}
 }
 

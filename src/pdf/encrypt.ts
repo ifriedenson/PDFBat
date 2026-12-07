@@ -1,5 +1,5 @@
 import { PDFDocument as EncryptingDocument } from "@cantoo/pdf-lib";
-import { PdfOpError } from "./ops";
+import { asPdfReadError, PdfOpError } from "./ops";
 import { openPdfDocument } from "./pdfjs";
 
 export type PrintPermission = "none" | "low" | "high";
@@ -149,7 +149,7 @@ export async function protectPdf(
 		if (/encrypt|password/i.test(message)) {
 			throw new PdfOpError("This PDF is already password protected.");
 		}
-		throw new PdfOpError(`Could not read this file as a PDF (${message}).`);
+		throw asPdfReadError(error, "Could not read this file as a PDF");
 	}
 	if (doc.isEncrypted) throw new PdfOpError("This PDF is already password protected.");
 	if (doc.getPageCount() === 0) throw new PdfOpError("This PDF has no pages.");

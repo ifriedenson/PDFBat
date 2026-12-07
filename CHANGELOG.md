@@ -3,6 +3,28 @@
 All notable changes to PDFBat. Every entry is a released version; the detailed
 capability contract lives in [docs/plan.md](docs/plan.md).
 
+## 0.22.1
+
+A patch for the shipped bundle: every PDF failed with “This PDF could not be inspected.
+Could not read this PDF (d0 is not a function)”.
+
+- **pdf.js is awaited before use.** pdfjs-dist 4.x's legacy `pdf.mjs` is a webpack async
+  module; esbuild's CommonJS conversion exposes its namespace as a Promise. The static
+  `getDocument` import was undefined, and the minifier named it `d0`. The bundle now
+  imports pdf.js for its global assignment and awaits `window.pdfjsLib` once; the panel,
+  text extraction, OCR, scan cleanup, PDF/A and layer flattening all use that resolved
+  namespace. Node tests had imported the ESM directly and missed the broken bundle path.
+- **Honest internal failures.** Any non-user-facing parser throw now shows “internal
+  error in PDFBat (please report) while reading \"file.pdf\"”; the original error and
+  stack go to the console. Malformed and encrypted files keep their named messages, and
+  no minified symbol reaches the UI.
+- **Bundle-level regression test.** `tests/bundle.test.ts` builds the production bundle,
+  executes it without Node globals beside a mocked `obsidian`, and opens a real text PDF
+  and a real image-only scanned PDF through the plugin panel. It also forces
+  `TypeError("d0 is not a function")` and checks the honest message names the file.
+- Three new tests; full suite 469 tests in 54 files. `main.js` is 3,582,105 bytes
+  (690 bytes larger), with no new dependency. The OCR asset is unchanged.
+
 ## 0.22.0
 
 One-click OCR installation, with the download pinned to the release asset and never

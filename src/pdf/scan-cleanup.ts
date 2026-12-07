@@ -1,10 +1,8 @@
 import { PDFDocument } from "pdf-lib";
 import { readProtection } from "./encrypt";
-import { PdfOpError, loadPdf } from "./ops";
+import { asPdfReadError, PdfOpError, loadPdf } from "./ops";
 import { CanvasFactory, CanvasLike, dataUrlToBytes } from "./page-images";
-import { PdfDocumentProxy } from "./pdfjs";
-import "../pdf/pdfjs";
-import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
+import { getPdfjs, type PdfDocumentProxy } from "./pdfjs";
 
 export interface ScanCleanupOptions {
 	deskew: boolean;
@@ -466,6 +464,7 @@ async function openForScan(
 	createCanvas: CanvasFactory,
 ): Promise<PdfDocumentProxy> {
 	try {
+		const { getDocument } = await getPdfjs();
 		const task = getDocument({
 			data: new Uint8Array(bytes),
 			isEvalSupported: false,
@@ -475,11 +474,7 @@ async function openForScan(
 		});
 		return (await task.promise) as unknown as PdfDocumentProxy;
 	} catch (error) {
-		const message = error instanceof Error ? error.message : String(error);
-		if (/password/i.test(message)) {
-			throw new PdfOpError("This PDF is password protected and cannot be read.");
-		}
-		throw new PdfOpError(`Could not read this PDF (${message}).`);
+		throw asPdfReadError(error, "Could not read this PDF");
 	}
 }
 

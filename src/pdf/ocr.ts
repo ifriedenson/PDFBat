@@ -1,11 +1,10 @@
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
-import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
+
 import { OEM, createWorker } from "tesseract.js";
 import { ExtractedText, extractPdfText } from "./extract";
 import { CanvasFactory, dataUrlToBytes } from "./page-images";
-import { PdfOpError } from "./ops";
-import "./pdfjs";
-import type { PdfDocumentProxy } from "./pdfjs";
+import { asPdfReadError, PdfOpError } from "./ops";
+import { getPdfjs, type PdfDocumentProxy } from "./pdfjs";
 
 export interface OcrAssets {
 	/** URL of tesseract.js's worker script (browser only). */
@@ -97,6 +96,7 @@ function renderCanvasFactory(createCanvas: CanvasFactory): {
 
 async function openForOcr(bytes: Uint8Array, createCanvas: CanvasFactory): Promise<PdfDocumentProxy> {
 	try {
+		const { getDocument } = await getPdfjs();
 		const task = getDocument({
 			data: new Uint8Array(bytes),
 			isEvalSupported: false,
@@ -106,11 +106,7 @@ async function openForOcr(bytes: Uint8Array, createCanvas: CanvasFactory): Promi
 		});
 		return (await task.promise) as unknown as PdfDocumentProxy;
 	} catch (error) {
-		const message = error instanceof Error ? error.message : String(error);
-		if (/password/i.test(message)) {
-			throw new PdfOpError("This PDF is password protected and cannot be read.");
-		}
-		throw new PdfOpError(`Could not read this PDF (${message}).`);
+		throw asPdfReadError(error, "Could not read this PDF");
 	}
 }
 

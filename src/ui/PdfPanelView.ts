@@ -1,6 +1,7 @@
 import { ItemView, TFile, WorkspaceLeaf } from "obsidian";
 import { ANNOTATION_COLORS, AnnotationColor, PdfAnnotationRecord } from "../pdf/annotate";
 import { METADATA_FIELDS } from "../pdf/metadata";
+import { describePdfError } from "../pdf/ops";
 import { OutlineEntry } from "../pdf/outline";
 import { PanelAnnotationGroup, PanelInfo, readPanelInfo } from "../pdf/panel";
 import { CanvasFactory, renderPageImages } from "../pdf/page-images";
@@ -107,7 +108,7 @@ export class PdfPanelView extends ItemView {
 			this.contentEl.createEl("h2", { text: file.name, cls: "pdfbat-panel-title" });
 			this.renderState(
 				"This PDF could not be read.",
-				error instanceof Error ? error.message : String(error),
+				describePdfError(error, file.name),
 				true,
 			);
 			return;
@@ -122,7 +123,7 @@ export class PdfPanelView extends ItemView {
 			this.contentEl.createEl("h2", { text: file.name, cls: "pdfbat-panel-title" });
 			this.renderState(
 				"This PDF could not be inspected.",
-				error instanceof Error ? error.message : String(error),
+				describePdfError(error, file.name),
 				true,
 			);
 			return;

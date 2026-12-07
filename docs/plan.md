@@ -19,7 +19,8 @@ Status: `shipped` means it works end to end in the current release and is covere
 tests on real PDF bytes. Every row is now either Implementable or Boundary; 0.21.0
 closed the last partial rows into one of those two verdicts. 0.22.0 adds the one-click
 OCR installer described under row 53, without changing any verdict or adding a partial
-row. A boundary row is never described as complete in the UI or the README.
+row. 0.22.1 fixes the shipped bundle's pdf.js initialization and changes no verdict.
+A boundary row is never described as complete in the UI or the README.
 
 ## Tier 1 - Page operations
 

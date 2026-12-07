@@ -1,7 +1,11 @@
 # PDFBat
 
 Acrobat-style PDF tools inside Obsidian, so the vault is the only place you need to be.
-Version 0.22.0 adds a one-click **Install OCR add-on** in PDFBat's settings and in the
+Version 0.22.1 fixes the shipped-bundle regression that made every PDF fail with
+“This PDF could not be inspected. Could not read this PDF (d0 is not a function)”.
+PDFBat now waits for pdf.js's async module namespace before parsing, and internal
+failures name the file instead of printing a minified symbol. Version 0.22.0 adds a
+one-click **Install OCR add-on** in PDFBat's settings and in the
 OCR command's missing-files dialog. It downloads only after that click, from PDFBat's
 own GitHub release; verifies the pinned SHA-256 and every file hash; and unpacks all 13
 entries through Obsidian's adapter. A zip already in the vault is the offline fallback,
@@ -718,7 +722,7 @@ explicitly from the release (or a vault zip) and is never fetched by the OCR com
 Push a tag that equals the version in `manifest.json` and `package.json`:
 
 ```bash
-git tag 0.22.0 && git push origin 0.22.0
+git tag 0.22.1 && git push origin 0.22.1
 ```
 
 GitHub Actions (`.github/workflows/release.yml`) typechecks, tests, builds, checks the
