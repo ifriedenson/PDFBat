@@ -33,7 +33,10 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          # Node 22 imports .wasm modules natively; the test-only
+          # page-validation-wasm PDF/A checker needs that. The plugin itself
+          # still runs inside Obsidian, not Node.
+          node-version: "22"
           cache: "npm"
 
       - name: Read the plugin version
