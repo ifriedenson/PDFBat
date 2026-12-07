@@ -1,15 +1,15 @@
 {
   "repository": "ifriedenson/PDFBat",
-  "tag": "0.16.0",
+  "tag": "0.17.0",
   "draft": false,
   "assets": [
     {
       "name": "main.js",
-      "size": 2362986
+      "size": 3027014
     },
     {
       "name": "manifest.json",
-      "size": 385
+      "size": 397
     },
     {
       "name": "SHA256SUMS",
@@ -22,5 +22,5 @@
   ],
   "unexpectedAssets": [],
   "problems": [],
-  "runUrl": "https://github.com/ifriedenson/PDFBat/actions/runs/47667239695"
+  "runUrl": "https://github.com/ifriedenson/PDFBat/actions/runs/47750580287"
 }
