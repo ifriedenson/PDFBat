@@ -4,12 +4,14 @@ import {
 	AnnotationColor,
 	MarkStyle,
 	PdfAnnotationRecord,
+	STAMP_ANNOTATION_PRESETS,
+	StampAnnotationPreset,
 	TextLineInfo,
 } from "../pdf/annotate";
 import { POSITION_LABELS, StampPosition } from "../pdf/stamp";
 import { createLabeledInput, createLabeledSelect } from "./controls";
 
-export type AnnotateMode = "text" | "note" | "freetext";
+export type AnnotateMode = "text" | "note" | "freetext" | "stamp";
 
 export type AnnotateValues =
 	| { kind: "text"; style: MarkStyle; color: AnnotationColor; note: string; lines: TextLineInfo[] }
@@ -24,6 +26,17 @@ export type AnnotateValues =
 			kind: "freetext";
 			page: number;
 			text: string;
+			color: AnnotationColor;
+			position: StampPosition;
+			width: number;
+			height: number;
+			fontSize: number;
+	  }
+	| {
+			kind: "stamp";
+			page: number;
+			text: string;
+			preset: StampAnnotationPreset;
 			color: AnnotationColor;
 			position: StampPosition;
 			width: number;
@@ -56,6 +69,9 @@ export class AnnotateModal extends Modal {
 	private boxPosition: StampPosition = "top-left";
 	private boxWidth = 200;
 	private boxHeight = 90;
+	private boxFontSize = 12;
+	private stampPreset: StampAnnotationPreset = "approved";
+	private stampText = STAMP_ANNOTATION_PRESETS.approved.label;
 	private selected = new Set<string>();
 	private bodyEl!: HTMLElement;
 	private errorEl!: HTMLElement;
@@ -105,15 +121,20 @@ export class AnnotateModal extends Modal {
 			choices: [
 				{ value: "text", label: "Mark text: highlight, underline or strike out" },
 				{ value: "note", label: "A sticky note at a position" },
-				{ value: "freetext", label: "A free text box" },
+				{ value: "freetext", label: "A free text annotation" },
+				{ value: "stamp", label: "A stamp annotation: Approved, Draft, Confidential\u2026" },
 			],
 		}).onchange = (event) => {
 			this.mode = (event.target as HTMLSelectElement).value as AnnotateMode;
+			if (this.mode === "stamp") {
+				this.stampText = STAMP_ANNOTATION_PRESETS[this.stampPreset].label;
+				this.color = STAMP_ANNOTATION_PRESETS[this.stampPreset].color;
+			}
 			this.render();
 		};
 
 		if (this.mode === "text") this.renderTextMode();
-		else this.renderBoxMode(this.mode === "note" ? "note" : "freetext");
+		else this.renderBoxMode(this.mode);
 	}
 
 	private renderTextMode(): void {
@@ -212,7 +233,7 @@ export class AnnotateModal extends Modal {
 		return `${line.page}:${line.index}`;
 	}
 
-	private renderBoxMode(kind: "note" | "freetext"): void {
+	private renderBoxMode(kind: "note" | "freetext" | "stamp"): void {
 		const grid = this.bodyEl.createDiv({ cls: "pdfbat-grid-fields" });
 		const pageInput = createLabeledInput(grid, {
 			label: "Page",
@@ -239,6 +260,22 @@ export class AnnotateModal extends Modal {
 			else this.boxPosition = value;
 		};
 
+		if (kind === "stamp") {
+			createLabeledSelect(grid, {
+				label: "Stamp",
+				value: this.stampPreset,
+				choices: (Object.keys(STAMP_ANNOTATION_PRESETS) as StampAnnotationPreset[]).map(
+					(preset) => ({ value: preset, label: STAMP_ANNOTATION_PRESETS[preset].label }),
+				),
+			}).onchange = (event) => {
+				this.stampPreset = (event.target as HTMLSelectElement).value as StampAnnotationPreset;
+				const preset = STAMP_ANNOTATION_PRESETS[this.stampPreset];
+				this.stampText = preset.label;
+				this.color = preset.color;
+				this.render();
+			};
+		}
+
 		createLabeledSelect(grid, {
 			label: "Colour",
 			value: this.color,
@@ -250,7 +287,7 @@ export class AnnotateModal extends Modal {
 			this.color = (event.target as HTMLSelectElement).value as AnnotationColor;
 		};
 
-		if (kind === "freetext") {
+		if (kind === "freetext" || kind === "stamp") {
 			const size = this.bodyEl.createDiv({ cls: "pdfbat-grid-fields" });
 			const width = createLabeledInput(size, {
 				label: "Width (pt)",
@@ -274,18 +311,42 @@ export class AnnotateModal extends Modal {
 			height.oninput = () => {
 				this.boxHeight = Math.min(400, Math.max(30, Number(height.value) || this.boxHeight));
 			};
+
+			if (kind === "freetext") {
+				const fontSize = createLabeledInput(size, {
+					label: "Text size (pt)",
+					type: "number",
+					value: this.boxFontSize,
+					min: 6,
+					max: 72,
+					step: 1,
+				});
+				fontSize.oninput = () => {
+					this.boxFontSize = Math.min(72, Math.max(6, Number(fontSize.value) || this.boxFontSize));
+				};
+			}
 		}
 
-		createLabeledInput(this.bodyEl, {
-			label: kind === "note" ? "Note text" : "Text box contents",
-			value: this.noteText,
-			placeholder: kind === "note" ? "Check this paragraph" : "Write here",
-			hint:
-				kind === "note"
-					? "A sticky note icon is placed at the chosen position."
-					: "Drawn with Helvetica, so standard Latin text only.",
-		}).oninput = (event) => {
-			this.noteText = (event.target as HTMLInputElement).value;
+		const textInput =
+			kind === "stamp"
+				? createLabeledInput(this.bodyEl, {
+						label: "Stamp text",
+						value: this.stampText,
+						placeholder: "APPROVED",
+						hint: "Drawn with Helvetica-Bold in a generated appearance; standard Latin text only.",
+					})
+				: createLabeledInput(this.bodyEl, {
+						label: kind === "note" ? "Note text" : "Text box contents",
+						value: this.noteText,
+						placeholder: kind === "note" ? "Check this paragraph" : "Write here",
+						hint:
+							kind === "note"
+								? "A sticky note icon is placed at the chosen position."
+								: "Drawn with Helvetica, so standard Latin text only.",
+					});
+		textInput.oninput = (event) => {
+			if (kind === "stamp") this.stampText = (event.target as HTMLInputElement).value;
+			else this.noteText = (event.target as HTMLInputElement).value;
 		};
 
 		this.renderExisting();
@@ -334,7 +395,7 @@ export class AnnotateModal extends Modal {
 				color: this.color,
 				position: this.notePosition,
 			});
-		} else {
+		} else if (this.mode === "freetext") {
 			if (this.noteText.trim().length === 0) {
 				this.errorEl.setText("Type the text box contents first.");
 				return;
@@ -343,6 +404,22 @@ export class AnnotateModal extends Modal {
 				kind: "freetext",
 				page: this.page,
 				text: this.noteText,
+				color: this.color,
+				position: this.boxPosition,
+				width: this.boxWidth,
+				height: this.boxHeight,
+				fontSize: this.boxFontSize,
+			});
+		} else {
+			if (this.stampText.trim().length === 0) {
+				this.errorEl.setText("Type the stamp text first.");
+				return;
+			}
+			this.options.onSubmit({
+				kind: "stamp",
+				page: this.page,
+				text: this.stampText,
+				preset: this.stampPreset,
 				color: this.color,
 				position: this.boxPosition,
 				width: this.boxWidth,

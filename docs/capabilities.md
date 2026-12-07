@@ -79,7 +79,7 @@ These rows are deliberately closed, not scheduled. Each names the concrete block
 
 ## Final boundary list
 
-`docs/plan.md` has **75 rows: 52 implementable and shipped, 0 partial, 23 boundary**.
+`docs/plan.md` has **76 rows: 53 implementable and shipped, 0 partial, 23 boundary**.
 The boundaries are deliberate caps, not a backlog. The ones a user is most likely to
 meet are:
 

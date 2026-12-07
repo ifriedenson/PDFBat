@@ -1,7 +1,18 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 import {
+	PDFDict,
+	PDFDocument,
+	PDFName,
+	PDFNumber,
+	PDFRawStream,
+	PDFRef,
+	StandardFonts,
+	decodePDFRawStream,
+	rgb,
+} from "pdf-lib";
+import {
+	addStampAnnotation,
 	addStickyNote,
 	addTextBox,
 	addTextMarks,
@@ -42,6 +53,26 @@ async function annotations(bytes: Uint8Array) {
 	}
 	await pdf.destroy();
 	return found;
+}
+
+async function firstAnnotationDict(bytes: Uint8Array): Promise<PDFDict> {
+	const doc = await PDFDocument.load(bytes);
+	const ref = doc.getPage(0).node.Annots()?.get(0);
+	const dict = doc.context.lookup(ref);
+	expect(dict).toBeInstanceOf(PDFDict);
+	return dict as PDFDict;
+}
+
+function appearanceText(doc: PDFDocument, dict: PDFDict): string {
+	const ap = dict.lookup(PDFName.of("AP"));
+	expect(ap).toBeInstanceOf(PDFDict);
+	if (!(ap instanceof PDFDict)) return "";
+	const normal = ap.lookup(PDFName.of("N"));
+	const ref = normal instanceof PDFRef ? normal : null;
+	const stream = ref ? doc.context.lookup(ref) : normal;
+	expect(stream).toBeInstanceOf(PDFRawStream);
+	if (!(stream instanceof PDFRawStream)) return "";
+	return new TextDecoder().decode(decodePDFRawStream(stream).decode());
 }
 
 function contentsOf(annotation: Record<string, unknown>): string {
@@ -168,10 +199,76 @@ describe("notes and text boxes", () => {
 		expect(doc.getPage(0).node.Annots()?.size()).toBe(1);
 	});
 
+	it("honours a chosen free text size in its default appearance", async () => {
+		const boxed = await addTextBox(
+			await textPdf(),
+			1,
+			{ x: 100, y: 400, width: 240, height: 100 },
+			"Larger note",
+			"green",
+			{ fontSize: 18 },
+		);
+		const doc = await PDFDocument.load(boxed);
+		const dict = await firstAnnotationDict(boxed);
+		const da = dict.lookup(PDFName.of("DA"));
+		expect(da?.toString()).toContain("/Helv 18 Tf");
+		expect(appearanceText(doc, dict)).toContain("/Helv 18 Tf");
+	});
+
+	it("adds a real stamp annotation with a standard name and appearance", async () => {
+		const source = await textPdf();
+		const before = hash(source);
+		const stamped = await addStampAnnotation(source, {
+			page: 1,
+			box: { x: 320, y: 500, width: 200, height: 70 },
+			text: "APPROVED",
+			preset: "approved",
+			color: "green",
+			opacity: 0.8,
+		});
+
+		const found = (await annotations(stamped)).find((annotation) => annotation.subtype === "Stamp");
+		expect(found).toBeDefined();
+		expect(contentsOf(found!)).toBe("APPROVED");
+		expect(found?.rect).toEqual([320, 500, 520, 570]);
+		expect(Array.from(found?.color as Uint8ClampedArray)).toEqual([166, 235, 115]);
+
+		const doc = await PDFDocument.load(stamped);
+		const dict = await firstAnnotationDict(stamped);
+		const name = dict.lookup(PDFName.of("Name"));
+		expect(name?.toString()).toBe("/Approved");
+		const opacity = dict.lookup(PDFName.of("CA"));
+		expect(opacity instanceof PDFNumber ? opacity.asNumber() : null).toBe(0.8);
+		const appearance = appearanceText(doc, dict);
+		expect(appearance).toContain("APPROVED");
+		expect(appearance).toContain("/HelvBold");
+		expect(hash(source)).toBe(before);
+	});
+
 	it("refuses empty note text", async () => {
 		await expect(addStickyNote(await textPdf(), 1, { x: 100, y: 100 }, "  ", "yellow")).rejects.toThrow(
 			/note/i,
 		);
+	});
+
+	it("refuses an empty stamp, a bad page and an impossible size", async () => {
+		const source = await textPdf();
+		const box = { x: 100, y: 100, width: 200, height: 60 };
+		await expect(
+			addStampAnnotation(source, { page: 1, box, text: "  ", preset: "draft", color: "pink" }),
+		).rejects.toThrow(/stamp text/i);
+		await expect(
+			addStampAnnotation(source, { page: 9, box, text: "DRAFT", preset: "draft", color: "pink" }),
+		).rejects.toThrow(/Page 9/);
+		await expect(
+			addStampAnnotation(source, {
+				page: 1,
+				box: { x: 100, y: 100, width: 40, height: 30 },
+				text: "CONFIDENTIAL",
+				preset: "confidential",
+				color: "blue",
+			}),
+		).rejects.toThrow(/too wide/i);
 	});
 });
 

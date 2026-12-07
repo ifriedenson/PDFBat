@@ -12,6 +12,27 @@ import { assertStandardFontText } from "./text";
 
 export type MarkStyle = "highlight" | "underline" | "strikeout";
 export type AnnotationColor = "yellow" | "green" | "pink" | "blue";
+export type StampAnnotationPreset =
+	| "approved"
+	| "draft"
+	| "confidential"
+	| "final"
+	| "reviewed"
+	| "for-comment"
+	| "custom";
+
+export const STAMP_ANNOTATION_PRESETS: Record<
+	StampAnnotationPreset,
+	{ label: string; name: string; color: AnnotationColor }
+> = {
+	approved: { label: "APPROVED", name: "Approved", color: "green" },
+	draft: { label: "DRAFT", name: "Draft", color: "pink" },
+	confidential: { label: "CONFIDENTIAL", name: "Confidential", color: "blue" },
+	final: { label: "FINAL", name: "Final", color: "green" },
+	reviewed: { label: "REVIEWED", name: "Approved", color: "yellow" },
+	"for-comment": { label: "FOR COMMENT", name: "ForComment", color: "pink" },
+	custom: { label: "CUSTOM", name: "", color: "yellow" },
+};
 
 export const ANNOTATION_COLORS: Record<AnnotationColor, { label: string; rgb: [number, number, number] }> = {
 	yellow: { label: "Yellow", rgb: [1, 0.93, 0.2] },
@@ -373,6 +394,11 @@ function wrapText(text: string, width: number, fontWidth: (s: string) => number)
 	return output;
 }
 
+export interface TextBoxOptions {
+	/** Point size, 6 to 72. Defaults to a size that fits the box height. */
+	fontSize?: number;
+}
+
 /** A free text box (FreeText annotation) with a generated appearance stream. */
 export async function addTextBox(
 	bytes: Uint8Array,
@@ -380,15 +406,22 @@ export async function addTextBox(
 	box: RectBox,
 	text: string,
 	color: AnnotationColor,
+	options: TextBoxOptions = {},
 ): Promise<Uint8Array> {
 	if (text.trim().length === 0) throw new PdfOpError("Type the text first.");
 	if (box.width <= 0 || box.height <= 0) throw new PdfOpError("The text box needs a width and height.");
+	if (
+		options.fontSize !== undefined &&
+		(!Number.isFinite(options.fontSize) || options.fontSize < 6 || options.fontSize > 72)
+	) {
+		throw new PdfOpError("The text size must be between 6 and 72 points.");
+	}
 	assertStandardFontText(text, "The text box");
 	const doc = await loadPdf(bytes);
 	if (page < 1 || page > doc.getPageCount()) throw new PdfOpError(`Page ${page} does not exist.`);
 
 	const font = await doc.embedFont(StandardFonts.Helvetica);
-	const size = Math.min(12, Math.max(8, Math.floor(box.height / 4)));
+	const size = options.fontSize ?? Math.min(12, Math.max(8, Math.floor(box.height / 4)));
 	const lines = wrapText(text, Math.max(10, box.width - 8), (value) =>
 		font.widthOfTextAtSize(value, size),
 	);
@@ -418,13 +451,133 @@ export async function addTextBox(
 		Rect: [box.x, box.y, box.x + box.width, box.y + box.height],
 		Contents: PDFString.of(text),
 		C: [red, green, blue],
-		DA: PDFString.of(`/Helv ${size} Tf 0 0 0 rg`),
+		DA: PDFString.of(`/Helv ${size} Tf ${red} ${green} ${blue} rg`),
 		F: 4,
 		T: PDFString.of("PDFBat"),
 		M: PDFString.of(pdfDate(new Date())),
 		AP: { N: appearanceRef },
 	});
 	doc.getPage(page - 1).node.addAnnot(doc.context.register(dict));
+	return doc.save();
+}
+
+export interface StampAnnotationOptions {
+	page: number;
+	box: RectBox;
+	text: string;
+	preset: StampAnnotationPreset;
+	color: AnnotationColor;
+	/** 0 to 1. Defaults to 1. */
+	opacity?: number;
+}
+
+/** A real Stamp annotation (Approved, Draft, ...) with a generated appearance. */
+export async function addStampAnnotation(
+	bytes: Uint8Array,
+	options: StampAnnotationOptions,
+): Promise<Uint8Array> {
+	const text = options.text.trim();
+	if (text.length === 0) throw new PdfOpError("Type the stamp text first.");
+	if (options.box.width <= 0 || options.box.height <= 0) {
+		throw new PdfOpError("The stamp needs a width and height.");
+	}
+	if (
+		options.opacity !== undefined &&
+		(!Number.isFinite(options.opacity) || options.opacity < 0 || options.opacity > 1)
+	) {
+		throw new PdfOpError("The stamp opacity must be between 0 and 1.");
+	}
+	assertStandardFontText(text, "The stamp text");
+	const doc = await loadPdf(bytes);
+	if (options.page < 1 || options.page > doc.getPageCount()) {
+		throw new PdfOpError(`Page ${options.page} does not exist.`);
+	}
+
+	const font = await doc.embedFont(StandardFonts.HelveticaBold);
+	const [red, green, blue] = ANNOTATION_COLORS[options.color].rgb;
+	const maxWidth = Math.max(10, options.box.width - 20);
+	const maxHeight = Math.max(10, options.box.height - 16);
+	let size = Math.min(48, Math.max(8, Math.floor(options.box.height * 0.34)));
+	let lines = wrapText(text, maxWidth, (value) => font.widthOfTextAtSize(value, size));
+	while (
+		size > 6 &&
+		(lines.some((line) => font.widthOfTextAtSize(line, size) > maxWidth) ||
+			lines.length * size * 1.15 > maxHeight)
+	) {
+		size -= 1;
+		lines = wrapText(text, maxWidth, (value) => font.widthOfTextAtSize(value, size));
+	}
+	if (lines.some((line) => font.widthOfTextAtSize(line, size) > maxWidth)) {
+		throw new PdfOpError("The stamp text is too wide for this box.");
+	}
+	if (lines.length * size * 1.15 > maxHeight) {
+		throw new PdfOpError("The stamp text is too tall for this box.");
+	}
+
+	const opacity = options.opacity ?? 1;
+	const leading = size * 1.15;
+	const total = lines.length * leading;
+	const startY = options.box.height / 2 + total / 2 - size * 0.85;
+	const inset = 5;
+	const content = [
+		"q",
+		...(opacity < 1 ? ["/GS0 gs"] : []),
+		`${red} ${green} ${blue} RG`,
+		"1.5 w",
+		`2 2 ${Math.max(1, options.box.width - 4).toFixed(2)} ${Math.max(1, options.box.height - 4).toFixed(2)} re S`,
+		"0.5 w",
+		`${inset} ${inset} ${Math.max(1, options.box.width - inset * 2).toFixed(2)} ${Math.max(1, options.box.height - inset * 2).toFixed(2)} re S`,
+		"BT",
+		`/HelvBold ${size} Tf`,
+		`${red} ${green} ${blue} rg`,
+		...lines.map((line, index) => {
+			const x = Math.max(4, (options.box.width - font.widthOfTextAtSize(line, size)) / 2);
+			const y = startY - index * leading;
+			return `1 0 0 1 ${x.toFixed(2)} ${y.toFixed(2)} Tm (${escapePdfText(line)}) Tj`;
+		}),
+		"ET",
+		"Q",
+	].join("\n");
+
+	const appearance = doc.context.stream(content, {
+		Type: "XObject",
+		Subtype: "Form",
+		BBox: [0, 0, options.box.width, options.box.height],
+		Resources: {
+			Font: { HelvBold: font.ref },
+			...(opacity < 1
+				? {
+						ExtGState: {
+							GS0: doc.context.register(
+								doc.context.obj({ Type: "ExtGState", ca: opacity, CA: opacity }),
+							),
+						},
+					}
+				: {}),
+		},
+	});
+	const appearanceRef = doc.context.register(appearance);
+
+	const preset = STAMP_ANNOTATION_PRESETS[options.preset];
+	const dict = doc.context.obj({
+		Type: PDFName.of("Annot"),
+		Subtype: PDFName.of("Stamp"),
+		...(preset.name ? { Name: PDFName.of(preset.name) } : {}),
+		Rect: [
+			options.box.x,
+			options.box.y,
+			options.box.x + options.box.width,
+			options.box.y + options.box.height,
+		],
+		Contents: PDFString.of(text),
+		C: [red, green, blue],
+		CA: opacity,
+		F: 4,
+		T: PDFString.of("PDFBat"),
+		M: PDFString.of(pdfDate(new Date())),
+		AP: { N: appearanceRef },
+	});
+	doc.getPage(options.page - 1).node.addAnnot(doc.context.register(dict));
 	return doc.save();
 }
 

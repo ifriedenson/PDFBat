@@ -1,7 +1,10 @@
 # PDFBat
 
 Acrobat-style PDF tools inside Obsidian, so the vault is the only place you need to be.
-Version 0.22.1 fixes the shipped-bundle regression that made every PDF fail with
+Version 0.23.0 adds **free-text annotations with a chosen 6–72 pt text size** and
+**Stamp annotations** (Approved, Draft, Confidential, Final, Reviewed, For comment or a
+custom label) with a generated appearance at a chosen page position. Version 0.22.1
+fixes the shipped-bundle regression that made every PDF fail with
 “This PDF could not be inspected. Could not read this PDF (d0 is not a function)”.
 PDFBat now waits for pdf.js's async module namespace before parsing, and internal
 failures name the file instead of printing a minified symbol. Version 0.22.0 adds a
@@ -278,9 +281,10 @@ Everyday document jobs:
   prints real page numbers, not 1 on page 2).
 - **Highlight or annotate** - tick whole lines from the text layer (no unreliable drag
   selection), then highlight, underline or strike out in yellow, green, pink or blue with
-  an optional note. Sticky notes and free text boxes can be placed by position, and the
-  dialog lists annotations the file already has. Marks are real PDF annotations in a new
-  copy.
+  an optional note. Sticky notes, free text annotations with a chosen text size, and stamp
+  annotations (Approved, Draft, Confidential, Final, Reviewed, For comment or custom) can
+  be placed by position, and the dialog lists annotations the file already has. Marks are
+  real PDF annotations in a new copy.
 - **Search PDFs in a folder** - recursively search every PDF under a folder path for a
   term, with match-case and whole-word switches. Results are grouped by file with page
   numbers and open the matching page. Runs are capped at 10, 25, 50 or all PDFs (default
@@ -626,7 +630,7 @@ These are the honest limits of what ships today; the reasons are in
 
 ## What it can't do yet
 
-This is the final capability statement in [docs/plan.md](docs/plan.md): **75 rows, 52
+This is the final capability statement in [docs/plan.md](docs/plan.md): **76 rows, 53
 implementable and shipped, 0 partial, 23 boundary** (two of those closed as **never-do**).
 There is no remaining backlog disguised as a partial feature. The boundaries name a
 concrete loss: image-only PDF/A rather than PDF/X (row 37), one-line text editing
@@ -722,7 +726,7 @@ explicitly from the release (or a vault zip) and is never fetched by the OCR com
 Push a tag that equals the version in `manifest.json` and `package.json`:
 
 ```bash
-git tag 0.22.1 && git push origin 0.22.1
+git tag 0.23.0 && git push origin 0.23.0
 ```
 
 GitHub Actions (`.github/workflows/release.yml`) typechecks, tests, builds, checks the

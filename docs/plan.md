@@ -20,7 +20,8 @@ tests on real PDF bytes. Every row is now either Implementable or Boundary; 0.21
 closed the last partial rows into one of those two verdicts. 0.22.0 adds the one-click
 OCR installer described under row 53, without changing any verdict or adding a partial
 row. 0.22.1 fixes the shipped bundle's pdf.js initialization and changes no verdict.
-A boundary row is never described as complete in the UI or the README.
+0.23.0 adds a chosen FreeText size and real Stamp annotations, again without changing a
+verdict. A boundary row is never described as complete in the UI or the README.
 
 ## Tier 1 - Page operations
 
@@ -54,8 +55,9 @@ A boundary row is never described as complete in the UI or the README.
 
 | # | Capability | Verdict | Status | Why / caveat |
 |---|---|---|---|---|
-| 10 | Add highlights, sticky notes and text boxes | Implementable | shipped (0.10.0) | Text is picked per line from the pdf.js text layer (not by drag), then written as real Highlight/Underline/StrikeOut annotations with rects, quad points, one of four colours and an optional note. Sticky notes and FreeText boxes with a generated appearance are written too, and existing annotations are listed in the dialog. |
+| 10 | Add highlights, sticky notes and text boxes | Implementable | shipped (0.10.0; text size 0.23.0) | Text is picked per line from the pdf.js text layer (not by drag), then written as real Highlight/Underline/StrikeOut annotations with rects, quad points, one of four colours and an optional note. Sticky notes and FreeText boxes with a generated appearance are written too, and existing annotations are listed in the dialog. 0.23.0 adds a chosen 6-72 pt text size, used by both the generated appearance and `/DA`. |
 | 11 | Edit or delete annotations made elsewhere | Boundary | boundary (0.18.0) | Any markup annotation (Ink, Square, Circle, Line, Highlight, Underline, StrikeOut, Text, Link) can be duplicated and restyled (colour, opacity, stroke width) or moved in the page's z-order; the stale /AP is dropped so the reader regenerates the look. FreeText and Stamp keep a fixed appearance and are refused by name, and arbitrary deletion is limited to links. Final: fixed-appearance annotations cannot be restyled without their original appearance streams, and arbitrary deletion would silently change other authors' markup, so PDFBat refuses it. |
+| 76 | Stamp annotations | Implementable | shipped (0.23.0) | Writes a real `/Stamp` annotation with a generated double-border appearance in Helvetica-Bold. Presets Approved, Draft, Confidential, Final, Reviewed and For comment set a standard `/Name` and a default colour; custom text is allowed. The label is sized to fit its box, opacity goes to `/CA` and the appearance's graphics state, and the annotation can be selected, moved, hidden or flattened like any other. It is not a bitmap stamp and not a digital signature; use row 19 for image stamps and watermarks. |
 | 12 | Flatten annotations into page content | Implementable | shipped (0.11.0) | Highlights, underlines and strike-outs are redrawn from their quad points and colour; every other annotation is embedded from its /AP /N appearance stream with its /BBox and /Matrix fitted into /Rect, then removed from /Annots. Files containing a sticky note, a link or any other annotation with no drawable appearance are refused whole, so nothing is silently lost. |
 | 13 | True redaction (remove the text under a black box) | Implementable | shipped (0.17.0) | The page content stream is tokenised, each shown string is decoded through its font's /ToUnicode CMap or the simple-font encoding, and only the matched glyph codes are cut before the stream is written back to the same object, so the old text is not reserialised as an orphan. Matching Info fields, the XMP packet and annotation text are scrubbed. The result is proven by re-extracting every targeted page with pdf.js and scanning the output bytes for the target. Fonts with no usable glyph map are refused, text drawn as images or vector outlines is untouched, and encrypted inputs are refused. |
 | 14 | Fill existing AcroForm fields | Implementable | shipped (0.2.0; expanded 0.8.0) | The field model is read from pdf.js's annotation layer, not hand-parsed AcroForm dictionaries: text, date, checkbox, radio group, dropdown, list box, push button and signature, with required and read-only flags, current values and options. pdf-lib writes the values. Fields declaring AFNumber_Format or AFDate_Format(Ex) are validated in the dialog, and a live count shows how many editable fields are filled. |
@@ -129,10 +131,10 @@ A boundary row is never described as complete in the UI or the README.
 
 ## Counts
 
-- **Implementable: 52** (page operations, annotations, ink and shapes, stamps, metadata and initial view, redaction, protection, labels, bookmarks, attachments, comment browser, annotation layers, links, imposition, creation and export, cleanup, comparison, split rules, range merge, transitions, layers, 3D/portfolio inspection, scan cleanup, page rendering, study notes, search, the panel, packaging and reachability)
+- **Implementable: 53** (page operations, annotations, ink and shapes, stamps, metadata and initial view, redaction, protection, labels, bookmarks, attachments, comment browser, annotation layers, links, imposition, creation and export, cleanup, comparison, split rules, range merge, transitions, layers, 3D/portfolio inspection, scan cleanup, page rendering, study notes, search, the panel, packaging and reachability)
 - **Partial: 0**
 - **Boundary: 23** (2 of them are closed as **never-do**: rows 23 and 39)
-- 75 rows in total.
+- 76 rows in total.
 
 ## Named refusals
 
@@ -153,6 +155,15 @@ The UI must refuse them with one of these sentences rather than failing obscurel
 Every shipped operation works on PDF bytes, writes a **new** file next to the original
 with a collision suffix (nothing is ever overwritten) and is covered by tests on real
 PDF bytes, including a SHA-256 check that the source file is unchanged.
+
+### 0.23.0 - free-text and stamp annotations (rows 10, 76)
+
+`src/pdf/annotate.ts` now takes a chosen 6-72 pt size for a FreeText annotation, used by
+both its generated appearance and `/DA`, and writes a real `/Stamp` annotation with a
+generated double-border appearance. Approved, Draft, Confidential, Final, Reviewed and
+For comment presets set the standard `/Name` and a default colour; custom text is
+allowed. Both are integrated into **Highlight or annotate** and tested through pdf.js
+and the appearance stream.
 
 ### 0.21.0 - the final surface (rows 9, 16, 70-75)
 

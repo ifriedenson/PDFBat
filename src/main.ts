@@ -22,6 +22,7 @@ import {
 import { StampOptions, pageGeometry, stampPages, todayISO } from "./pdf/stamp";
 import { cropPages } from "./pdf/crop";
 import {
+	addStampAnnotation,
 	addStickyNote,
 	addTextBox,
 	addTextMarks,
@@ -997,7 +998,19 @@ export default class PdfBatPlugin extends Plugin {
 					values.width,
 					values.height,
 				);
-				output = await addTextBox(bytes, values.page, box, values.text, values.color);
+				output =
+					values.kind === "freetext"
+						? await addTextBox(bytes, values.page, box, values.text, values.color, {
+								fontSize: values.fontSize,
+							})
+						: await addStampAnnotation(bytes, {
+								page: values.page,
+								box,
+								text: values.text,
+								preset: values.preset,
+								color: values.color,
+							});
+				label = values.kind === "stamp" ? "stamped" : "annotated";
 			}
 
 			const saved = await this.saveNextTo(this.folderOf(file), file.basename, label, output);

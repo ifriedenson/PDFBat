@@ -3,6 +3,26 @@
 All notable changes to PDFBat. Every entry is a released version; the detailed
 capability contract lives in [docs/plan.md](docs/plan.md).
 
+## 0.23.0
+
+Free-text and stamp annotations.
+
+- **Free text size.** A FreeText annotation takes a chosen 6 to 72 pt size, and both its
+  generated appearance and `/DA` use that size and the chosen colour.
+- **Stamp annotations.** “Highlight or annotate” writes a real `/Stamp` annotation with
+  Approved, Draft, Confidential, Final, Reviewed, For comment or custom text. The preset
+  sets the standard `/Name` and a default colour, the label is centred in a double border
+  in Helvetica-Bold, its size shrinks to fit, and opacity goes to `/CA` and the
+  appearance's graphics state. It remains a selectable, movable annotation, and flatten
+  can burn it into the page.
+- **Tests.** pdf.js reads a stamp back with its subtype, contents, rect, colour, `/Name`,
+  `/CA` and appearance; FreeText size is checked in `/DA` and the appearance; empty
+  stamps, missing pages and text too wide for the box are refused. Three new tests; full
+  suite 472 tests in 54 files.
+- Version 0.23.0, no new dependency. `main.js` is 3,586,231 bytes (4,126 bytes larger
+  than 0.22.1); the OCR asset is unchanged. FreeText and Stamp restyling is still refused
+  because their look is a fixed appearance stream.
+
 ## 0.22.1
 
 A patch for the shipped bundle: every PDF failed with “This PDF could not be inspected.
