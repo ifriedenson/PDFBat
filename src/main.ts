@@ -100,6 +100,35 @@ import {
 	readDocumentProperties,
 	writeDocumentProperties,
 } from "./pdf/document-view";
+import { InkPage, addInk } from "./pdf/ink";
+import { EditableTextLine, listEditableLines, replaceTextLine } from "./pdf/text-edit";
+import {
+	VaultComment,
+	commentsMarkdown,
+	readVaultComments,
+} from "./pdf/vault-comments";
+import {
+	AnnotationToolAction,
+	AnnotationToolsModal,
+} from "./ui/AnnotationToolsModal";
+import {
+	duplicateAnnotations,
+	listAnnotations,
+	reorderAnnotations,
+	restyleAnnotations,
+} from "./pdf/annotation-ops";
+import {
+	addFormFields,
+	listFields,
+	renameField,
+	reorderFields,
+} from "./pdf/form-create";
+import { LinkPlan, LinksModal } from "./ui/LinksModal";
+import { addLink, deleteLinks, editLink, readLinks } from "./pdf/links";
+import { FormBuilderModal, FormPlan } from "./ui/FormBuilderModal";
+import { CommentsBrowserModal } from "./ui/CommentsBrowserModal";
+import { TextEditModal } from "./ui/TextEditModal";
+import { InkModal } from "./ui/InkModal";
 import { ImagesToPdfModal, ImagesToPdfValues } from "./ui/ImagesToPdfModal";
 import { ExtractImagesModal, ExtractImagesValues } from "./ui/ExtractImagesModal";
 import { MetadataModal } from "./ui/MetadataModal";
@@ -316,6 +345,36 @@ export default class PdfBatPlugin extends Plugin {
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.editProperties(file)),
 		});
 		this.addCommand({
+			id: "pdfbat-ink",
+			name: "Draw on a page",
+			callback: () => void this.withPdf(this.activePdf(), (file) => this.drawOnPage(file)),
+		});
+		this.addCommand({
+			id: "pdfbat-text-edit",
+			name: "Edit text in place",
+			callback: () => void this.withPdf(this.activePdf(), (file) => this.editText(file)),
+		});
+		this.addCommand({
+			id: "pdfbat-comments",
+			name: "Browse comments across the vault",
+			callback: () => void this.browseComments(),
+		});
+		this.addCommand({
+			id: "pdfbat-annotation-tools",
+			name: "Duplicate, layer and restyle annotations",
+			callback: () => void this.withPdf(this.activePdf(), (file) => this.openAnnotationTools(file)),
+		});
+		this.addCommand({
+			id: "pdfbat-form-builder",
+			name: "Create and arrange form fields",
+			callback: () => void this.withPdf(this.activePdf(), (file) => this.openFormBuilder(file)),
+		});
+		this.addCommand({
+			id: "pdfbat-links",
+			name: "Add or edit links",
+			callback: () => void this.withPdf(this.activePdf(), (file) => this.openLinks(file)),
+		});
+		this.addCommand({
 			id: "pdfbat-panel",
 			name: "Open the PDF panel",
 			callback: () => void this.openPanel(),
@@ -393,6 +452,11 @@ export default class PdfBatPlugin extends Plugin {
 					["Edit page labels\u2026", () => void this.editPageLabels(file)],
 					["Edit bookmarks\u2026", () => void this.editBookmarks(file)],
 					["Manage attachments\u2026", () => void this.manageAttachments(file)],
+					["Draw on a page\u2026", () => void this.drawOnPage(file)],
+					["Edit text in place\u2026", () => void this.editText(file)],
+					["Duplicate, layer and restyle annotations\u2026", () => void this.openAnnotationTools(file)],
+					["Create and arrange form fields\u2026", () => void this.openFormBuilder(file)],
+					["Add or edit links\u2026", () => void this.openLinks(file)],
 				];
 				for (const [title, onClick] of pageItems) {
 					menu.addItem((item) =>
@@ -1584,6 +1648,24 @@ export default class PdfBatPlugin extends Plugin {
 			case "properties":
 				void this.editProperties(file);
 				break;
+			case "ink":
+				void this.drawOnPage(file);
+				break;
+			case "text-edit":
+				void this.editText(file);
+				break;
+			case "comments":
+				void this.browseComments();
+				break;
+			case "annotation-tools":
+				void this.openAnnotationTools(file);
+				break;
+			case "form-builder":
+				void this.openFormBuilder(file);
+				break;
+			case "links":
+				void this.openLinks(file);
+				break;
 		}
 	}
 
@@ -2440,6 +2522,352 @@ export default class PdfBatPlugin extends Plugin {
 				output,
 			);
 			new Notice(`PDFBat: updated properties and initial view in ${saved.name}.`);
+			await this.open(saved);
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async drawOnPage(file: TFile): Promise<void> {
+		try {
+			const bytes = await this.bytes(file);
+			const pageCount = await countPages(bytes);
+			new InkModal(this.app, {
+				fileName: file.name,
+				pageCount,
+				bytes,
+				onSubmit: (pages) => void this.saveInk(file, bytes, pages),
+			}).open();
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async saveInk(
+		file: TFile,
+		bytes: Uint8Array,
+		pages: InkPage[],
+	): Promise<void> {
+		try {
+			const marks = pages.reduce(
+				(sum, page) => sum + page.strokes.length + page.shapes.length,
+				0,
+			);
+			if (marks === 0) {
+				new Notice("PDFBat: nothing was drawn, so nothing was written.");
+				return;
+			}
+			const output = await addInk(bytes, pages);
+			const saved = await this.saveNextTo(
+				this.folderOf(file),
+				file.basename,
+				"ink",
+				output,
+			);
+			const touched = pages.filter(
+				(page) => page.strokes.length > 0 || page.shapes.length > 0,
+			).length;
+			new Notice(
+				`PDFBat: wrote ${marks} ink/shape mark${marks === 1 ? "" : "s"} on ${touched} page${
+					touched === 1 ? "" : "s"
+				} into ${saved.name}.`,
+			);
+			await this.open(saved);
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async editText(file: TFile): Promise<void> {
+		try {
+			const bytes = await this.bytes(file);
+			const lines = await listEditableLines(bytes);
+			if (lines.length === 0) {
+				new Notice(
+					"PDFBat: this PDF has no text layer, so there is no line to rewrite. Editing text does not work on scans.",
+					10000,
+				);
+				return;
+			}
+			new TextEditModal(this.app, {
+				fileName: file.name,
+				lines,
+				onPick: (line, replacement) => void this.replaceLine(file, bytes, line, replacement),
+			}).open();
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async replaceLine(
+		file: TFile,
+		bytes: Uint8Array,
+		line: EditableTextLine,
+		replacement: string,
+	): Promise<void> {
+		try {
+			const output = await replaceTextLine(
+				bytes,
+				line.page,
+				line.text,
+				line.occurrence,
+				replacement,
+			);
+			const saved = await this.saveNextTo(
+				this.folderOf(file),
+				file.basename,
+				"edited",
+				output,
+			);
+			new Notice(
+				`PDFBat: replaced "${line.text}" with "${replacement}" on page ${line.page}. Created ${saved.name}.`,
+				10000,
+			);
+			await this.open(saved);
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async browseComments(): Promise<void> {
+		try {
+			const files = this.pdfFiles();
+			if (files.length === 0) {
+				new Notice("PDFBat: there are no PDFs in this vault to read comments from.");
+				return;
+			}
+			const progress = new Notice(
+				`PDFBat: reading comments from ${files.length} PDF file${files.length === 1 ? "" : "s"}\u2026`,
+				0,
+			);
+			const comments: VaultComment[] = [];
+			const failed: Array<{ path: string; error: string }> = [];
+			let done = 0;
+			for (const candidate of files) {
+				try {
+					const result = await readVaultComments([
+						{ path: candidate.path, bytes: await this.bytes(candidate) },
+					]);
+					comments.push(...result.comments);
+					failed.push(...result.failed);
+				} catch (error) {
+					failed.push({
+						path: candidate.path,
+						error: error instanceof Error ? error.message : String(error),
+					});
+				}
+				done += 1;
+				progress.setMessage(
+					`PDFBat: read comments from ${done} of ${files.length} PDFs\u2026`,
+				);
+			}
+			progress.hide();
+			new CommentsBrowserModal(this.app, {
+				comments,
+				failed,
+				onOpen: (path, page) => void this.openPdfPage(path, page),
+				onExport: (filtered) => void this.exportComments(filtered),
+			}).open();
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async openPdfPage(path: string, page: number): Promise<void> {
+		try {
+			await this.app.workspace.openLinkText(`${path}#page=${page}`, "", false);
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async exportComments(comments: VaultComment[]): Promise<void> {
+		try {
+			const active = this.activePdf();
+			const fileCount = new Set(comments.map((comment) => comment.filePath)).size;
+			const markdown = commentsMarkdown(
+				comments,
+				`${comments.length} comment${comments.length === 1 ? "" : "s"} across ${fileCount} file${
+					fileCount === 1 ? "" : "s"
+				}, ${new Date().toISOString().slice(0, 10)}`,
+			);
+			const saved = await this.saveMarkdownNextTo(
+				active ? this.folderOf(active) : "",
+				active ? active.basename : "Vault",
+				"comments",
+				markdown,
+			);
+			new Notice(`PDFBat: wrote ${saved.name}`);
+			await this.open(saved);
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async openAnnotationTools(file: TFile): Promise<void> {
+		try {
+			const bytes = await this.bytes(file);
+			const annotations = await listAnnotations(bytes);
+			if (annotations.length === 0) {
+				new Notice("PDFBat: this PDF has no annotations to copy, layer or restyle.");
+				return;
+			}
+			new AnnotationToolsModal(this.app, {
+				fileName: file.name,
+				annotations,
+				onApply: (action) => void this.applyAnnotationAction(file, bytes, action),
+			}).open();
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async applyAnnotationAction(
+		file: TFile,
+		bytes: Uint8Array,
+		action: AnnotationToolAction,
+	): Promise<void> {
+		try {
+			let output: Uint8Array;
+			let label: string;
+			let message: string;
+			if (action.kind === "duplicate") {
+				const result = await duplicateAnnotations(bytes, action.selectors, action.offset);
+				output = result.bytes;
+				label = "annotations";
+				message = `duplicated ${result.count} annotation${result.count === 1 ? "" : "s"}`;
+			} else if (action.kind === "reorder") {
+				output = await reorderAnnotations(bytes, action.selector, action.direction);
+				label = "layered";
+				message = `moved one annotation ${action.direction} in the page's z-order`;
+			} else {
+				output = await restyleAnnotations(bytes, action.selectors, action.style);
+				label = "restyled";
+				message = `restyled ${action.selectors.length} annotation${
+					action.selectors.length === 1 ? "" : "s"
+				}`;
+			}
+			const saved = await this.saveNextTo(
+				this.folderOf(file),
+				file.basename,
+				label,
+				output,
+			);
+			new Notice(`PDFBat: ${message}. Created ${saved.name}.`);
+			await this.open(saved);
+			void this.openAnnotationTools(saved);
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async openFormBuilder(file: TFile): Promise<void> {
+		try {
+			const bytes = await this.bytes(file);
+			const [pageCount, fields] = await Promise.all([
+				countPages(bytes),
+				listFields(bytes),
+			]);
+			new FormBuilderModal(this.app, {
+				fileName: file.name,
+				pageCount,
+				fields,
+				onSubmit: (plan) => void this.applyFormPlan(file, bytes, plan),
+			}).open();
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async applyFormPlan(
+		file: TFile,
+		bytes: Uint8Array,
+		plan: FormPlan,
+	): Promise<void> {
+		try {
+			let output = bytes;
+			for (const rename of plan.renames) {
+				output = await renameField(output, rename.from, rename.to);
+			}
+			if (plan.added.length > 0) output = await addFormFields(output, plan.added);
+			if (plan.order.length > 0) {
+				const current = await listFields(output);
+				const names = current.map((field) => field.name);
+				const wanted = plan.order.filter((name) => names.includes(name));
+				const rest = names.filter((name) => !wanted.includes(name));
+				const complete = [...wanted, ...rest];
+				if (complete.length === names.length) {
+					output = await reorderFields(output, complete);
+				}
+			}
+			const saved = await this.saveNextTo(
+				this.folderOf(file),
+				file.basename,
+				"form",
+				output,
+			);
+			new Notice(
+				`PDFBat: ${plan.added.length} field${plan.added.length === 1 ? "" : "s"} added, ${
+					plan.renames.length
+				} renamed. Created ${saved.name}.`,
+				10000,
+			);
+			await this.open(saved);
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async openLinks(file: TFile): Promise<void> {
+		try {
+			const bytes = await this.bytes(file);
+			const [pageCount, links, textLines] = await Promise.all([
+				countPages(bytes),
+				readLinks(bytes),
+				readTextLines(bytes),
+			]);
+			new LinksModal(this.app, {
+				fileName: file.name,
+				pageCount,
+				links,
+				lines: textLines.map((line) => ({
+					page: line.page,
+					text: line.text,
+					rect: line.rect,
+				})),
+				onApply: (plan) => void this.applyLinkPlan(file, bytes, plan),
+			}).open();
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async applyLinkPlan(
+		file: TFile,
+		bytes: Uint8Array,
+		plan: LinkPlan,
+	): Promise<void> {
+		try {
+			let output = bytes;
+			for (const edit of plan.edit) {
+				output = await editLink(output, edit.page, edit.index, edit.target);
+			}
+			if (plan.delete.length > 0) output = await deleteLinks(output, plan.delete);
+			for (const add of plan.add) {
+				output = await addLink(output, add.page, add.rect, add.target);
+			}
+			const saved = await this.saveNextTo(
+				this.folderOf(file),
+				file.basename,
+				"links",
+				output,
+			);
+			new Notice(
+				`PDFBat: ${plan.add.length} link${plan.add.length === 1 ? "" : "s"} added, ${
+					plan.edit.length
+				} edited, ${plan.delete.length} deleted. Created ${saved.name}.`,
+				10000,
+			);
 			await this.open(saved);
 		} catch (error) {
 			this.fail(error);

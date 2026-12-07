@@ -64,6 +64,21 @@ export const RIBBON_GROUPS: RibbonGroup[] = [
 		],
 	},
 	{
+		title: "Markup",
+		items: [
+			{ commandId: "pdfbat-ink", label: "Draw on a page", target: "ink" },
+			{ commandId: "pdfbat-text-edit", label: "Edit text in place", target: "text-edit" },
+			{ commandId: "pdfbat-comments", label: "Browse comments across the vault", target: "comments" },
+			{
+				commandId: "pdfbat-annotation-tools",
+				label: "Duplicate, layer and restyle annotations",
+				target: "annotation-tools",
+			},
+			{ commandId: "pdfbat-form-builder", label: "Create and arrange form fields", target: "form-builder" },
+			{ commandId: "pdfbat-links", label: "Add or edit links", target: "links" },
+		],
+	},
+	{
 		title: "Finish",
 		items: [
 			{ commandId: "pdfbat-form-fill", label: "Fill form fields", target: "form-fill" },

@@ -171,9 +171,10 @@ describe("panel actions", () => {
 			"Convert",
 			"Finish",
 			"Document",
+			"Markup",
 		]);
 		const actions = PANEL_ACTION_GROUPS.flatMap((group) => group.actions);
-		expect(actions).toHaveLength(27);
+		expect(actions).toHaveLength(33);
 		expect(new Set(actions.map((action) => action.id)).size).toBe(actions.length);
 		for (const action of actions) {
 			expect(action.label.trim().length).toBeGreaterThan(0);
@@ -194,6 +195,7 @@ describe("panel actions", () => {
 				"attachments",
 				"properties",
 			],
+			["ink", "text-edit", "comments", "annotation-tools", "form-builder", "links"],
 		]);
 	});
 });

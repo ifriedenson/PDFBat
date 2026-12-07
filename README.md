@@ -1,11 +1,14 @@
 # PDFBat
 
 Acrobat-style PDF tools inside Obsidian, so the vault is the only place you need to be.
-Version 0.17.0 adds **document structure and safety**: **true redaction that removes the
-glyphs and proves it by re-extracting the page**, **AES-256 password protection with
-print/copy/modify permissions**, **a measured size reduction with image downsampling and
-unused-object removal**, **page labels**, **real bookmark editing**, **attachments**, and
-**document properties with an initial view**. It also ships **tier 1 page operations**
+Version 0.18.0 adds **markup and editing**: a **pen/highlighter/shape canvas that writes
+real ink annotations**, **one-line text editing where the font and width allow it (with
+the exact reason when they do not)**, a **vault-wide comment browser with filters and a
+review-note export**, **annotation copy/layer/restyle tools**, **form field creation with
+rename and reorder**, and **internal and web links**. It keeps the 0.17.0 **document
+structure and safety** work: **true redaction**, **AES-256 password protection with
+print/copy/modify permissions**, **a measured size reduction**, **page labels**, **real
+bookmark editing**, **attachments**, and **document properties with an initial view**. It also ships **tier 1 page operations**
 (splitting, duplicating and cropping pages), **forms with validation and flattening**,
 **stamps, watermarks, page numbers and visual signatures**, **text extraction, page
 images, annotations and PDF search**, **outline and highlight notes for studying**,
@@ -23,11 +26,13 @@ Open a PDF and the PDFBat panel shows its page count, file size and metadata, a 
 thumbnail grid, the bookmark outline, and every annotation grouped by page with its
 quote and colour. A status bar item names the open PDF and its page count (or says
 "No PDF open"); click it, or press Enter or Space on it, to open the panel. A second
-ribbon icon opens the same commands as one menu grouped Open, Read, Pages and Finish,
+ribbon icon opens the same commands as one menu grouped Open, Read, Pages, Markup and
+Finish,
 so they are reachable without the command palette. If the PDF has no text layer, no form fields or no outline, the panel
 says so instead of showing an empty section, and a non-PDF file is explained rather
 than breaking. Actions are grouped the way Acrobat groups them — Read, Edit, Convert,
-Finish and Document — and each button runs the same command as the palette, never a copy.
+Finish, Document and Markup — and each button runs the same command as the palette,
+never a copy.
 Accessible names and 44 px targets are used throughout. The panel opens with the active
 PDF by default; you can turn that off in Settings, which is also where the saved
 signature lives and can be cleared.
@@ -211,6 +216,31 @@ Document structure and safety:
   producer, created and modified dates, open zoom, page mode (bookmarks, thumbnails,
   full screen, attachments) and page layout (single, one column, two columns, two pages).
 
+Markup and editing:
+
+- **Draw on a page** - pen, highlighter, rectangle, ellipse, line and an eraser on a
+  rendered page, with colour, width, opacity and undo. The canvas is a preview; Save
+  writes real `/Ink`, `/Square`, `/Circle` and `/Line` annotations (not a picture), and
+  points are mapped through the page's `/Rotate`. The eraser removes whole ink strokes;
+  shapes are untouched.
+- **Edit text in place** - rewrite one whole line of page text when a single text
+  operator, one non-embedded standard font and enough width allow it. Refused lines stay
+  visible with the exact reason (embedded font, multi-operator line, custom encoding, or
+  the replacement being too wide). The page is never reflowed.
+- **Browse comments across the vault** - one scan of every PDF's annotations with type,
+  author, date, unresolved and text filters; jump to the page in Obsidian; export the
+  filtered set as a review note with `[[file.pdf#page=N]]` links. Resolved means `/State`
+  is Accepted, Rejected, Completed or Resolved; a reply does not resolve a thread.
+- **Annotation tools** - copy/paste (same page, offset), duplicate, move an annotation
+  through the page's z-order (front, back, up, down), and change colour, opacity and
+  stroke width. FreeText and Stamp keep their fixed appearance and are refused.
+- **Form fields** - create text, checkbox, radio group and dropdown fields with names,
+  tooltips, required flags and defaults; rename fields and reorder them. Widget and tab
+  order follow the new field order.
+- **Links** - add an internal go-to-page link over a chosen text line or a rectangle, add
+  an http/https/mailto web link, retarget an existing link, or delete links. Dangerous
+  schemes such as `javascript:` are refused.
+
 Each command is available from the command palette and from the right-click menu on a
 PDF file. Page selection uses a grid of page numbers with a range box (`1-3, 7`),
 multi-select, and per-page move-left/move-right for reordering. Every control meets a
@@ -256,6 +286,12 @@ file menu.
 - **Edit bookmarks**
 - **Manage attachments**
 - **Document properties and initial view**
+- **Draw on a page**
+- **Edit text in place**
+- **Browse comments across the vault**
+- **Duplicate, layer and restyle annotations**
+- **Create and arrange form fields**
+- **Add or edit links**
 - **Open the PDF panel**
 - **Turn a PDF into MCQ Tracker flashcards**
 - **Search PDFs in a folder**
@@ -298,11 +334,36 @@ These are the honest limits of what ships today; the reasons are in
 - **The signature is visual only** (rows 21-23). It draws a name or image into the page;
   it is not a certificate signature, cannot be verified, and proves nothing about who
   signed. PDFBat cannot create or check digital signatures.
-- **Annotations are line-level, not drag-selected** (rows 10, 52). You tick whole text
-  lines from the text layer; freehand ink is not implemented. Flattening annotations
-  removes their editability, drops pop-up note windows, and refuses a whole file when it
-  contains a sticky note, link or other annotation without a drawable appearance rather
-  than silently losing it.
+- **Annotations are line-level, not drag-selected** (row 10). You tick whole text lines
+  from the text layer for highlights. Freehand drawing is a separate canvas (row 52).
+  Flattening annotations removes their editability, drops pop-up note windows, and refuses
+  a whole file when it contains a sticky note, link or other annotation without a drawable
+  appearance rather than silently losing it.
+- **Ink is vector annotation data, not page content** (row 52). Strokes are `/Ink`
+  annotations with `/InkList` and shapes are `/Square`, `/Circle` or `/Line`; a viewer that
+  hides annotations hides them. The eraser removes whole strokes before saving; it does
+  not split a stroke or erase existing annotations. There is no pressure or tilt input,
+  and the canvas was not checked on a physical phone.
+- **Text editing is deliberately narrow** (row 38). Only a line drawn by one text
+  operator in a non-embedded standard font, with an equal-or-narrower replacement, is
+  rewritten; embedded subsets, Type0 fonts, `/Differences` encodings, multi-operator
+  lines and wider replacements are refused with the reason shown in the dialog. No
+  reflow, no font changes, no editing inside images.
+- **The comment browser reads annotations, not review threads** (row 63). It scans every
+  PDF in the vault one at a time, skips Widget, Popup and Link annotations, treats
+  resolved as a review `/State` of Accepted/Rejected/Completed/Resolved, and shows replies
+  as separate records rather than as a thread. Dates are reduced to `YYYY-MM-DD`.
+- **Copy/paste is same-page only** (row 64). Duplicating offsets the copy on the same
+  page; pasting into another PDF is not supported, and annotations whose look lives in a
+  fixed appearance stream (FreeText, Stamp) cannot be duplicated or restyled.
+- **Form renaming cannot move fields between groups** (rows 16, 66). Fields with dotted
+  names keep their parent; creation covers text, checkbox, radio and dropdown, not list
+  boxes, push buttons or signature fields. Appearance generation follows pdf-lib, which
+  is close to Acrobat but not identical.
+- **Links cover the common actions** (row 65). Internal `/GoTo` and http/https/mailto
+  `/URI` links are written; named destinations are resolved only when they exist in the
+  catalog, and Launch, JavaScript and remote GoToR actions are read as "other" and left
+  alone. Relinking does not restyle an existing border.
 - **Annotations made elsewhere are not editable or deletable** (row 11). They are listed
   and can be flattened when drawable; PDFBat does not rewrite another app's appearance.
 - **Find hit rectangles are approximate** on justified or tightly kerned text, because

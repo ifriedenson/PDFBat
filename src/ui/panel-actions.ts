@@ -25,7 +25,13 @@ export type PanelActionId =
 	| "page-labels"
 	| "outline-edit"
 	| "attachments"
-	| "properties";
+	| "properties"
+	| "ink"
+	| "text-edit"
+	| "comments"
+	| "annotation-tools"
+	| "form-builder"
+	| "links";
 
 export interface PanelAction {
 	id: PanelActionId;
@@ -83,13 +89,24 @@ export const PANEL_ACTION_GROUPS: PanelActionGroup[] = [
 	},
 	{
 		title: "Document",
-		actions: [
+					actions: [
 			{ id: "redact", label: "Redact text", description: "Remove text from the page and metadata" },
 			{ id: "protect", label: "Protect", description: "Encrypt with a password and permissions" },
 			{ id: "page-labels", label: "Page labels", description: "Number pages in roman, letters or decimal" },
 			{ id: "outline-edit", label: "Edit bookmarks", description: "Add, rename, nest, reorder or delete bookmarks" },
 			{ id: "attachments", label: "Attachments", description: "List, extract, add or delete embedded files" },
 			{ id: "properties", label: "Properties and view", description: "Title, author, dates, zoom and page layout" },
+		],
+	},
+	{
+		title: "Markup",
+		actions: [
+			{ id: "ink", label: "Draw on a page", description: "Pen, highlighter, shapes and an eraser" },
+			{ id: "text-edit", label: "Edit text in place", description: "Rewrite one line where the font allows it" },
+			{ id: "comments", label: "Browse comments", description: "Every PDF's comments, filtered and exported" },
+			{ id: "annotation-tools", label: "Annotation tools", description: "Duplicate, layer and restyle annotations" },
+			{ id: "form-builder", label: "Form fields", description: "Create fields and rename or reorder them" },
+			{ id: "links", label: "Links", description: "Add, retarget or delete internal and web links" },
 		],
 	},
 ];

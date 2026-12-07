@@ -14,6 +14,16 @@ suffix; the source is never modified. Tests use real PDF bytes and check the sou
 SHA-256 before and after. The full row-by-row map and release notes live in
 [plan.md](plan.md).
 
+Markup and editing constraints (0.18.0): ink and shapes are real annotations, not page
+content, and the eraser removes whole strokes before saving. Text can be rewritten in
+place only for a single-operator line in a non-embedded standard font with an
+equal-or-narrower replacement; every other case is refused with its exact reason. The
+comment browser scans raw annotations and skips widgets, popups and links. Annotation
+copy/paste is same-page, and annotations whose look is a fixed appearance stream are not
+restyled. Form creation covers text, checkbox, radio and dropdown, and renaming cannot
+move a field between dotted groups. Links cover internal `/GoTo` and http/https/mailto
+`/URI`; unsafe schemes and remote GoToR actions are refused or left alone.
+
 ## Closed as never-do
 
 These rows are deliberately closed, not scheduled. Each names the concrete blocker.

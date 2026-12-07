@@ -73,11 +73,12 @@ describe("status bar", () => {
 });
 
 describe("grouped ribbon menu", () => {
-	it("groups commands under Open, Read, Pages and Finish", () => {
+	it("groups commands under Open, Read, Pages, Markup and Finish", () => {
 		expect(RIBBON_GROUPS.map((group) => group.title)).toEqual([
 			"Open",
 			"Read",
 			"Pages",
+			"Markup",
 			"Finish",
 		]);
 		const items = RIBBON_GROUPS.flatMap((group) => group.items);

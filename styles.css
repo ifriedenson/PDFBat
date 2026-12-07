@@ -722,3 +722,121 @@
 	font-size: var(--font-ui-smaller);
 	color: var(--text-muted);
 }
+
+/* Batch B: ink and shape drawing. */
+.pdfbat-ink-stage {
+	position: relative;
+	width: 100%;
+	max-width: 680px;
+	margin: 8px auto;
+}
+.pdfbat-ink-page {
+	display: block;
+	width: 100%;
+	height: auto;
+	border-radius: 4px;
+	box-shadow: 0 0 0 1px var(--background-modifier-border);
+}
+.pdfbat-ink-overlay {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	touch-action: none;
+	cursor: crosshair;
+}
+.pdfbat-ink-toolbar,
+.pdfbat-ink-controls,
+.pdfbat-ink-nav {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+	margin: 8px 0;
+}
+.pdfbat-ink-toolbar button,
+.pdfbat-ink-nav button {
+	min-height: 44px;
+}
+.pdfbat-ink-button.is-active {
+	background: var(--interactive-accent);
+	color: var(--text-on-accent);
+}
+.pdfbat-ink-colour {
+	width: 44px;
+	height: 44px;
+	padding: 2px;
+}
+.pdfbat-ink-page-label,
+.pdfbat-ink-hint {
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+}
+
+/* Batch B: vault comment browser. */
+.pdfbat-comment-list,
+.pdfbat-comment-group {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+.pdfbat-comment-file {
+	margin-top: 8px;
+	font-weight: var(--font-medium);
+}
+.pdfbat-comment-row {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	padding: 8px;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 6px;
+}
+.pdfbat-comment-meta {
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+}
+.pdfbat-comment-quote {
+	font-style: italic;
+}
+
+/* Batch B: annotation layers and styling. */
+.pdfbat-anno-list {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	max-height: 320px;
+	overflow-y: auto;
+}
+.pdfbat-anno-row {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	padding: 6px;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 6px;
+}
+.pdfbat-anno-main {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: 2px;
+}
+.pdfbat-anno-title {
+	font-weight: var(--font-medium);
+}
+.pdfbat-anno-meta {
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+}
+.pdfbat-anno-hex {
+	font-family: var(--font-monospace);
+	font-size: var(--font-ui-smaller);
+}
+.pdfbat-anno-buttons,
+.pdfbat-anno-style {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-end;
+	gap: 6px;
+}

@@ -42,8 +42,8 @@ complete in the UI or the README.
 | 49 | Extract the PDF outline to a Markdown note | Implementable | shipped (0.10.0) | pdf.js reads the real bookmark tree and resolves each destination to a page; the note keeps the nesting and links each heading to `file.pdf#page=N`. When there are no bookmarks, headings can be guessed from font size and numbering, clearly labelled as a guess, or the note can say there is none. |
 | 50 | Write a highlights summary note | Implementable | shipped (0.10.0) | Lists every annotation with its page, subtype, colour, quoted text and attached note. PDFBat's own marks store the selected text in a custom key so the quote survives alongside a note; other annotations use their comment text. |
 | 51 | Find in PDF and highlight a hit | Implementable | shipped (0.11.0) | Searches the pdf.js text layer with case-sensitivity and whole-word switches, lists every hit with its page and surrounding line, and turns ticked hits into highlights in a new copy. A hit's rectangle is built from the run positions around the matched characters, so it is narrower than the line. Tests cover case, whole word, escaping, rect placement and a pdf.js round-trip of the highlight. |
-| 52 | Freehand ink drawing | Boundary | planned | A real Ink annotation with /InkList stroke points can be written, but honest input needs an interactive drawing canvas with pointer and touch capture whose coordinate mapping cannot be verified in this environment. Tracing a bitmap into strokes would be a picture, not stroke data, so it is not shipped. |
-| 53 | PDF panel and settings | Implementable | shipped (0.12.0) | One side panel for the active PDF: page count, file size, metadata, a thumbnail grid, the bookmark tree, annotations grouped by page with quote and colour, and the Read/Edit/Convert/Finish actions. It calls the plugin's existing methods, so no logic is copied. Empty sections say what is missing (no text layer, no form fields, no outline), and a non-PDF active file gets an explanation. A settings tab holds the panel's open-on-activation switch and the saved signature with a Clear button. |
+| 52 | Freehand ink drawing and shapes | Implementable | shipped (0.18.0) | A pointer/touch canvas over the rendered page captures pen and highlighter strokes, rectangles, ellipses and lines, with colour, width, opacity, undo and an eraser. Save writes real /Ink annotations with /InkList and /Square, /Circle and /Line annotations, mapping normalized coordinates through the page's /Rotate. No pressure or tilt input, no raster tracing, and the eraser removes whole strokes before saving rather than splitting them. |
+| 53 | PDF panel and settings | Implementable | shipped (0.12.0) | One side panel for the active PDF: page count, file size, metadata, a thumbnail grid, the bookmark tree, annotations grouped by page with quote and colour, and the Read/Edit/Convert/Finish/Document/Markup actions (33 actions in 0.18.0). It calls the plugin's existing methods, so no logic is copied. Empty sections say what is missing (no text layer, no form fields, no outline), and a non-PDF active file gets an explanation. A settings tab holds the panel's open-on-activation switch and the saved signature with a Clear button. |
 | 54 | Installable repository packaging | Implementable | shipped (0.13.0) | Community-plugin files are complete and tested: manifest fields and a description within Obsidian's 250-character limit, versions.json, README with manual and BRAT installs plus grouped limitations, LICENSE and a CHANGELOG naming every release. Source scans prove no network, telemetry or Node APIs and check the README command list against the registered commands. |
 | 55 | Turn a PDF's text into MCQ Tracker flashcards | Implementable | shipped (0.14.0) | Detects explicit card pairs in the text layer (Q:/A:, Question:/Answer:, ::, =>, ->, →, and short Term: definition lines), previews every card with its page and editable front/back, then writes one MCQ Tracker card note per card: card_id and item_type: card with ## Front and ## Back, read from mcq-tracker's docs/property-schema.md. Identical repeated pairs are kept once, so running headers do not duplicate cards. Prose is not guessed and nothing is written before confirmation. |
 | 56 | Search across PDFs in a folder | Implementable | shipped (0.14.0) | Recursively searches every PDF under a chosen folder for a term, one file at a time, and groups hits by file with page numbers. A cap (10, 25, 50 or all; default 25) bounds a run, and the result says how many PDFs were left out and which could not be read. |
@@ -55,12 +55,12 @@ complete in the UI or the README.
 | # | Capability | Verdict | Status | Why / caveat |
 |---|---|---|---|---|
 | 10 | Add highlights, sticky notes and text boxes | Implementable | shipped (0.10.0) | Text is picked per line from the pdf.js text layer (not by drag), then written as real Highlight/Underline/StrikeOut annotations with rects, quad points, one of four colours and an optional note. Sticky notes and FreeText boxes with a generated appearance are written too, and existing annotations are listed in the dialog. |
-| 11 | Edit or delete annotations made elsewhere | Partial | planned | Their objects can be found and removed, but third-party authoring apps use private keys and appearance streams we cannot faithfully regenerate. |
+| 11 | Edit or delete annotations made elsewhere | Partial | partially shipped (0.18.0) | Any markup annotation (Ink, Square, Circle, Line, Highlight, Underline, StrikeOut, Text, Link) can be duplicated and restyled (colour, opacity, stroke width) or moved in the page's z-order; the stale /AP is dropped so the reader regenerates the look. FreeText and Stamp keep a fixed appearance and are refused by name, and arbitrary deletion is limited to links. |
 | 12 | Flatten annotations into page content | Implementable | shipped (0.11.0) | Highlights, underlines and strike-outs are redrawn from their quad points and colour; every other annotation is embedded from its /AP /N appearance stream with its /BBox and /Matrix fitted into /Rect, then removed from /Annots. Files containing a sticky note, a link or any other annotation with no drawable appearance are refused whole, so nothing is silently lost. |
 | 13 | True redaction (remove the text under a black box) | Implementable | shipped (0.17.0) | The page content stream is tokenised, each shown string is decoded through its font's /ToUnicode CMap or the simple-font encoding, and only the matched glyph codes are cut before the stream is written back to the same object, so the old text is not reserialised as an orphan. Matching Info fields, the XMP packet and annotation text are scrubbed. The result is proven by re-extracting every targeted page with pdf.js and scanning the output bytes for the target. Fonts with no usable glyph map are refused, text drawn as images or vector outlines is untouched, and encrypted inputs are refused. |
 | 14 | Fill existing AcroForm fields | Implementable | shipped (0.2.0; expanded 0.8.0) | The field model is read from pdf.js's annotation layer, not hand-parsed AcroForm dictionaries: text, date, checkbox, radio group, dropdown, list box, push button and signature, with required and read-only flags, current values and options. pdf-lib writes the values. Fields declaring AFNumber_Format or AFDate_Format(Ex) are validated in the dialog, and a live count shows how many editable fields are filled. |
 | 15 | Regenerate appearances for filled fields | Partial | partially shipped (0.2.0) | Every filled field is redrawn with Helvetica so its value is visible in all viewers, but a field that used an embedded or CJK font is redrawn in the standard font instead of its original face. |
-| 16 | Create new form fields | Partial | planned | New widgets can be written, but matching Acrobat's field appearance and tab order across viewers is best-effort. |
+| 16 | Create new form fields | Partial | shipped (0.18.0) | Text, checkbox, radio group and dropdown widgets are created with names, tooltips, required flags, defaults and options, and an AcroForm is created when the PDF had none. Appearances are generated by pdf-lib, so they are close to but not identical to Acrobat's. List boxes, push buttons and signature fields are not created (rows 14-15 cover filling). Rename and reorder are row 66. |
 | 17 | XFA forms | Boundary | - | XFA is an XML form program interpreted by Adobe's renderer; no JS library evaluates XFA layout, so values cannot be mapped onto the printed form. |
 | 18 | PDF JavaScript actions and validation scripts | Boundary | - | Running them needs a sandboxed PDF JavaScript engine with Acrobat's JS API, which does not exist outside Acrobat. PDFBat recognises AFNumber_Format and AFDate_Format(Ex) to validate those two field formats in the dialog (0.8.0), but does not execute any script, calculation or custom validation. |
 
@@ -99,13 +99,17 @@ complete in the UI or the README.
 | 35 | Remove a password | Boundary | - | Removing encryption needs the file decrypted with the owner password and re-saved, plus a decision about what to do with permissions. PDFBat can write encryption but does not open encrypted files, so it cannot remove a password. |
 | 36 | Print with page range, duplex and booklet | Boundary | - | Obsidian exposes no print pipeline; the plugin could only call the browser's print on rendered HTML, not on PDF pages. |
 | 37 | PDF/A, PDF/X and prepress fidelity | Boundary | never-do (0.15.0) | PDF/A conformance needs font embedding and subsetting, ICC colour conversion, output intents, XMP metadata and validation against the standard. PDF/X adds bleed, trim and separation rules. No bundled JS library implements those format profiles, and an unvalidated "PDF/A" flag would be a false claim. |
-| 38 | Edit existing page text in place | Boundary | - | Rewriting existing page text needs font subsetting and content-stream editing no JS library provides. |
+| 38 | Edit existing page text in place | Partial | partially shipped (0.18.0) | One whole line can be rewritten when it is drawn by a single show operator in one non-embedded standard-14 font with a WinAnsi/Standard encoding, and the replacement is no wider than the original run. The operand is replaced at the same position and the stream is written back to the same object; the page is never reflowed. Embedded fonts, Type0/CMap fonts, /Differences encodings, multi-operator lines and wider replacements are refused with the exact condition. |
 | 39 | Convert Word, Excel or HTML to PDF | Boundary | never-do (0.15.0) | Office formats and HTML need their own parsers plus a layout engine with font shaping, pagination and table layout. Obsidian has no local renderer PDFBat can call, and a hosted converter would violate the no-network guarantee. A faithful conversion would be a separate application, not a plugin feature. |
 | 40 | Compare two PDFs | Partial | planned | A text or page-image diff is possible, but a visual diff needs page rasterisation and thresholds, so near-misses will be reported as differences. |
 | 59 | Page labels (decimal, roman and letter ranges) | Implementable | shipped (0.17.0) | Writes a real /PageLabels number tree with /S /D|/r|/R|/a|/A, /P prefix and /St first number, replacing any previous tree. The dialog previews the labels with the same algorithm that is written, and a read-back expands the tree to one label per page. Page numbers stamped into the page (row 20) are separate: they draw text and do not set the viewer's label. |
 | 60 | Edit bookmarks / the outline | Implementable | shipped (0.17.0) | Builds a real /Outlines tree with /First, /Last, /Count, /Parent, /Prev, /Next, /Dest [page /XYZ] and UTF-16 titles, so non-ASCII names survive. Add, rename, reorder, indent, outdent and delete are offered in a tree editor; old outline objects are deleted so a renamed or removed title is gone from the bytes. Reordering and deleting pages (rows 3, 5) still do not rewrite destinations. |
 | 61 | Attachments and embedded files | Implementable | shipped (0.17.0) | Reads and writes /Names /EmbeddedFiles as a sorted name tree of /Filespec entries with /F, /UF, /Desc, /EF and /Params /Size /ModDate. List, extract to the vault, add from a vault file and delete work on real bytes; adding a same-name file replaces it, and removing the last attachment removes the tree. The written tree is flat for small counts rather than split into /Kids. |
 | 62 | Initial view (zoom, page mode, page layout) | Implementable | shipped (0.17.0) | Writes catalog /PageMode (/UseOutlines, /UseThumbs, /FullScreen, /UseAttachments), /PageLayout (single, one column, two columns, two pages) and /OpenAction << /S /GoTo /D [page /XYZ null null zoom] >> with a 10-1000 percent zoom. Empty values delete the key so the viewer default applies. A viewer may remember its own last view instead; the file still carries the requested values. |
+| 63 | Browse comments across the vault | Implementable | shipped (0.18.0) | Scans every PDF one at a time and reads raw /Annots for subtype, author, date, contents, colour, reply (/IRT) and review state (/State). Filters by type, author, date range, unresolved and text; jumps to the page with Obsidian's `#page=N`; exports the filtered set as a review note with deep links. Widget, Popup and Link annotations are skipped, and a reply is a separate record rather than a thread. |
+| 64 | Duplicate, layer and restyle annotations | Implementable | shipped (0.18.0) | Copies an annotation's dictionary on the same page with a point offset (Rect, QuadPoints, InkList and L shifted), drops /AP so the reader redraws it, and refuses /AP-bearing annotations. Page /Annots order is the z-order, so front/back/up/down are real array moves. Colour, opacity and stroke width are written to /C, /CA and /BS. Copy/paste is same-page only; cross-file paste would need resource and appearance remapping. |
+| 65 | Links: internal, external, and editing | Implementable | shipped (0.18.0) | Adds /Link annotations with /A << /S /GoTo /D [page /Fit] >> or /URI, and edits or deletes existing link annotations. Only http, https and mailto URLs are written; javascript:, data:, file: and schemeless strings are refused. Named destinations are resolved only through the catalog; Launch, JavaScript and GoToR actions read as other and are left alone. |
+| 66 | Rename and reorder form fields | Implementable | shipped (0.18.0) | Renames a field's final name part (a dotted field cannot be moved between groups), and reorders the AcroForm /Fields tree plus each page's widget /Annots with /Tabs /S, so tab order follows. Every field must survive the reorder; duplicates and partial orders are refused. |
 
 ## Tier 6 - From PDF to practice
 
@@ -116,10 +120,10 @@ complete in the UI or the README.
 
 ## Counts
 
-- **Implementable: 35** (page operations, annotations and forms, stamps, metadata and initial view, true redaction, AES-256 protection, page labels, bookmark editing, attachments, page rendering, study notes, search, the panel, packaging and reachability)
-- **Partial: 11**
-- **Boundary: 16** (8 of them are closed as **never-do**: rows 21, 22, 23, 25, 27, 37, 39 and 57)
-- 62 rows in total.
+- **Implementable: 40** (page operations, annotations, ink and shapes, stamps, metadata and initial view, redaction, protection, labels, bookmarks, attachments, comment browser, annotation layers, links, page rendering, study notes, search, the panel, packaging and reachability)
+- **Partial: 12**
+- **Boundary: 14** (8 of them are closed as **never-do**: rows 21, 22, 23, 25, 27, 37, 39 and 57)
+- 66 rows in total.
 
 ## Shipped scope
 
@@ -319,8 +323,8 @@ and that a blank PDF reports no text layer, no outline, no annotations and no fi
 
 `src/ui/PdfPanelView.ts` draws that data as a sidebar view with a thumbnail grid (first
 48 pages, all pages reachable through the page-number control), the outline as a
-nested list, annotations grouped by page with a colour swatch, and 19 action buttons
-under Read, Edit, Convert and Finish (21 actions since 0.14.0). Every button calls `runPanelAction`, which calls
+nested list, annotations grouped by page with a colour swatch, and action buttons under
+Read, Edit, Convert, Finish, Document and Markup (33 actions in 0.18.0). Every button calls `runPanelAction`, which calls
 the same plugin methods as the commands. The view is registered with the plugin, opened
 from a ribbon icon and the "Open the PDF panel" command, and refreshed on file-open and
 active-leaf-change. A second ribbon icon opens a grouped menu, and the status bar shows
@@ -383,6 +387,31 @@ Finish), covering every command with a default key instead of adding fifteen rib
 buttons. `src/ui/status-bar.ts` formats the status item: active PDF basename and page
 count, "reading…" while counting, "page count unavailable" on failure, or "No PDF open".
 The item is keyboard-clickable (Enter/Space), opens the panel, and is removed on unload.
+
+### 0.18.0 - markup and editing (Batch B, rows 9, 11, 16, 38, 52, 63-66)
+
+Six capabilities that change the marks and fields in a PDF, each proved on bytes:
+
+- **Ink and shapes (row 52).** A pointer/touch canvas over the rendered page writes real
+  `/Ink` annotations (`/InkList`, colour, opacity, width) and `/Square`, `/Circle`, `/Line`
+  shapes. Coordinates map through `/Rotate`; tests draw on a `/Rotate 90` page and assert
+  the mapped corners. The eraser removes whole strokes before saving. No raster overlay.
+- **Text in place (row 38).** One line is rewritten only when a single show operator, one
+  non-embedded standard-14 font and WinAnsi/Standard encoding draw it, and the replacement
+  is no wider than the run. Embedded fonts, Type0, `/Differences`, multi-operator lines and
+  wider replacements are refused with the exact condition. The stream is replaced in
+  place; there is no reflow.
+- **Comment browser (row 63).** Every PDF in the vault is scanned one at a time for raw
+  annotations (author, date, contents, colour, reply, review state), with filters and a
+  Markdown review export that deep-links `[[file.pdf#page=N]]`.
+- **Annotation tools (row 64).** Duplicate with an offset, move through the page's
+  `/Annots` z-order, and rewrite colour/opacity/width (`/C`, `/CA`, `/BS`) with the stale
+  `/AP` dropped. FreeText and Stamp are refused because their look is a fixed appearance.
+- **Form building (rows 16, 66).** Text, checkbox, radio and dropdown widgets are created
+  with appearances, then filled and read back through pdf.js; fields can be renamed and
+  reordered, with widget and tab order following.
+- **Links (row 65).** Internal `/GoTo` and http/https/mailto `/URI` links are added, edited
+  and deleted; pdf.js resolves both destinations, and unsafe schemes are refused.
 
 ### 0.17.0 - document structure and safety (Batch A, rows 13, 29, 31, 32, 34, 59-62)
 
@@ -468,8 +497,9 @@ Known gaps that must not be described as working:
   column, and text in a font without a ToUnicode map extracts as nothing (row 28).
 - Text that depends on predefined CJK CMaps may not extract, because pdf.js is bundled
   without the optional CMap files.
-- The bundled pdf.js makes `main.js` about 2 MB. That is the cost of real text
-  extraction and page rendering; it is still pure JavaScript with no native modules,
+- The bundled pdf.js and (since 0.17.0) @cantoo/pdf-lib's encryption writer make
+  `main.js` about 3.1 MB. That is the cost of real text extraction, page rendering and
+  AES-256 output; it is still pure JavaScript with no native modules,
   and it runs the parser on the main thread, so exporting many pages blocks briefly.
 - The question parser needs numbered stems with lettered choices. Unnumbered questions,
   choices laid out in a table, scans with no text layer and keys that only exist in an
@@ -532,8 +562,24 @@ Known gaps that must not be described as working:
   (sticky notes, links) make PDFBat refuse the entire file. Form widgets are left alone.
 - Flattening appearance-bearing annotations on a page with a non-zero /Rotate has not
   been verified; marks and boxes drawn by PDFBat itself use pdf-lib's page drawing.
-- Freehand ink is not implemented (row 52): there is no drawing surface, and a bitmap
-  trace would not be real stroke data.
+- Ink is annotation data, not page content (row 52): a viewer that hides annotations
+  hides the strokes, the eraser works on whole strokes before saving, and there is no
+  pressure, tilt or partial erasing.
+- In-place text editing is narrow by design (row 38): one operator, one non-embedded
+  standard font, an equal-or-narrower replacement. Width ignores character/word spacing
+  and horizontal scaling, so a heavily spaced line may be measured optimistically, and
+  multi-stream text state is not modelled.
+- The comment browser (row 63) reads one file at a time, skips Widget, Popup and Link
+  annotations, reduces dates to `YYYY-MM-DD`, and shows replies as separate records rather
+  than grouping threads. There is no background index; a large vault takes time.
+- Annotation copy/paste (row 64) is same-page only. /AP-bearing annotations (FreeText,
+  Stamp) cannot be duplicated or restyled, and duplication drops /AP so the reader redraws
+  the copy from its keys.
+- Form renaming (row 66) cannot move a field between dotted groups, and creation covers
+  only text, checkbox, radio and dropdown. Appearances follow pdf-lib, not Acrobat.
+- Links (row 65) cover /GoTo and /URI only; Launch, JavaScript, GoToR and named
+  destinations outside the catalog are read as other and not edited. Relinking does not
+  restyle a border.
 - Highlights mark whole text lines, not arbitrary character selections: there is no
   drag-selection or word-level picking, so a single marked word must be its own line in
   the text layer. Scans without a text layer cannot be highlighted; use a sticky note.

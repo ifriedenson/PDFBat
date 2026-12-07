@@ -3,6 +3,44 @@
 All notable changes to PDFBat. Every entry is a released version; the detailed
 capability contract lives in [docs/plan.md](docs/plan.md).
 
+## 0.18.0
+
+Markup and editing: six Batch B capabilities, each proved by reopening the output with
+pdf.js and reading the annotation or field model back.
+
+- **Ink and shapes.** A pointer/touch canvas over the rendered page captures pen and
+  highlighter strokes, rectangles, ellipses and lines, with colour, width, opacity, undo,
+  page navigation and an eraser. Save writes real `/Ink` annotations with `/InkList` and
+  `/Square`, `/Circle`, `/Line` annotations, not a raster overlay. Normalized coordinates
+  are mapped through the page's `/Rotate`, tested on a rotated page. Shapes are untouched
+  by the eraser, which removes whole ink strokes before saving.
+- **Text in place.** `listEditableLines` and `replaceTextLine` tokenise the content
+  stream and rewrite one whole line only when a single show operator in one non-embedded
+  standard-14 font draws it and the replacement is no wider than the original run. Every
+  other line is listed with its exact refusal: embedded font, custom encoding, Type0,
+  multi-operator, or too wide (both widths named). The rewritten stream replaces the same
+  object, so the old line is not left behind, and the page is never reflowed.
+- **Vault comment browser.** Scans every PDF one at a time, reads raw `/Annots` (author,
+  date, contents, colour, `/IRT` reply, `/State`), filters by type, author, date range,
+  unresolved and text, jumps to `#page=N`, and exports the filtered set as a review note
+  with deep links. Resolved means `/State` Accepted, Rejected, Completed or Resolved.
+- **Annotation tools.** Copy/paste (same page with an offset), duplicate, z-order
+  front/back/up/down through the real `/Annots` array, and colour/opacity/stroke-width
+  editing through `/C`, `/CA` and `/BS`, dropping the stale `/AP` so readers regenerate
+  the look. FreeText and Stamp are refused because their appearance is fixed.
+- **Form building.** Creates text, checkbox, radio group and dropdown fields with
+  tooltips, required flags, defaults and options, creating an AcroForm when absent;
+  renames fields and reorders the `/Fields` tree and page widget order with `/Tabs /S`.
+  Fields are filled and read back through pdf.js in tests.
+- **Links.** Adds internal `/GoTo` and external http/https/mailto `/URI` link annotations
+  over a text line or rectangle, retargets and deletes them. Unsafe schemes
+  (`javascript:`, `data:`, `file:`), schemeless URLs and out-of-range pages are refused.
+- Six new commands (43 in total), a Markup panel group and a Markup ribbon group. No new
+  dependency; `npm run check` stays green (382 tests in 39 files, typecheck, Obsidian
+  ESLint, build and bundle scan).
+- Docs: rows 11, 16, 38 and 52 updated, new rows 63-66, counts 40/12/14 over 66 rows,
+  README scope/limits and the six new commands.
+
 ## 0.17.0
 
 Document structure and safety: seven Batch A capabilities, each proved on real PDF bytes.
