@@ -14,13 +14,12 @@ suffix; the source is never modified. Tests use real PDF bytes and check the sou
 SHA-256 before and after. The full row-by-row map and release notes live in
 [plan.md](plan.md).
 
-## Closed as never-do (0.15.0)
+## Closed as never-do
 
 These rows are deliberately closed, not scheduled. Each names the concrete blocker.
 
 | Row | Capability | Why it is never-do |
 |---|---|---|
-| 13 | True redaction (remove the text under a black box) | Removing content means parsing and rewriting every page content stream and the image XObjects it draws, updating resources, fonts and annotations, and proving no earlier revision still carries the text. No bundled JS library provides a verified content-stream rewriter. A black rectangle is cosmetic and leaves the text extractable, so PDFBat does not call it redaction. |
 | 21 | Certificate / digital signature signing (PAdES, PKCS#7) | PAdES needs CMS/PKCS#7 signing with a certificate and private key the user owns, a secure key store and certificate-chain handling. PDFBat bundles no crypto signer and has no key-management UI; hand-rolling CMS would produce signatures no verifier should trust. The visual stamp is not a digital signature. |
 | 22 | Verify an existing signature | Verification needs byte-range digest hashing, the signer certificate, a trust store and revocation (OCSP/CRL) checks. PDFBat has no trust store, no key store and no network access for revocation, so it cannot honestly report a signature as valid. |
 | 23 | Certification signatures and DocMDP permissions | Certification needs incremental updates with exact byte-range digests, DocMDP permission dictionaries and a CMS signature Acrobat validates. pdf-lib does not model the signing model, and the crypto/key store from row 21 is absent. |
@@ -33,9 +32,12 @@ These rows are deliberately closed, not scheduled. Each names the concrete block
 ## What remains a boundary or partial
 
 Rows not listed above are either shipped, planned-possible with a stated loss, or a
-different boundary. For example, encrypted PDFs cannot be opened or written (rows 34-35),
-existing page text cannot be edited in place (row 38), and print is not exposed by
-Obsidian (row 36). See [plan.md](plan.md) for every row and its exact caveat.
+different boundary. PDFBat can add AES-256 protection with open and owner passwords and
+permission bits (row 34), but cannot open, edit or remove a password (row 35). Existing
+page text cannot be edited in place (row 38), and print is not exposed by Obsidian
+(row 36). See [plan.md](plan.md) for every row and its exact caveat, including the four
+things that are impossible rather than unfinished (Adobe Sign, licensed preflight
+profiles, Office-to-PDF without a converter, and CA issuance/validation).
 
 A never-do row changes only if a concrete implementation removes the named blocker: a
 verified content-stream rewriter for redaction, a vetted crypto library plus key store for

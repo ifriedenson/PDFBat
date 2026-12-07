@@ -164,15 +164,16 @@ describe("groupAnnotationsByPage", () => {
 });
 
 describe("panel actions", () => {
-	it("groups every action under the four stated headings with accessible names", () => {
+	it("groups every action under the stated headings with accessible names", () => {
 		expect(PANEL_ACTION_GROUPS.map((group) => group.title)).toEqual([
 			"Read",
 			"Edit",
 			"Convert",
 			"Finish",
+			"Document",
 		]);
 		const actions = PANEL_ACTION_GROUPS.flatMap((group) => group.actions);
-		expect(actions).toHaveLength(21);
+		expect(actions).toHaveLength(27);
 		expect(new Set(actions.map((action) => action.id)).size).toBe(actions.length);
 		for (const action of actions) {
 			expect(action.label.trim().length).toBeGreaterThan(0);
@@ -185,6 +186,14 @@ describe("panel actions", () => {
 			["split", "insert", "delete", "duplicate", "rotate", "crop"],
 			["extract-text", "export-pages", "extract-images", "questions", "images-to-pdf"],
 			["form-fill", "sign", "watermark", "metadata", "compress"],
+			[
+				"redact",
+				"protect",
+				"page-labels",
+				"outline-edit",
+				"attachments",
+				"properties",
+			],
 		]);
 	});
 });

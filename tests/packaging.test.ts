@@ -82,6 +82,7 @@ describe("mobile-safe source", () => {
 			}
 		}
 		expect([...external].sort()).toEqual([
+			"@cantoo/pdf-lib",
 			"obsidian",
 			"pdf-lib",
 			"pdfjs-dist/legacy/build/pdf.mjs",
@@ -174,7 +175,7 @@ describe("Obsidian community-plugin packaging", () => {
 		const section = nextHeading >= 0 ? after.slice(0, nextHeading) : after;
 		const listed = [...section.matchAll(/^- \*\*(.+?)\*\*/gm)].map((match) => match[1]!);
 
-		expect(registered).toHaveLength(31);
+		expect(registered).toHaveLength(37);
 		expect(listed).toEqual(registered);
 	});
 });

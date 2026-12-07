@@ -1,15 +1,18 @@
 # PDFBat
 
 Acrobat-style PDF tools inside Obsidian, so the vault is the only place you need to be.
-Version 0.16.0 ships **tier 1 page operations** (splitting, duplicating and cropping
-pages), **tier 2 forms with validation and flattening**, **tier 3 stamps, watermarks,
-page numbers and visual signatures**, **tier 4 text extraction, page images, annotations
-and PDF search**, **outline and highlight notes for studying**, **flattening annotations
-so viewers that hide them still show them**, **turning a PDF's questions into MCQ
-Tracker practice notes**, **images to PDF, image extraction, metadata editing and a real
-size reduction**, **flashcards imported from a PDF's own explicit pairs**, **search
-across every PDF in a folder**, **a PDF panel that gives all of it a home**, plus **a grouped ribbon
-menu and a status bar that shows the open PDF**. It ships no default hotkeys: every
+Version 0.17.0 adds **document structure and safety**: **true redaction that removes the
+glyphs and proves it by re-extracting the page**, **AES-256 password protection with
+print/copy/modify permissions**, **a measured size reduction with image downsampling and
+unused-object removal**, **page labels**, **real bookmark editing**, **attachments**, and
+**document properties with an initial view**. It also ships **tier 1 page operations**
+(splitting, duplicating and cropping pages), **forms with validation and flattening**,
+**stamps, watermarks, page numbers and visual signatures**, **text extraction, page
+images, annotations and PDF search**, **outline and highlight notes for studying**,
+**flattening annotations**, **turning a PDF's questions into MCQ Tracker practice
+notes**, **images to PDF and image extraction**, **flashcards from a PDF's own explicit
+pairs**, **search across every PDF in a folder**, **a PDF panel that gives all of it a
+home**, plus **a grouped ribbon menu and a status bar that shows the open PDF**. It ships no default hotkeys: every
 command can be bound in Obsidian's Hotkeys settings. It makes no network
 requests and collects no telemetry; see [Privacy](#privacy) and
 [CHANGELOG.md](CHANGELOG.md).
@@ -24,7 +27,7 @@ ribbon icon opens the same commands as one menu grouped Open, Read, Pages and Fi
 so they are reachable without the command palette. If the PDF has no text layer, no form fields or no outline, the panel
 says so instead of showing an empty section, and a non-PDF file is explained rather
 than breaking. Actions are grouped the way Acrobat groups them — Read, Edit, Convert,
-Finish — and each button runs the same command as the palette, never a copy.
+Finish and Document — and each button runs the same command as the palette, never a copy.
 Accessible names and 44 px targets are used throughout. The panel opens with the active
 PDF by default; you can turn that off in Settings, which is also where the saved
 signature lives and can be cleared.
@@ -180,6 +183,34 @@ Everyday document jobs:
   changed, CMYK/transparent images are left alone, and the notice reports before, after
   and the percentage.
 
+Document structure and safety:
+
+- **Redact text** - tick text lines or type an exact phrase. PDFBat cuts those glyphs from
+  the page content stream, scrubs matching metadata, XMP and annotation text, then reads
+  the new file back with pdf.js and scans its bytes to prove the text is gone before it is
+  written. A black box is optional decoration drawn after removal; the dialog says so.
+  Fonts PDFBat cannot map back to characters are refused instead of left looking
+  redacted, and an encrypted PDF is refused.
+- **Protect with a password** - write an open password and an owner password with
+  print (none, low resolution or allowed), copy, edit and annotate permissions, using
+  AES-256. The writer reopens its own output with both passwords and rejects a wrong one
+  before handing the file over. Permissions are enforced by the reading app, not by
+  cryptography, and there is no password recovery.
+- **Reduce PDF size** - re-encode plain JPEGs at a chosen quality, optionally downsample
+  their long side to 1600, 1200 or 800 px, and drop objects nothing references. The notice
+  reports the measured before/after sizes, images re-encoded and downsampled, and objects
+  removed; if the result is not smaller, nothing is written.
+- **Page labels** - decimal, roman (`i, ii, iii` / `I, II, III`) or letter (`a, b, c` /
+  `A, B, C`) ranges with a prefix and first number, written as a real `/PageLabels` tree
+  and previewed with the same numbering code.
+- **Edit bookmarks** - add, rename, reorder, nest, un-nest and delete bookmarks in a real
+  `/Outlines` tree with page destinations; removed titles are deleted from the file.
+- **Manage attachments** - list embedded files, extract one into the vault, attach a vault
+  file, or delete one. Adding a file with an existing name replaces that attachment.
+- **Document properties and initial view** - title, author, subject, keywords, creator,
+  producer, created and modified dates, open zoom, page mode (bookmarks, thumbnails,
+  full screen, attachments) and page layout (single, one column, two columns, two pages).
+
 Each command is available from the command palette and from the right-click menu on a
 PDF file. Page selection uses a grid of page numbers with a range box (`1-3, 7`),
 multi-select, and per-page move-left/move-right for reordering. Every control meets a
@@ -219,6 +250,12 @@ file menu.
 - **Extract images from a PDF**
 - **Edit document metadata**
 - **Reduce PDF size**
+- **Redact text**
+- **Protect with a password**
+- **Edit page labels**
+- **Edit bookmarks**
+- **Manage attachments**
+- **Document properties and initial view**
 - **Open the PDF panel**
 - **Turn a PDF into MCQ Tracker flashcards**
 - **Search PDFs in a folder**
@@ -253,8 +290,11 @@ These are the honest limits of what ships today; the reasons are in
 - **Scans are not searchable or highlightable.** There is no OCR (plan row 25), so a PDF
   with no text layer gets a plain message and Find, text highlighting and text
   extraction find nothing. Sticky notes and text boxes still work.
-- **Cropping is not redaction** (row 13), and there is no true redaction. Cropping hides
-  content outside the CropBox; the text and images are still in the file.
+- **Redaction removes text, not pictures** (row 13). It cuts the glyphs that the content
+  stream draws and scrubs matching metadata, XMP and annotation text; words drawn as
+  images, vector outlines or Type3 glyphs cannot be removed, and a font with no usable
+  glyph map makes PDFBat refuse the page rather than leave it looking redacted. Cropping
+  is still not redaction: it hides content outside the CropBox without removing it.
 - **The signature is visual only** (rows 21-23). It draws a name or image into the page;
   it is not a certificate signature, cannot be verified, and proves nothing about who
   signed. PDFBat cannot create or check digital signatures.
@@ -271,14 +311,28 @@ These are the honest limits of what ships today; the reasons are in
 - **Form support is classic AcroForm only** (rows 16-18). PDFBat can fill and flatten
   existing fields but cannot create new ones; XFA forms and PDF JavaScript validation
   are refused. Regenerating appearances for every filled field is partial (row 15).
-- **Compression only re-encodes plain JPEG images** (rows 31-32). It never downsamples
-  pixels, leaves CMYK/transparent/non-JPEG images alone, and writes nothing if the
-  result would not be smaller. No web-view/linearised output (row 33).
-- **Encryption, PDF/A and format conversion are absent** (rows 34-35, 37, 39). PDFBat
-  cannot add or remove passwords, produce PDF/A or PDF/X, or convert Word, Excel or HTML
-  to PDF. Editing existing page text in place (row 38) and controlled printing (row 36)
-  are also out of scope, as are N-up/booklet imposition (row 8) and PDF comparison
-  (row 40).
+- **Compression only touches plain JPEG images** (rows 31-32). It can downsample those to
+  a chosen long side and drops unreachable objects, but leaves CMYK, transparent and
+  non-JPEG images alone, does not re-subset fonts, and writes nothing if the result would
+  not be smaller. No web-view/linearised output (row 33).
+- **Protection is AES-256 only, and cannot be undone** (rows 34-35). PDFBat can add an
+  open and owner password with permission bits, but cannot open, edit or remove a
+  password afterwards. RC4 and AES-128 are not offered, and permissions rely on the
+  reader rather than on cryptography.
+- **Page labels are a viewer hint** (rows 20, 59). They change the number a reader shows,
+  not text already stamped on the page, and some readers show physical page numbers
+  instead. The editor replaces the label tree rather than merging ranges.
+- **Bookmark editing does not rewrite existing destinations** (row 60). The editor writes
+  page destinations from the values you give it; reordering or deleting pages still
+  leaves old destinations pointing at the surviving page index. No named destinations,
+  colours or per-item styles.
+- **Attachments are a flat, sorted name tree** (row 61). Adding a file with an existing
+  name replaces it, and a PDFBat attachment name sorts by code units, which for unusual
+  scripts may differ slightly from a viewer's order.
+- **PDF/A, PDF/X and format conversion are absent** (rows 37, 39). PDFBat cannot produce
+  PDF/A or PDF/X or convert Word, Excel or HTML to PDF. Editing existing page text in
+  place (row 38) and controlled printing (row 36) are also out of scope, as are
+  N-up/booklet imposition (row 8) and PDF comparison (row 40).
 - **Flashcards come only from explicit pairs.** PDFBat does not infer cards from prose,
   two-column tables, highlights, cloze text or arbitrary question/answer paragraphs, and
   it writes basic cards only (no reversed or vocabulary notes). The preview is there so
@@ -306,19 +360,20 @@ These are the honest limits of what ships today; the reasons are in
 ## What it can't do yet
 
 These are the capability boundaries in [docs/plan.md](docs/plan.md) and
-[docs/capabilities.md](docs/capabilities.md), not guesses. Rows 13, 21-23, 25, 27, 37,
-39 and 57 are now closed as **never-do** with concrete reasons: true redaction needs a
-verified content-stream rewriter; certificate signing needs a crypto library, key store
-and certificate; OCR needs a multi-megabyte model that would ship or be downloaded;
-PDF/A and Office conversion need full format/layout implementations; PDF creation beyond
-images-to-PDF needs a text layout engine.
+[docs/capabilities.md](docs/capabilities.md), not guesses. Rows 21-23, 25, 27, 37, 39
+and 57 are closed as **never-do** with concrete reasons: certificate signing needs a
+crypto library, key store and certificate; OCR needs a multi-megabyte model that would
+ship or be downloaded; PDF/A and Office conversion need full format/layout
+implementations; PDF creation beyond images-to-PDF needs a text layout engine. Four
+things are impossible rather than unfinished: Adobe Sign / Document Cloud (Adobe's
+service), Acrobat's licensed preflight profiles, Office-to-PDF without a converter, and
+CA issuance/validation beyond a local verifier.
 
 - OCR and making a scan searchable (rows 25, 27), or repairing text extraction for fonts
   without a ToUnicode map (row 28).
-- True redaction (row 13), editing existing page text in place (row 38), or comparing two
-  PDFs (row 40).
-- Password add/remove (rows 34, 35), PDF/A or PDF/X output (row 37), web-view/
-  linearisation (row 33), or image downsampling and non-JPEG recompression (row 32).
+- Editing existing page text in place (row 38), or comparing two PDFs (row 40).
+- Removing a password or opening an encrypted file (row 35), PDF/A or PDF/X output
+  (row 37), web-view/linearisation (row 33), or non-JPEG image recompression (row 32).
 - Word, Excel or HTML to PDF (row 39), or controlled printing (row 36).
 - Certificate signing, signature verification and certification/DocMDP permissions
   (rows 21-23), and PDF JavaScript or XFA forms (rows 17, 18).

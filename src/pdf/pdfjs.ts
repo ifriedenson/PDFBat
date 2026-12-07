@@ -78,10 +78,14 @@ export interface PdfDocumentProxy {
  * Parse a PDF with pdf.js. The input is copied because pdf.js takes ownership
  * of the buffer it is given.
  */
-export async function openPdfDocument(bytes: Uint8Array): Promise<PdfDocumentProxy> {
+export async function openPdfDocument(
+	bytes: Uint8Array,
+	password?: string,
+): Promise<PdfDocumentProxy> {
 	try {
 		const task = getDocument({
 			data: new Uint8Array(bytes),
+			...(password ? { password } : {}),
 			isEvalSupported: false,
 			useSystemFonts: true,
 			verbosity: 0,

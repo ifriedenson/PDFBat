@@ -19,7 +19,13 @@ export type PanelActionId =
 	| "sign"
 	| "watermark"
 	| "metadata"
-	| "compress";
+	| "compress"
+	| "redact"
+	| "protect"
+	| "page-labels"
+	| "outline-edit"
+	| "attachments"
+	| "properties";
 
 export interface PanelAction {
 	id: PanelActionId;
@@ -67,12 +73,23 @@ export const PANEL_ACTION_GROUPS: PanelActionGroup[] = [
 	},
 	{
 		title: "Finish",
-		actions: [
+					actions: [
 			{ id: "form-fill", label: "Fill form", description: "Fill AcroForm fields" },
 			{ id: "sign", label: "Sign", description: "Add a typed or image signature" },
 			{ id: "watermark", label: "Stamp or watermark", description: "Add a stamp or watermark" },
 			{ id: "metadata", label: "Edit metadata", description: "Change the document's title and author" },
-			{ id: "compress", label: "Reduce size", description: "Re-encode JPEG images to shrink the file" },
+			{ id: "compress", label: "Reduce size", description: "Re-encode images and drop unused objects" },
+		],
+	},
+	{
+		title: "Document",
+		actions: [
+			{ id: "redact", label: "Redact text", description: "Remove text from the page and metadata" },
+			{ id: "protect", label: "Protect", description: "Encrypt with a password and permissions" },
+			{ id: "page-labels", label: "Page labels", description: "Number pages in roman, letters or decimal" },
+			{ id: "outline-edit", label: "Edit bookmarks", description: "Add, rename, nest, reorder or delete bookmarks" },
+			{ id: "attachments", label: "Attachments", description: "List, extract, add or delete embedded files" },
+			{ id: "properties", label: "Properties and view", description: "Title, author, dates, zoom and page layout" },
 		],
 	},
 ];

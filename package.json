@@ -1,6 +1,6 @@
 {
   "name": "pdf-bat",
-  "version": "0.16.0",
+  "version": "0.17.0",
   "description": "Acrobat-style PDF page tools inside Obsidian.",
   "main": "main.js",
   "scripts": {
@@ -23,7 +23,8 @@
   "license": "MIT",
   "dependencies": {
     "pdf-lib": "^1.17.1",
-    "pdfjs-dist": "4.2.67"
+    "pdfjs-dist": "4.2.67",
+    "@cantoo/pdf-lib": "^2.11.1"
   },
   "devDependencies": {
     "@napi-rs/canvas": "^1.2.1",

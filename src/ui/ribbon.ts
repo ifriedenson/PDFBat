@@ -70,6 +70,12 @@ export const RIBBON_GROUPS: RibbonGroup[] = [
 			{ commandId: "pdfbat-sign", label: "Sign a PDF", target: "sign" },
 			{ commandId: "pdfbat-compress", label: "Reduce PDF size", target: "compress" },
 			{ commandId: "pdfbat-metadata", label: "Edit document metadata", target: "metadata" },
+			{ commandId: "pdfbat-properties", label: "Document properties and view", target: "properties" },
+			{ commandId: "pdfbat-redact", label: "Redact text", target: "redact" },
+			{ commandId: "pdfbat-protect", label: "Protect with a password", target: "protect" },
+			{ commandId: "pdfbat-page-labels", label: "Edit page labels", target: "page-labels" },
+			{ commandId: "pdfbat-outline-edit", label: "Edit bookmarks", target: "outline-edit" },
+			{ commandId: "pdfbat-attachments", label: "Manage attachments", target: "attachments" },
 		],
 	},
 ];

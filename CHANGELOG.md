@@ -3,6 +3,48 @@
 All notable changes to PDFBat. Every entry is a released version; the detailed
 capability contract lives in [docs/plan.md](docs/plan.md).
 
+## 0.17.0
+
+Document structure and safety: seven Batch A capabilities, each proved on real PDF bytes.
+
+- **True redaction.** Tick text lines or type an exact phrase; PDFBat tokenises the page
+  content stream, decodes each shown string through its font's `/ToUnicode` map or simple
+  encoding, cuts only the matched glyph codes and writes the stream back to the same
+  object so the old text is not left as an orphan. Matching Info fields, the XMP packet
+  and annotation `/Contents` and `/T` are scrubbed. The result is re-extracted with pdf.js
+  and byte-scanned for the target before it is returned. Fonts with no usable glyph map
+  are refused; text drawn as images or vector outlines is untouched. Optional black boxes
+  are drawn only after removal.
+- **AES-256 password protection and permissions.** A new dependency,
+  `@cantoo/pdf-lib` 2.11.1, supplies a standard security handler; pdf-lib 1.17 still does
+  every other operation. Open and owner passwords plus print (none/low/high), copy, edit
+  and annotate bits are written as `/V 5 /R 6`, and the writer reopens its own output with
+  both passwords and proves a wrong password is rejected. No recovery, no RC4/AES-128,
+  and PDFBat still cannot open or remove a password.
+- **Optimisation with a report.** Downsample plain JPEGs to a 1600/1200/800 px long side,
+  re-encode at a chosen quality, and delete indirect objects unreachable from the
+  trailer's `/Root` and `/Info`. The measured before/after report is shown, and nothing is
+  written when the file would not get smaller.
+- **Page labels.** Decimal, lower/upper roman and lower/upper letter ranges with prefix
+  and first number, written as a real `/PageLabels` number tree and read back per page.
+  The dialog previews labels with the same algorithm that is written.
+- **Bookmark editing.** Add, rename, reorder, nest, un-nest and delete in a real
+  `/Outlines` tree with `/First`, `/Last`, `/Count`, `/Prev`, `/Next` and page
+  destinations. Titles are UTF-16, and old outline objects are deleted so removed names
+  are gone from the bytes.
+- **Attachments.** List, extract to the vault, add from a vault file and delete embedded
+  files through a sorted `/Names /EmbeddedFiles` tree with real `/Filespec` and
+  `/EmbeddedFile` streams. Adding a same-name file replaces it.
+- **Properties and initial view.** Title, author, subject, keywords, creator, producer,
+  created and modified dates, open zoom, page mode and page layout, written into the Info
+  dictionary and catalog (or deleted when cleared).
+- Six new commands (37 in total), the panel's new Document group and the ribbon menu reach
+  all seven. `npm run check` stays green: 342 tests in 33 files, typecheck, Obsidian
+  ESLint, production build and the bundle scan (no script element, no `eval`). The bundle
+  is 3,027,014 bytes because of the second PDF library.
+- Docs: rows 13, 29, 31, 32 and 34 updated, new rows 59-62, counts 35/11/16 over 62 rows,
+  eight never-do rows, and the four impossible features stated once in `docs/plan.md`.
+
 ## 0.16.0
 
 Store-readiness release: the automated community-plugin scan's five errors are fixed and

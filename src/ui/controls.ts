@@ -7,7 +7,7 @@ function nextId(prefix: string): string {
 
 export interface LabeledInputOptions {
 	label: string;
-	type?: "text" | "number" | "date";
+	type?: "text" | "number" | "date" | "password";
 	value?: string | number;
 	placeholder?: string;
 	hint?: string;

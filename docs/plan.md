@@ -57,7 +57,7 @@ complete in the UI or the README.
 | 10 | Add highlights, sticky notes and text boxes | Implementable | shipped (0.10.0) | Text is picked per line from the pdf.js text layer (not by drag), then written as real Highlight/Underline/StrikeOut annotations with rects, quad points, one of four colours and an optional note. Sticky notes and FreeText boxes with a generated appearance are written too, and existing annotations are listed in the dialog. |
 | 11 | Edit or delete annotations made elsewhere | Partial | planned | Their objects can be found and removed, but third-party authoring apps use private keys and appearance streams we cannot faithfully regenerate. |
 | 12 | Flatten annotations into page content | Implementable | shipped (0.11.0) | Highlights, underlines and strike-outs are redrawn from their quad points and colour; every other annotation is embedded from its /AP /N appearance stream with its /BBox and /Matrix fitted into /Rect, then removed from /Annots. Files containing a sticky note, a link or any other annotation with no drawable appearance are refused whole, so nothing is silently lost. |
-| 13 | True redaction (remove the text under a black box) | Boundary | never-do (0.15.0) | Removing content means parsing and rewriting every page content stream and the image XObjects it draws, updating resources, fonts and annotations, and proving no earlier revision still carries the text. No bundled JS library provides a verified content-stream rewriter. A black rectangle is cosmetic and leaves the text extractable, so PDFBat will not offer it as redaction. |
+| 13 | True redaction (remove the text under a black box) | Implementable | shipped (0.17.0) | The page content stream is tokenised, each shown string is decoded through its font's /ToUnicode CMap or the simple-font encoding, and only the matched glyph codes are cut before the stream is written back to the same object, so the old text is not reserialised as an orphan. Matching Info fields, the XMP packet and annotation text are scrubbed. The result is proven by re-extracting every targeted page with pdf.js and scanning the output bytes for the target. Fonts with no usable glyph map are refused, text drawn as images or vector outlines is untouched, and encrypted inputs are refused. |
 | 14 | Fill existing AcroForm fields | Implementable | shipped (0.2.0; expanded 0.8.0) | The field model is read from pdf.js's annotation layer, not hand-parsed AcroForm dictionaries: text, date, checkbox, radio group, dropdown, list box, push button and signature, with required and read-only flags, current values and options. pdf-lib writes the values. Fields declaring AFNumber_Format or AFDate_Format(Ex) are validated in the dialog, and a live count shows how many editable fields are filled. |
 | 15 | Regenerate appearances for filled fields | Partial | partially shipped (0.2.0) | Every filled field is redrawn with Helvetica so its value is visible in all viewers, but a field that used an embedded or CJK font is redrawn in the standard font instead of its original face. |
 | 16 | Create new form fields | Partial | planned | New widgets can be written, but matching Acrobat's field appearance and tab order across viewers is best-effort. |
@@ -90,18 +90,22 @@ complete in the UI or the README.
 
 | # | Capability | Verdict | Status | Why / caveat |
 |---|---|---|---|---|
-| 29 | Edit document metadata (title, author, keywords) | Implementable | shipped (0.6.0) | Title, author, subject, keywords, creator and producer are read from and written to the Info dictionary in a new file. An existing XMP packet is not rewritten, so a viewer that prefers XMP over Info may still show the old values. |
+| 29 | Edit document metadata (title, author, keywords, dates) | Implementable | shipped (0.6.0; dates and initial view 0.17.0) | Title, author, subject, keywords, creator and producer are read from and written to the Info dictionary in a new file, now with /CreationDate and /ModDate from ISO date inputs. An existing XMP packet is not rewritten by this editor, so a viewer that prefers XMP over Info may still show the old values; the redaction pass (row 13) does scrub matching XMP text. Initial view is row 62. |
 | 30 | Strip metadata and hidden info | Implementable | planned | Removing info, XMP and embedded files is deletion of known objects. |
-| 31 | Size reduction | Partial | shipped (0.6.0) | Re-saves with object streams and re-encodes plain 8-bit DeviceRGB/DeviceGray JPEG images at a chosen quality. Text, vectors and other images are copied unchanged. A file with no eligible JPEG gets no reduction, and PDFBat writes nothing rather than a same-size "compressed" copy. |
-| 32 | Image downsampling and non-JPEG recompression | Boundary | - | JPEG recompression shipped in 0.6.0 (row 31), but changing the pixel dimensions or re-encoding JPX/CCITT/JBIG2 needs colour-managed decode and encode paths no JS library here provides; those images are skipped instead of being silently flattened. |
+| 31 | Size reduction | Partial | shipped (0.6.0; expanded 0.17.0) | Re-saves with object streams, re-encodes plain 8-bit DeviceRGB/DeviceGray JPEG images at a chosen quality, downsamples them to a chosen long-side limit, and drops indirect objects unreachable from the trailer's Root and Info. Text, vectors and other images are copied unchanged. A before/after report names the sizes, images re-encoded, images downsampled and objects removed; when the result is not smaller, PDFBat writes nothing. |
+| 32 | Image downsampling and non-JPEG recompression | Partial | partially shipped (0.17.0) | Downsampling and recompression work for the same plain 8-bit RGB/gray JPEGs as row 31. JPX, CCITT, JBIG2, CMYK, ICCBased, indexed and masked images still need colour-managed decode and encode paths no bundled JS library provides; they are skipped and not counted as downsampled rather than being silently flattened. |
 | 33 | Fast web view / linearisation | Boundary | - | Linearisation rewrites the whole file into hint-table order with byte-exact offsets, which no JS library implements. |
-| 34 | Add a password (RC4 or AES encryption) | Boundary | - | Neither bundled library can write encryption. pdf-lib has no encrypt API at all (it can only decrypt on load), and pdf.js cannot write files. Doing it correctly means implementing RC4 40/128 or AES-128/256 key derivation, the encryption dictionary and per-object string/stream encryption; shipping an unproven implementation would produce files that look protected but may not decrypt or may corrupt. PDFBat writes no encrypted files. |
-| 35 | Remove a password | Boundary | - | Decryption needs the RC4/AES pipeline pdf-lib does not expose, so a protected file cannot even be opened. |
+| 34 | Add a password (AES encryption) and permissions | Implementable | shipped (0.17.0) | @cantoo/pdf-lib's standard security handler writes AES-256 (/V 5 /R 6) with an open password, an owner password and print/copy/modify/annotate permission bits. Every write is proved before it is returned: pdf.js must open the result with both passwords and reject a wrong one, and the /P value is read back from the file. Permissions are claims a reader enforces, not cryptographic proof; there is no password recovery; RC4 and AES-128 are not offered. |
+| 35 | Remove a password | Boundary | - | Removing encryption needs the file decrypted with the owner password and re-saved, plus a decision about what to do with permissions. PDFBat can write encryption but does not open encrypted files, so it cannot remove a password. |
 | 36 | Print with page range, duplex and booklet | Boundary | - | Obsidian exposes no print pipeline; the plugin could only call the browser's print on rendered HTML, not on PDF pages. |
 | 37 | PDF/A, PDF/X and prepress fidelity | Boundary | never-do (0.15.0) | PDF/A conformance needs font embedding and subsetting, ICC colour conversion, output intents, XMP metadata and validation against the standard. PDF/X adds bleed, trim and separation rules. No bundled JS library implements those format profiles, and an unvalidated "PDF/A" flag would be a false claim. |
 | 38 | Edit existing page text in place | Boundary | - | Rewriting existing page text needs font subsetting and content-stream editing no JS library provides. |
 | 39 | Convert Word, Excel or HTML to PDF | Boundary | never-do (0.15.0) | Office formats and HTML need their own parsers plus a layout engine with font shaping, pagination and table layout. Obsidian has no local renderer PDFBat can call, and a hosted converter would violate the no-network guarantee. A faithful conversion would be a separate application, not a plugin feature. |
 | 40 | Compare two PDFs | Partial | planned | A text or page-image diff is possible, but a visual diff needs page rasterisation and thresholds, so near-misses will be reported as differences. |
+| 59 | Page labels (decimal, roman and letter ranges) | Implementable | shipped (0.17.0) | Writes a real /PageLabels number tree with /S /D|/r|/R|/a|/A, /P prefix and /St first number, replacing any previous tree. The dialog previews the labels with the same algorithm that is written, and a read-back expands the tree to one label per page. Page numbers stamped into the page (row 20) are separate: they draw text and do not set the viewer's label. |
+| 60 | Edit bookmarks / the outline | Implementable | shipped (0.17.0) | Builds a real /Outlines tree with /First, /Last, /Count, /Parent, /Prev, /Next, /Dest [page /XYZ] and UTF-16 titles, so non-ASCII names survive. Add, rename, reorder, indent, outdent and delete are offered in a tree editor; old outline objects are deleted so a renamed or removed title is gone from the bytes. Reordering and deleting pages (rows 3, 5) still do not rewrite destinations. |
+| 61 | Attachments and embedded files | Implementable | shipped (0.17.0) | Reads and writes /Names /EmbeddedFiles as a sorted name tree of /Filespec entries with /F, /UF, /Desc, /EF and /Params /Size /ModDate. List, extract to the vault, add from a vault file and delete work on real bytes; adding a same-name file replaces it, and removing the last attachment removes the tree. The written tree is flat for small counts rather than split into /Kids. |
+| 62 | Initial view (zoom, page mode, page layout) | Implementable | shipped (0.17.0) | Writes catalog /PageMode (/UseOutlines, /UseThumbs, /FullScreen, /UseAttachments), /PageLayout (single, one column, two columns, two pages) and /OpenAction << /S /GoTo /D [page /XYZ null null zoom] >> with a 10-1000 percent zoom. Empty values delete the key so the viewer default applies. A viewer may remember its own last view instead; the file still carries the requested values. |
 
 ## Tier 6 - From PDF to practice
 
@@ -112,10 +116,10 @@ complete in the UI or the README.
 
 ## Counts
 
-- **Implementable: 29** (10 page operations, 3 annotations/forms, 3 stamps/numbering/signature, 2 metadata, 1 page rendering, 1 question import, 2 study notes, 1 search, 1 annotation flattening, 1 panel, 1 packaging, 1 flashcards, 1 folder search, 1 reachability)
-- **Partial: 10**
-- **Boundary: 19** (9 of them are closed as **never-do** in 0.15.0: rows 13, 21, 22, 23, 25, 27, 37, 39 and 57)
-- 58 rows in total.
+- **Implementable: 35** (page operations, annotations and forms, stamps, metadata and initial view, true redaction, AES-256 protection, page labels, bookmark editing, attachments, page rendering, study notes, search, the panel, packaging and reachability)
+- **Partial: 11**
+- **Boundary: 16** (8 of them are closed as **never-do**: rows 21, 22, 23, 25, 27, 37, 39 and 57)
+- 62 rows in total.
 
 ## Shipped scope
 
@@ -380,6 +384,34 @@ buttons. `src/ui/status-bar.ts` formats the status item: active PDF basename and
 count, "reading…" while counting, "page count unavailable" on failure, or "No PDF open".
 The item is keyboard-clickable (Enter/Space), opens the panel, and is removed on unload.
 
+### 0.17.0 - document structure and safety (Batch A, rows 13, 29, 31, 32, 34, 59-62)
+
+Seven capabilities from the "everything Acrobat has" list, each proved on real bytes:
+
+- **True redaction (row 13).** Tick text lines or type an exact phrase; the glyph codes
+  are cut from the content stream, matching Info, XMP and annotation text is scrubbed,
+  and the output is read back with pdf.js and byte-scanned for the target before it is
+  returned. A black box is optional decoration drawn after removal. Fonts without a
+  usable glyph map are refused; text inside images and vector outlines is untouched.
+- **AES-256 protection (row 34).** @cantoo/pdf-lib writes the encryption dictionary with
+  open and owner passwords and print/copy/modify/annotate bits. The writer reopens its
+  own output with both passwords, proves a wrong password is rejected, and reads /P back
+  from the bytes. Tests cover print-only, all-allowed, owner-only and metadata access.
+- **Optimisation (rows 31-32).** Plain JPEGs can be re-encoded and downsampled to a
+  chosen long side, and objects unreachable from Root/Info are deleted. The before/after
+  report is measured, and no file is written when the result is not smaller.
+- **Page labels (row 59).** Decimal, lower/upper roman and lower/upper letter ranges with
+  prefixes and first numbers, written as /PageLabels and read back per page.
+- **Bookmark editing (row 60).** A real /Outlines tree with nesting, reordering and UTF-16
+  titles; removed titles are deleted from the file, not detached.
+- **Attachments (row 61).** /EmbeddedFiles list, extract, add and delete, with a sorted
+  name tree and real /Filespec and embedded streams.
+- **Properties and initial view (rows 29, 62).** Info strings and dates plus /PageMode,
+  /PageLayout and an /OpenAction zoom.
+
+`main.js` grows to about 3.0 MB because @cantoo/pdf-lib is bundled beside pdf-lib for its
+security handler; it is still pure JavaScript and runs on mobile.
+
 ### 0.16.0 - the community-plugin scan passes
 
 No capability changed. The automated store scan of 0.15.0 failed five checks; all five
@@ -408,12 +440,13 @@ are fixed at the source rather than explained away.
   `document.createElement`, a `\x00` regex and an unnecessary `\[` escape are gone.
   `tests/reachability.test.ts` now asserts that no command registers a default key.
 
-Nine boundary rows are now closed as **never-do** in both this plan and
-`docs/capabilities.md`: true redaction (13), certificate signing/verification/certification
-(21-23), OCR and its invisible text layer (25, 27), PDF/A and PDF/X (37), Office/HTML
-conversion (39), and PDF creation from scratch beyond images-to-PDF (57). Each states the
-missing library, format implementation or key material rather than calling the feature
-hard.
+Eight boundary rows are now closed as **never-do** in both this plan and
+`docs/capabilities.md`: certificate signing/verification/certification (21-23), OCR and
+its invisible text layer (25, 27), PDF/A and PDF/X (37), Office/HTML conversion (39),
+and PDF creation from scratch beyond images-to-PDF (57). Each states the missing
+library, format implementation or key material rather than calling the feature hard.
+True redaction (13) left that list in 0.17.0: a content-stream rewriter now exists and
+is proved on bytes.
 
 Known gaps that must not be described as working:
 
@@ -452,8 +485,18 @@ Known gaps that must not be described as working:
 - Image extraction does not restore /SMask transparency (the base image is written
   opaque), copies JPX as `.jp2` (which Obsidian may not preview), and skips CCITT,
   JBIG2, ICCBased, Indexed and 1-bit images, reporting the count.
-- Metadata editing writes the Info dictionary only. An XMP packet already in the file is
-  left as it was, so a viewer that prefers XMP can still show old values.
+- Metadata editing (and the properties dialog) writes the Info dictionary only. An XMP
+  packet already in the file is left as it was, so a viewer that prefers XMP can still
+  show old values; redaction scrubs matching XMP text but does not otherwise rewrite it.
+- Redaction removes text that the content stream draws with a font it can decode
+  (ToUnicode or a simple-font encoding). A font with no usable glyph map is refused with
+  a page and font name rather than silently left; words drawn as images, vector outlines
+  or Type3 glyphs cannot be removed. Redaction rewrites the whole file, so an earlier
+  incremental revision is not preserved, but it also cannot be recovered by the reader.
+  An encrypted input is refused before any work starts.
+- Password protection writes AES-256 only (RC4 and AES-128 are not offered). There is no
+  password recovery, and PDFBat still cannot open, edit or remove a password (row 35).
+  The permission bits are enforced by the reading app, not by cryptography.
 - Field validation covers only AFNumber_Format and AFDate_Format(Ex). Custom format or
   validation JavaScript, calculations and field actions are not run, so a value a form
   script would reject can still be typed.
@@ -519,13 +562,27 @@ Known gaps that must not be described as working:
   rewritten even though page content streams are copied as they were. Signatures that
   cover the whole file are therefore invalidated, the same as any Acrobat save.
 - Size reduction only touches plain 8-bit DeviceRGB/DeviceGray JPEGs without a mask.
-  CMYK, ICCBased, transparent and non-JPEG images are skipped rather than colour-shifted,
-  and pixel dimensions are never changed (no downsampling), so a scan of large JPEGs may
-  shrink little even at low quality.
+  CMYK, ICCBased, transparent and non-JPEG images are skipped rather than colour-shifted.
+  Downsampling reduces those JPEGs' stored pixel dimensions but nothing else; an image
+  with a separate /SMask is skipped whole. Unreachable objects are dropped, but fonts and
+  content streams are not re-subset or re-compressed, so a file without large JPEGs can
+  still shrink little.
+- Page labels are a viewer hint: PDFBat writes and reads them, but text already stamped
+  into a page (row 20) does not change, and a viewer may choose to show physical page
+  numbers instead. The label editor replaces the whole tree rather than merging ranges.
+- Bookmark editing writes /Dest [page /XYZ 0 top null] for a page and no destination for
+  a label; it does not write named destinations, colours or per-item styles. Reordering
+  or deleting pages still leaves old destinations pointing at the surviving page index.
+- Attachments are written as a sorted, flat /Names /EmbeddedFiles tree. Add replaces an
+  existing file with the same name (it does not create a second attachment with that
+  name), and extraction writes into the PDF's folder using the embedded name.
+- Initial view is written in the catalog, but many readers remember the last view they
+  used for a file and ignore it; the values are still in the bytes.
 - No Bates zero-padding yet (row 20).
 - No thumbnails in the page grid (row 9).
 - No undo inside a modal; each run writes a new file, so the original is the undo.
-- Encrypted PDFs are refused with a message (rows 34-35).
+- Password protection writes AES-256 and the permission bits, but every other command
+  refuses an encrypted file, and a password cannot be removed (row 35).
 - Reordering and deleting preserve page objects but not document-level outlines or
   bookmarks, which pdf-lib does not expose.
 
@@ -534,5 +591,22 @@ Known gaps that must not be described as working:
 Moving a row to `shipped` requires the operation in `src/pdf/`, a test on real PDF bytes
 in `tests/`, and a UI path that reaches it from the command palette and the file context
 menu. Moving a row out of `boundary` requires a concrete library that removes the stated
-reason, not a nicer placeholder. The nine rows marked never-do are closed rather than
+reason, not a nicer placeholder. The eight rows marked never-do are closed rather than
 scheduled; they change only when a concrete implementation removes the named blocker.
+
+## Four things that stay impossible
+
+Named once, so they are not mistaken for backlog items:
+
+1. **Adobe Sign and Document Cloud workflows.** Sending for signature, tracking and
+   certificate issuance happen on Adobe's service; PDFBat has no network access and no
+   Adobe account (rows 21-23).
+2. **Acrobat Pro preflight profiles to a licensed specification.** The profiles and their
+   colour, font and separation rules are Adobe-licensed; PDFBat can check what it can
+   parse, but cannot reproduce a licensed preflight result (row 37).
+3. **Office (docx, xlsx, pptx) to PDF without a converter.** Faithful layout needs the
+   Office renderer or a network conversion service; a plugin-side parser would silently
+   misplace text (row 39).
+4. **CA issuance and validation beyond a local verifier.** Issuing a certificate or
+   checking revocation needs a certificate authority and online OCSP/CRL access, not a
+   JavaScript PDF library (rows 21-23).

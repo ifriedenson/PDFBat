@@ -81,10 +81,35 @@ import { imagesToPdf } from "./pdf/images-to-pdf";
 import { extractPdfImages } from "./pdf/extract-images";
 import { PdfMetadata, readPdfMetadata, writePdfMetadata } from "./pdf/metadata";
 import { reducePdfSize } from "./pdf/compress";
+import { RedactionOptions, RedactionTarget, redactText } from "./pdf/redact";
+import { ProtectOptions, protectPdf, readProtection } from "./pdf/encrypt";
+import {
+	readPageLabelRanges,
+	readPageLabels,
+	writePageLabels,
+} from "./pdf/page-labels";
+import { BookmarkNode, readBookmarks, writeBookmarks } from "./pdf/outline-edit";
+import {
+	addAttachment,
+	extractAttachment,
+	listAttachments,
+	removeAttachment,
+} from "./pdf/attachments";
+import {
+	DocumentProperties,
+	readDocumentProperties,
+	writeDocumentProperties,
+} from "./pdf/document-view";
 import { ImagesToPdfModal, ImagesToPdfValues } from "./ui/ImagesToPdfModal";
 import { ExtractImagesModal, ExtractImagesValues } from "./ui/ExtractImagesModal";
 import { MetadataModal } from "./ui/MetadataModal";
 import { CompressModal, CompressValues } from "./ui/CompressModal";
+import { RedactModal } from "./ui/RedactModal";
+import { ProtectModal } from "./ui/ProtectModal";
+import { PageLabelsModal } from "./ui/PageLabelsModal";
+import { OutlineEditorModal } from "./ui/OutlineEditorModal";
+import { AttachmentsModal } from "./ui/AttachmentsModal";
+import { DocumentPropertiesModal } from "./ui/DocumentPropertiesModal";
 import { PDFBAT_PANEL_VIEW, PdfPanelView } from "./ui/PdfPanelView";
 import { PanelActionId } from "./ui/panel-actions";
 import { RIBBON_GROUPS, RibbonTarget } from "./ui/ribbon";
@@ -261,6 +286,36 @@ export default class PdfBatPlugin extends Plugin {
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.reduceSize(file)),
 		});
 		this.addCommand({
+			id: "pdfbat-redact",
+			name: "Redact text",
+			callback: () => void this.withPdf(this.activePdf(), (file) => this.redact(file)),
+		});
+		this.addCommand({
+			id: "pdfbat-protect",
+			name: "Protect with a password",
+			callback: () => void this.withPdf(this.activePdf(), (file) => this.protect(file)),
+		});
+		this.addCommand({
+			id: "pdfbat-page-labels",
+			name: "Edit page labels",
+			callback: () => void this.withPdf(this.activePdf(), (file) => this.editPageLabels(file)),
+		});
+		this.addCommand({
+			id: "pdfbat-outline-edit",
+			name: "Edit bookmarks",
+			callback: () => void this.withPdf(this.activePdf(), (file) => this.editBookmarks(file)),
+		});
+		this.addCommand({
+			id: "pdfbat-attachments",
+			name: "Manage attachments",
+			callback: () => void this.withPdf(this.activePdf(), (file) => this.manageAttachments(file)),
+		});
+		this.addCommand({
+			id: "pdfbat-properties",
+			name: "Document properties and initial view",
+			callback: () => void this.withPdf(this.activePdf(), (file) => this.editProperties(file)),
+		});
+		this.addCommand({
 			id: "pdfbat-panel",
 			name: "Open the PDF panel",
 			callback: () => void this.openPanel(),
@@ -331,7 +386,13 @@ export default class PdfBatPlugin extends Plugin {
 					["Turn into MCQ Tracker questions\u2026", () => void this.toQuestions(file)],
 					["Extract images\u2026", () => void this.extractImages(file)],
 					["Edit document metadata\u2026", () => void this.editMetadata(file)],
+					["Document properties and view\u2026", () => void this.editProperties(file)],
 					["Reduce file size\u2026", () => void this.reduceSize(file)],
+					["Redact text\u2026", () => void this.redact(file)],
+					["Protect with a password\u2026", () => void this.protect(file)],
+					["Edit page labels\u2026", () => void this.editPageLabels(file)],
+					["Edit bookmarks\u2026", () => void this.editBookmarks(file)],
+					["Manage attachments\u2026", () => void this.manageAttachments(file)],
 				];
 				for (const [title, onClick] of pageItems) {
 					menu.addItem((item) =>
@@ -1505,6 +1566,24 @@ export default class PdfBatPlugin extends Plugin {
 			case "compress":
 				void this.reduceSize(file);
 				break;
+			case "redact":
+				void this.redact(file);
+				break;
+			case "protect":
+				void this.protect(file);
+				break;
+			case "page-labels":
+				void this.editPageLabels(file);
+				break;
+			case "outline-edit":
+				void this.editBookmarks(file);
+				break;
+			case "attachments":
+				void this.manageAttachments(file);
+				break;
+			case "properties":
+				void this.editProperties(file);
+				break;
 		}
 	}
 
@@ -2004,24 +2083,18 @@ export default class PdfBatPlugin extends Plugin {
 		values: CompressValues,
 	): Promise<void> {
 		try {
-			new Notice("PDFBat: re-encoding JPEG images\u2026", 6000);
-			const result = await reducePdfSize(bytes, { quality: values.quality }, {
-				decodeJpeg: (data) => this.decodeJpeg(data),
-				createCanvas: this.canvasFactory,
-			});
+			new Notice("PDFBat: re-encoding images and removing unused objects\u2026", 6000);
+			const result = await reducePdfSize(
+				bytes,
+				{ quality: values.quality, maxImageDimension: values.maxImageDimension },
+				{
+					decodeJpeg: (data) => this.decodeJpeg(data),
+					createCanvas: this.canvasFactory,
+				},
+			);
 
-			if (result.reencoded === 0) {
-				new Notice(
-					"PDFBat: no recompressible JPEG images were found, so there is nothing to shrink. Nothing was written.",
-					9000,
-				);
-				return;
-			}
 			if (result.after >= result.before * 0.99) {
-				new Notice(
-					`PDFBat: re-encoding would not make this file smaller (${formatBytes(result.before)} to ${formatBytes(result.after)}). Nothing was written.`,
-					9000,
-				);
+				new Notice(`PDFBat: ${result.report}. Nothing was written.`, 10000);
 				return;
 			}
 
@@ -2031,11 +2104,342 @@ export default class PdfBatPlugin extends Plugin {
 				"reduced",
 				result.bytes,
 			);
-			const percent = Math.round((1 - result.after / result.before) * 100);
 			new Notice(
-				`PDFBat: ${formatBytes(result.before)} to ${formatBytes(result.after)} (-${percent}%), ${result.reencoded} image${result.reencoded === 1 ? "" : "s"} re-encoded. Created ${saved.name}.`,
+				`PDFBat: ${result.report}. Created ${saved.name}.`,
+				12000,
+			);
+			await this.open(saved);
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async redact(file: TFile): Promise<void> {
+		try {
+			const bytes = await this.bytes(file);
+			const pageCount = await countPages(bytes);
+			const lines = await readTextLines(bytes);
+			const byPage = new Map<number, string[]>();
+			for (const line of lines) {
+				const list = byPage.get(line.page) ?? [];
+				list.push(line.text);
+				byPage.set(line.page, list);
+			}
+			const pages = Array.from({ length: pageCount }, (_, index) => ({
+				page: index + 1,
+				lines: byPage.get(index + 1) ?? [],
+			})).filter((page) => page.lines.length > 0);
+			if (pages.length === 0) {
+				new Notice(
+					"PDFBat: this PDF has no text layer, so there is no text to redact. Redaction does not change scans or pictures.",
+					10000,
+				);
+				return;
+			}
+			new RedactModal(this.app, {
+				fileName: file.name,
+				pages,
+				onSubmit: (targets, options) => void this.runRedact(file, bytes, targets, options),
+			}).open();
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async runRedact(
+		file: TFile,
+		bytes: Uint8Array,
+		targets: RedactionTarget[],
+		options: RedactionOptions,
+	): Promise<void> {
+		try {
+			new Notice("PDFBat: removing text and reading the result back\u2026", 6000);
+			const result = await redactText(bytes, targets, options);
+			const saved = await this.saveNextTo(
+				this.folderOf(file),
+				file.basename,
+				"redacted",
+				result.bytes,
+			);
+			new Notice(
+				`PDFBat: removed ${result.removed} match${result.removed === 1 ? "" : "es"} on page${
+					result.pages.length === 1 ? "" : "s"
+				} ${result.pages.join(", ")}. The text no longer extracts from ${saved.name}.`,
+				12000,
+			);
+			await this.open(saved);
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async protect(file: TFile): Promise<void> {
+		try {
+			const bytes = await this.bytes(file);
+			if (readProtection(bytes).encrypted) {
+				new Notice("PDFBat: this PDF is already password protected.");
+				return;
+			}
+			new ProtectModal(this.app, {
+				fileName: file.name,
+				onSubmit: (options) => void this.runProtect(file, bytes, options),
+			}).open();
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async runProtect(
+		file: TFile,
+		bytes: Uint8Array,
+		options: ProtectOptions,
+	): Promise<void> {
+		try {
+			new Notice("PDFBat: encrypting and checking the new file with its passwords\u2026", 6000);
+			const output = await protectPdf(bytes, options);
+			const saved = await this.saveNextTo(
+				this.folderOf(file),
+				file.basename,
+				"protected",
+				output,
+			);
+			const info = readProtection(output);
+			const printing =
+				info.permissions?.printing === "none"
+					? "printing blocked"
+					: info.permissions?.printing === "low"
+						? "low-resolution printing"
+						: "printing allowed";
+			new Notice(
+				`PDFBat: ${saved.name} is encrypted with AES-256 (${printing}, copying ${
+					info.permissions?.copying ? "allowed" : "blocked"
+				}). Keep the passwords safe: there is no recovery.`,
+				12000,
+			);
+			await this.open(saved);
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async editPageLabels(file: TFile): Promise<void> {
+		try {
+			const bytes = await this.bytes(file);
+			const pageCount = await countPages(bytes);
+			const initial = await readPageLabelRanges(bytes);
+			new PageLabelsModal(this.app, {
+				fileName: file.name,
+				pageCount,
+				initial,
+				onSubmit: (ranges) => void this.runPageLabels(file, bytes, ranges),
+			}).open();
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async runPageLabels(
+		file: TFile,
+		bytes: Uint8Array,
+		ranges: Parameters<typeof writePageLabels>[1],
+	): Promise<void> {
+		try {
+			const output = await writePageLabels(bytes, ranges);
+			const labels = await readPageLabels(output);
+			const saved = await this.saveNextTo(
+				this.folderOf(file),
+				file.basename,
+				"labels",
+				output,
+			);
+			new Notice(
+				`PDFBat: page labels run from ${labels[0]} to ${labels[labels.length - 1]}. Created ${saved.name}.`,
 				10000,
 			);
+			await this.open(saved);
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private countBookmarks(nodes: BookmarkNode[]): number {
+		return nodes.reduce((sum, node) => sum + 1 + this.countBookmarks(node.children), 0);
+	}
+
+	private async editBookmarks(file: TFile): Promise<void> {
+		try {
+			const bytes = await this.bytes(file);
+			const pageCount = await countPages(bytes);
+			const initial = await readBookmarks(bytes);
+			new OutlineEditorModal(this.app, {
+				fileName: file.name,
+				pageCount,
+				initial,
+				onSubmit: (nodes) => void this.runEditBookmarks(file, bytes, nodes),
+			}).open();
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async runEditBookmarks(
+		file: TFile,
+		bytes: Uint8Array,
+		nodes: BookmarkNode[],
+	): Promise<void> {
+		try {
+			const output = await writeBookmarks(bytes, nodes);
+			const written = await readBookmarks(output);
+			const saved = await this.saveNextTo(
+				this.folderOf(file),
+				file.basename,
+				"bookmarks",
+				output,
+			);
+			new Notice(
+				`PDFBat: wrote ${this.countBookmarks(written)} bookmark${
+					written.length === 1 ? "" : "s"
+				}. Created ${saved.name}.`,
+				10000,
+			);
+			await this.open(saved);
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async manageAttachments(file: TFile): Promise<void> {
+		try {
+			const bytes = await this.bytes(file);
+			const attachments = await listAttachments(bytes);
+			new AttachmentsModal(this.app, {
+				fileName: file.name,
+				attachments,
+				onExtract: (name) => void this.extractAttachmentToVault(file, bytes, name),
+				onDelete: (name) => void this.removeAttachmentFromPdf(file, bytes, name),
+				onAdd: () => this.pickAttachment(file, bytes),
+			}).open();
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async extractAttachmentToVault(
+		file: TFile,
+		bytes: Uint8Array,
+		name: string,
+	): Promise<void> {
+		try {
+			const data = await extractAttachment(bytes, name);
+			const base = name.split(/[\\/]/).pop() ?? name;
+			const folder = this.folderOf(file);
+			const exists = (candidate: string) =>
+				Boolean(this.app.vault.getAbstractFileByPath(joinPath(folder, candidate)));
+			const fileName = uniqueFileNameInFolder(base, exists);
+			const saved = await this.app.vault.createBinary(
+				joinPath(folder, fileName),
+				toArrayBuffer(data),
+			);
+			new Notice(`PDFBat: extracted ${name} as ${saved.name}.`);
+			await this.open(saved);
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async removeAttachmentFromPdf(
+		file: TFile,
+		bytes: Uint8Array,
+		name: string,
+	): Promise<void> {
+		try {
+			const output = await removeAttachment(bytes, name);
+			const saved = await this.saveNextTo(
+				this.folderOf(file),
+				file.basename,
+				"attachments",
+				output,
+			);
+			new Notice(`PDFBat: removed ${name}. Created ${saved.name}.`);
+			await this.open(saved);
+			void this.manageAttachments(saved);
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private pickAttachment(file: TFile, bytes: Uint8Array): void {
+		const files = this.app.vault
+			.getFiles()
+			.filter((candidate) => candidate.extension.toLowerCase() !== "pdf")
+			.sort((a, b) => a.path.localeCompare(b.path));
+		if (files.length === 0) {
+			new Notice("PDFBat: there are no other vault files to attach.");
+			return;
+		}
+		new FilePickerModal(this.app, {
+			title: "Attach a file",
+			description: "Pick a vault file to embed in the PDF.",
+			files,
+			multi: false,
+			confirmLabel: "Attach",
+			onSubmit: (chosen) => {
+				const pick = chosen[0];
+				if (pick) void this.addAttachmentToPdf(file, bytes, pick);
+			},
+		}).open();
+	}
+
+	private async addAttachmentToPdf(
+		file: TFile,
+		bytes: Uint8Array,
+		pick: TFile,
+	): Promise<void> {
+		try {
+			const data = await this.bytes(pick);
+			const output = await addAttachment(bytes, { name: pick.name, data });
+			const saved = await this.saveNextTo(
+				this.folderOf(file),
+				file.basename,
+				"attachments",
+				output,
+			);
+			new Notice(`PDFBat: attached ${pick.name}. Created ${saved.name}.`);
+			await this.open(saved);
+			void this.manageAttachments(saved);
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async editProperties(file: TFile): Promise<void> {
+		try {
+			const bytes = await this.bytes(file);
+			const values = await readDocumentProperties(bytes);
+			new DocumentPropertiesModal(this.app, {
+				fileName: file.name,
+				values,
+				onSubmit: (next) => void this.saveProperties(file, bytes, next),
+			}).open();
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async saveProperties(
+		file: TFile,
+		bytes: Uint8Array,
+		values: DocumentProperties,
+	): Promise<void> {
+		try {
+			const output = await writeDocumentProperties(bytes, values);
+			const saved = await this.saveNextTo(
+				this.folderOf(file),
+				file.basename,
+				"properties",
+				output,
+			);
+			new Notice(`PDFBat: updated properties and initial view in ${saved.name}.`);
 			await this.open(saved);
 		} catch (error) {
 			this.fail(error);
@@ -2058,8 +2462,3 @@ function joinPath(folder: string, name: string): string {
 	return normalizePath(folder ? `${folder}/${name}` : name);
 }
 
-function formatBytes(bytes: number): string {
-	if (bytes < 1024) return `${bytes} B`;
-	if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-	return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
