@@ -79,6 +79,20 @@ export const RIBBON_GROUPS: RibbonGroup[] = [
 		],
 	},
 	{
+		title: "Output",
+		items: [
+			{ commandId: "pdfbat-markdown-to-pdf", label: "Create a PDF from a Markdown note", target: "markdown-to-pdf" },
+			{ commandId: "pdfbat-html-to-pdf", label: "Create a PDF from an HTML file", target: "html-to-pdf" },
+			{ commandId: "pdfbat-export-html", label: "Export to HTML", target: "export-html" },
+			{ commandId: "pdfbat-export-text", label: "Export to plain text", target: "export-text" },
+			{ commandId: "pdfbat-export-markdown", label: "Export to Markdown", target: "export-markdown" },
+			{ commandId: "pdfbat-pdfa", label: "Convert to PDF/A-2b", target: "pdfa" },
+			{ commandId: "pdfbat-impose", label: "Prepare for print", target: "impose" },
+			{ commandId: "pdfbat-page-boxes", label: "Set page boxes", target: "page-boxes" },
+			{ commandId: "pdfbat-cleanup", label: "Clean up and sanitise", target: "cleanup" },
+		],
+	},
+	{
 		title: "Finish",
 		items: [
 			{ commandId: "pdfbat-form-fill", label: "Fill form fields", target: "form-fill" },

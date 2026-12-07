@@ -18,6 +18,15 @@ const MAJOR_COMMAND_IDS = [
 	"pdfbat-annotate",
 	"pdfbat-extract-text",
 	"pdfbat-export-pages",
+	"pdfbat-markdown-to-pdf",
+	"pdfbat-html-to-pdf",
+	"pdfbat-export-html",
+	"pdfbat-export-text",
+	"pdfbat-export-markdown",
+	"pdfbat-pdfa",
+	"pdfbat-impose",
+	"pdfbat-page-boxes",
+	"pdfbat-cleanup",
 	"pdfbat-to-questions",
 	"pdfbat-flashcards",
 	"pdfbat-insert",
@@ -79,6 +88,7 @@ describe("grouped ribbon menu", () => {
 			"Read",
 			"Pages",
 			"Markup",
+			"Output",
 			"Finish",
 		]);
 		const items = RIBBON_GROUPS.flatMap((group) => group.items);

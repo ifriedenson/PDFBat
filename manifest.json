@@ -1,9 +1,9 @@
 {
   "id": "pdf-bat",
   "name": "PDFBat",
-  "version": "0.18.0",
+  "version": "0.19.0",
   "minAppVersion": "1.13.0",
-  "description": "Acrobat-style PDF tools in your vault: merge, split, redact, protect, fill forms, annotate, draw, edit text, browse comments, links, extract text and images, bookmarks, flashcards, and a PDF panel.",
+  "description": "Acrobat-style PDF tools in your vault: merge, split, redact, protect, fill forms, annotate, create from Markdown or HTML, export text or PDF/A-2b, print preparation, cleanup, and a PDF panel.",
   "author": "Isaac Friedenson",
   "authorUrl": "https://github.com/ifriedenson",
   "isDesktopOnly": false

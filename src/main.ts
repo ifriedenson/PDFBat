@@ -4,6 +4,7 @@ import {
 	Rotation,
 	countPages,
 	deletePages,
+	loadPdf,
 	duplicatePages,
 	extractPages,
 	insertPages,
@@ -78,6 +79,11 @@ import {
 } from "./questions/flashcards";
 import { searchAcrossPdfs } from "./pdf/vault-search";
 import { imagesToPdf } from "./pdf/images-to-pdf";
+import { htmlToPdf, markdownToPdf } from "./pdf/create-pdf";
+import { exportAsHtml, exportAsMarkdown, exportAsText } from "./pdf/export-document";
+import { PdfAOptions, convertToPdfA2b } from "./pdf/pdfa";
+import { ImposeOptions, imposePdf, setPageBoxes } from "./pdf/imposition";
+import { CleanupOptions, cleanupPdf, inspectCleanup } from "./pdf/cleanup";
 import { extractPdfImages } from "./pdf/extract-images";
 import { PdfMetadata, readPdfMetadata, writePdfMetadata } from "./pdf/metadata";
 import { reducePdfSize } from "./pdf/compress";
@@ -139,6 +145,10 @@ import { PageLabelsModal } from "./ui/PageLabelsModal";
 import { OutlineEditorModal } from "./ui/OutlineEditorModal";
 import { AttachmentsModal } from "./ui/AttachmentsModal";
 import { DocumentPropertiesModal } from "./ui/DocumentPropertiesModal";
+import { PdfAModal } from "./ui/PdfAModal";
+import { ImposeModal } from "./ui/ImposeModal";
+import { CleanupModal } from "./ui/CleanupModal";
+import { PageBoxInsetValues, PageBoxesModal } from "./ui/PageBoxesModal";
 import { PDFBAT_PANEL_VIEW, PdfPanelView } from "./ui/PdfPanelView";
 import { PanelActionId } from "./ui/panel-actions";
 import { RIBBON_GROUPS, RibbonTarget } from "./ui/ribbon";
@@ -288,6 +298,52 @@ export default class PdfBatPlugin extends Plugin {
 			id: "pdfbat-export-pages",
 			name: "Export pages as images",
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.exportPages(file)),
+		});
+		this.addCommand({
+			id: "pdfbat-markdown-to-pdf",
+			name: "Create a PDF from a Markdown note",
+			callback: () => void this.createPdfFrom(this.app.workspace.getActiveFile(), "markdown"),
+		});
+		this.addCommand({
+			id: "pdfbat-html-to-pdf",
+			name: "Create a PDF from an HTML file",
+			callback: () => void this.createPdfFrom(this.app.workspace.getActiveFile(), "html"),
+		});
+		this.addCommand({
+			id: "pdfbat-export-html",
+			name: "Export to HTML",
+			callback: () => void this.withPdf(this.activePdf(), (file) => this.exportDocument(file, "html")),
+		});
+		this.addCommand({
+			id: "pdfbat-export-text",
+			name: "Export to plain text",
+			callback: () => void this.withPdf(this.activePdf(), (file) => this.exportDocument(file, "text")),
+		});
+		this.addCommand({
+			id: "pdfbat-export-markdown",
+			name: "Export to Markdown",
+			callback: () =>
+				void this.withPdf(this.activePdf(), (file) => this.exportDocument(file, "markdown")),
+		});
+		this.addCommand({
+			id: "pdfbat-pdfa",
+			name: "Convert to PDF/A-2b (image-only)",
+			callback: () => void this.withPdf(this.activePdf(), (file) => this.convertToPdfA(file)),
+		});
+		this.addCommand({
+			id: "pdfbat-impose",
+			name: "Prepare for print (booklet or N-up)",
+			callback: () => void this.withPdf(this.activePdf(), (file) => this.prepareForPrint(file)),
+		});
+		this.addCommand({
+			id: "pdfbat-page-boxes",
+			name: "Set page boxes",
+			callback: () => void this.withPdf(this.activePdf(), (file) => this.configurePageBoxes(file)),
+		});
+		this.addCommand({
+			id: "pdfbat-cleanup",
+			name: "Clean up and sanitise",
+			callback: () => void this.withPdf(this.activePdf(), (file) => this.cleanUp(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-to-questions",
@@ -1095,6 +1151,19 @@ export default class PdfBatPlugin extends Plugin {
 		}
 	}
 
+	private async saveTextNextTo(
+		folder: string,
+		baseName: string,
+		label: string,
+		extension: string,
+		contents: string,
+	): Promise<TFile> {
+		const join = (name: string) => normalizePath(folder ? `${folder}/${name}` : name);
+		const exists = (name: string) => Boolean(this.app.vault.getAbstractFileByPath(join(name)));
+		const name = uniqueFileName(baseName, label, extension, exists);
+		return this.app.vault.create(join(name), contents);
+	}
+
 	private async saveMarkdownNextTo(
 		folder: string,
 		baseName: string,
@@ -1615,6 +1684,33 @@ export default class PdfBatPlugin extends Plugin {
 			case "images-to-pdf":
 				void this.combineImages(file);
 				break;
+			case "markdown-to-pdf":
+				void this.createPdfFrom(file, "markdown");
+				break;
+			case "html-to-pdf":
+				void this.createPdfFrom(file, "html");
+				break;
+			case "export-html":
+				void this.exportDocument(file, "html");
+				break;
+			case "export-text":
+				void this.exportDocument(file, "text");
+				break;
+			case "export-markdown":
+				void this.exportDocument(file, "markdown");
+				break;
+			case "pdfa":
+				void this.convertToPdfA(file);
+				break;
+			case "impose":
+				void this.prepareForPrint(file);
+				break;
+			case "page-boxes":
+				void this.configurePageBoxes(file);
+				break;
+			case "cleanup":
+				void this.cleanUp(file);
+				break;
 			case "form-fill":
 				void this.fillFormFields(file);
 				break;
@@ -1721,6 +1817,270 @@ export default class PdfBatPlugin extends Plugin {
 					position: line.position,
 				});
 			}
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private textFiles(extensions: string[]): TFile[] {
+		return this.app.vault
+			.getFiles()
+			.filter((file) => extensions.includes(file.extension.toLowerCase()))
+			.sort((a, b) => a.path.localeCompare(b.path));
+	}
+
+	private async createPdfFrom(active: TFile | null, kind: "markdown" | "html"): Promise<void> {
+		const extensions = kind === "markdown" ? ["md"] : ["html", "htm"];
+		const files = this.textFiles(extensions);
+		if (files.length === 0) {
+			new Notice(
+				kind === "markdown"
+					? "PDFBat: there are no Markdown notes in this vault yet."
+					: "PDFBat: there are no HTML files in this vault yet.",
+			);
+			return;
+		}
+		if (active && extensions.includes(active.extension.toLowerCase())) {
+			await this.convertTextFile(active, kind);
+			return;
+		}
+		new FilePickerModal(this.app, {
+			title: kind === "markdown" ? "Markdown to PDF" : "HTML to PDF",
+			description: "Pick the file to lay out. The source is not changed.",
+			files,
+			multi: false,
+			confirmLabel: "Create PDF",
+			onSubmit: (chosen) => {
+				const file = chosen[0];
+				if (file) void this.convertTextFile(file, kind);
+			},
+		}).open();
+	}
+
+	private async convertTextFile(file: TFile, kind: "markdown" | "html"): Promise<void> {
+		try {
+			const source = await this.app.vault.read(file);
+			const output =
+				kind === "markdown" ? await markdownToPdf(source) : await htmlToPdf(source);
+			const pageCount = await countPages(output);
+			const saved = await this.saveNextTo(
+				this.folderOf(file),
+				file.basename,
+				"converted",
+				output,
+			);
+			new Notice(
+				`PDFBat: created ${saved.name} (${pageCount} page${pageCount === 1 ? "" : "s"})`,
+			);
+			await this.open(saved);
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async exportDocument(file: TFile, format: "html" | "text" | "markdown"): Promise<void> {
+		try {
+			const bytes = await this.bytes(file);
+			const contents =
+				format === "html"
+					? await exportAsHtml(bytes)
+					: format === "markdown"
+						? await exportAsMarkdown(bytes, file.basename)
+						: await exportAsText(bytes);
+			const extension = format === "text" ? "txt" : format === "markdown" ? "md" : "html";
+			const saved = await this.saveTextNextTo(
+				this.folderOf(file),
+				file.basename,
+				"export",
+				extension,
+				contents,
+			);
+			new Notice(`PDFBat: wrote ${saved.name}`);
+			await this.open(saved);
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async convertToPdfA(file: TFile): Promise<void> {
+		try {
+			const bytes = await this.bytes(file);
+			const pageCount = await countPages(bytes);
+			new PdfAModal(this.app, {
+				fileName: file.name,
+				pageCount,
+				onSubmit: (options) => void this.writePdfA(file, bytes, options),
+			}).open();
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async writePdfA(file: TFile, bytes: Uint8Array, options: PdfAOptions): Promise<void> {
+		try {
+			const result = await convertToPdfA2b(
+				bytes,
+				{ createCanvas: this.canvasFactory },
+				options,
+			);
+			const saved = await this.saveNextTo(
+				this.folderOf(file),
+				file.basename,
+				"archival",
+				result.bytes,
+			);
+			new Notice(
+				`PDFBat: created ${saved.name} (PDF/A-2b, image-only, ${result.pageCount} page${
+					result.pageCount === 1 ? "" : "s"
+				})`,
+			);
+			await this.open(saved);
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async prepareForPrint(file: TFile): Promise<void> {
+		try {
+			const bytes = await this.bytes(file);
+			const pageCount = await countPages(bytes);
+			new ImposeModal(this.app, {
+				fileName: file.name,
+				pageCount,
+				onSubmit: (options) => void this.writeImposition(file, bytes, options),
+			}).open();
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async writeImposition(
+		file: TFile,
+		bytes: Uint8Array,
+		options: ImposeOptions,
+	): Promise<void> {
+		try {
+			const result = await imposePdf(bytes, options);
+			const label = options.mode === "booklet" ? "booklet" : "n-up";
+			const saved = await this.saveNextTo(
+				this.folderOf(file),
+				file.basename,
+				label,
+				result.bytes,
+			);
+			new Notice(`PDFBat: created ${saved.name} (${result.sheets} sheets)`);
+			await this.open(saved);
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async configurePageBoxes(file: TFile): Promise<void> {
+		try {
+			const bytes = await this.bytes(file);
+			const doc = await loadPdf(bytes);
+			const pages = doc.getPages();
+			if (pages.length === 0) throw new PdfOpError("This PDF has no pages.");
+			const media = pages[0].getMediaBox();
+			const uniform = pages.every((page) => {
+				const box = page.getMediaBox();
+				return (
+					Math.abs(box.x - media.x) < 0.01 &&
+					Math.abs(box.y - media.y) < 0.01 &&
+					Math.abs(box.width - media.width) < 0.01 &&
+					Math.abs(box.height - media.height) < 0.01
+				);
+			});
+			if (!uniform) {
+				new Notice(
+					"PDFBat: page boxes need every page to have the same size. Run Crop pages first or split the file.",
+					9000,
+				);
+				return;
+			}
+			new PageBoxesModal(this.app, {
+				fileName: file.name,
+				pageWidth: media.width,
+				pageHeight: media.height,
+				onSubmit: (values) => void this.writePageBoxes(file, bytes, media, values),
+			}).open();
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async writePageBoxes(
+		file: TFile,
+		bytes: Uint8Array,
+		media: { x: number; y: number; width: number; height: number },
+		values: PageBoxInsetValues,
+	): Promise<void> {
+		try {
+			const rect = (inset?: number) =>
+				inset === undefined
+					? undefined
+					: {
+							x: media.x + inset,
+							y: media.y + inset,
+							width: media.width - inset * 2,
+							height: media.height - inset * 2,
+						};
+			const output = await setPageBoxes(bytes, {
+				crop: rect(values.crop),
+				trim: rect(values.trim),
+				bleed: rect(values.bleed),
+				art: rect(values.art),
+			});
+			const saved = await this.saveNextTo(
+				this.folderOf(file),
+				file.basename,
+				"boxes",
+				output,
+			);
+			new Notice(`PDFBat: created ${saved.name}`);
+			await this.open(saved);
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async cleanUp(file: TFile): Promise<void> {
+		try {
+			const bytes = await this.bytes(file);
+			const counts = await inspectCleanup(bytes);
+			new CleanupModal(this.app, {
+				fileName: file.name,
+				counts,
+				onSubmit: (options) => void this.writeCleanup(file, bytes, options),
+			}).open();
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async writeCleanup(
+		file: TFile,
+		bytes: Uint8Array,
+		options: CleanupOptions,
+	): Promise<void> {
+		try {
+			const result = await cleanupPdf(bytes, options);
+			const saved = await this.saveNextTo(
+				this.folderOf(file),
+				file.basename,
+				"clean",
+				result.bytes,
+			);
+			const parts: string[] = [];
+			if (result.flattened > 0) parts.push(`${result.flattened} flattened`);
+			if (result.annotations > 0) parts.push(`${result.annotations} annotations seen`);
+			if (result.fields > 0) parts.push(`${result.fields} fields seen`);
+			if (result.attachments > 0) parts.push(`${result.attachments} attachments seen`);
+			if (result.scripts > 0) parts.push(`${result.scripts} scripts seen`);
+			new Notice(
+				`PDFBat: created ${saved.name}${parts.length > 0 ? ` (${parts.join(", ")})` : ""}`,
+			);
+			await this.open(saved);
 		} catch (error) {
 			this.fail(error);
 		}

@@ -3,6 +3,47 @@
 All notable changes to PDFBat. Every entry is a released version; the detailed
 capability contract lives in [docs/plan.md](docs/plan.md).
 
+## 0.19.0
+
+Conversion and output: Batch C's four capabilities, proved on real bytes and, for PDF/A,
+against a real validator.
+
+- **Create from Markdown and HTML.** A block layout engine lays out headings, paragraphs,
+  bullet and ordered lists, quotes, fenced code, rules and table cell text on A4 or Letter
+  with 56 pt margins, Helvetica/Courier, real wrapping and pagination, and keep-with-next
+  headings. Inline styling is flattened; images are written as `[image: alt]` and never
+  fetched; HTML strips head, scripts, styles, comments and attributes, decodes entities
+  and executes nothing. Non-WinAnsi text is refused by line rather than mis-shaped.
+- **Export HTML, plain text and Markdown** from the text layer. HTML is a standalone,
+  fully escaped document with page sections, an inline stylesheet and no scripts or
+  external URLs; text uses a form feed between pages; Markdown gets a title and
+  `## Page N` headings and escapes page text that would otherwise become a heading. A
+  scan with no text layer is refused.
+- **PDF/A-2b (image-only).** Rasterises each page, then writes XMP (`pdfaid:part` 2,
+  conformance B), an sRGB `/GTS_PDFA1` output intent with an embedded CC0 ICC profile, a
+  real structure tree (Document with one Figure per page, `/StructParents` and
+  `/ParentTree`), MarkInfo, Lang, ViewerPreferences and a trailer `/ID`. Tests prove the
+  output against `page-validation-wasm` (144/144 rules) and read the structures back. The
+  trade is explicit in the dialog: text, links, forms and original fonts become images,
+  so no fonts are embedded.
+- **Print preparation.** 1x1-4x4 N-up on A4, Letter or the source page size with margin,
+  gutter and fit/natural scaling; saddle-stitch booklets padded to a multiple of four,
+  with two pages per side; and CropBox/TrimBox/BleedBox/ArtBox setting by inset with
+  MediaBox containment checks. Crop marks, bleed marks, creep and poster tiling are not
+  drawn.
+- **Cleanup and sanitising.** Flatten drawable annotations and form answers, remove every
+  remaining annotation, strip all Info values and XMP, remove JavaScript actions and the
+  `/Names /JavaScript` tree, delete embedded files and `/AF`, and remove the AcroForm and
+  its widgets, then drop unreachable objects. Counts are shown before the new copy is
+  written.
+- Nine new commands (52 in total), an Output panel group and an Output ribbon group. One
+  new dev dependency, `page-validation-wasm` (7.7 MB, MIT, zero dependencies), used only
+  by tests and never imported by `src/` or bundled. `main.js` stays lean; `npm run check`
+  is green (412 tests in 44 files, typecheck, Obsidian ESLint, build and bundle scan).
+- Docs: rows 7, 8, 30 and 37 updated, row 57 moved from never-do to partial, new rows 67
+  and 68, counts 43/13/12 over 68 rows and six never-do rows. README scope, commands and
+  limits, capability contract and release notes updated.
+
 ## 0.18.0
 
 Markup and editing: six Batch B capabilities, each proved by reopening the output with

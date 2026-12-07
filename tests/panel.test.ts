@@ -169,12 +169,13 @@ describe("panel actions", () => {
 			"Read",
 			"Edit",
 			"Convert",
+			"Output",
 			"Finish",
 			"Document",
 			"Markup",
 		]);
 		const actions = PANEL_ACTION_GROUPS.flatMap((group) => group.actions);
-		expect(actions).toHaveLength(33);
+		expect(actions).toHaveLength(42);
 		expect(new Set(actions.map((action) => action.id)).size).toBe(actions.length);
 		for (const action of actions) {
 			expect(action.label.trim().length).toBeGreaterThan(0);
@@ -186,6 +187,17 @@ describe("panel actions", () => {
 			["find", "outline", "highlights", "flashcards", "search-vault"],
 			["split", "insert", "delete", "duplicate", "rotate", "crop"],
 			["extract-text", "export-pages", "extract-images", "questions", "images-to-pdf"],
+			[
+				"markdown-to-pdf",
+				"html-to-pdf",
+				"export-html",
+				"export-text",
+				"export-markdown",
+				"pdfa",
+				"impose",
+				"page-boxes",
+				"cleanup",
+			],
 			["form-fill", "sign", "watermark", "metadata", "compress"],
 			[
 				"redact",

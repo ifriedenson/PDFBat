@@ -1,14 +1,18 @@
 # PDFBat
 
 Acrobat-style PDF tools inside Obsidian, so the vault is the only place you need to be.
-Version 0.18.0 adds **markup and editing**: a **pen/highlighter/shape canvas that writes
-real ink annotations**, **one-line text editing where the font and width allow it (with
-the exact reason when they do not)**, a **vault-wide comment browser with filters and a
-review-note export**, **annotation copy/layer/restyle tools**, **form field creation with
-rename and reorder**, and **internal and web links**. It keeps the 0.17.0 **document
-structure and safety** work: **true redaction**, **AES-256 password protection with
-print/copy/modify permissions**, **a measured size reduction**, **page labels**, **real
-bookmark editing**, **attachments**, and **document properties with an initial view**. It also ships **tier 1 page operations**
+Version 0.19.0 adds **conversion and output**: **PDFs from Markdown, HTML and images**,
+**HTML, plain-text and Markdown export**, **image-only PDF/A-2b proved against a
+veraPDF-compatible validator**, **booklet and N-up print preparation**, **CropBox,
+TrimBox, BleedBox and ArtBox editing**, and a **cleanup pass that flattens, strips
+metadata and removes JavaScript, embedded files and form fields**. It keeps the 0.18.0
+**markup and editing** work: a **pen/highlighter/shape canvas that writes real ink
+annotations**, **one-line text editing where the font and width allow it**, a
+**vault-wide comment browser**, **annotation copy/layer/restyle tools**, **form field
+creation**, and **internal and web links**; plus the 0.17.0 **document structure and
+safety** work: **true redaction**, **AES-256 password protection**, **a measured size
+reduction**, **page labels**, **bookmark editing**, **attachments**, and **document
+properties with an initial view**. It also ships **tier 1 page operations**
 (splitting, duplicating and cropping pages), **forms with validation and flattening**,
 **stamps, watermarks, page numbers and visual signatures**, **text extraction, page
 images, annotations and PDF search**, **outline and highlight notes for studying**,
@@ -26,13 +30,13 @@ Open a PDF and the PDFBat panel shows its page count, file size and metadata, a 
 thumbnail grid, the bookmark outline, and every annotation grouped by page with its
 quote and colour. A status bar item names the open PDF and its page count (or says
 "No PDF open"); click it, or press Enter or Space on it, to open the panel. A second
-ribbon icon opens the same commands as one menu grouped Open, Read, Pages, Markup and
-Finish,
+ribbon icon opens the same commands as one menu grouped Open, Read, Pages, Markup, Output
+and Finish,
 so they are reachable without the command palette. If the PDF has no text layer, no form fields or no outline, the panel
 says so instead of showing an empty section, and a non-PDF file is explained rather
 than breaking. Actions are grouped the way Acrobat groups them — Read, Edit, Convert,
-Finish, Document and Markup — and each button runs the same command as the palette,
-never a copy.
+Output, Finish, Document and Markup — and each button runs the same command as the
+palette, never a copy.
 Accessible names and 44 px targets are used throughout. The panel opens with the active
 PDF by default; you can turn that off in Settings, which is also where the saved
 signature lives and can be cleared.
@@ -106,6 +110,43 @@ Text and page images:
   The extraction dialog can do both at once and embeds each image under its page.
 - A PDF with no text layer gets a note that says plainly that it is a scan, and a
   notice says the same when the extraction starts.
+
+Creating PDFs and exporting:
+
+- **Create a PDF from a Markdown note** - headings, paragraphs, bullet and numbered
+  lists, quotes, fenced code and horizontal rules, laid out on A4 with 56 pt margins and
+  real page breaks. Inline bold, italic, code and links are flattened to text; images are
+  written as `[image: alt]` and never fetched. The source note is not changed.
+- **Create a PDF from an HTML file** - strips the head, scripts, styles, comments and all
+  attributes, decodes entities, and lays out headings, paragraphs, lists, quotes, code
+  and table cell text with the same page defaults. No markup is executed and nothing is
+  fetched.
+- **Export to HTML, plain text or Markdown** - writes a new file next to the PDF from its
+  text layer. HTML is a standalone escaped document with page sections and no scripts or
+  external assets; text pages are separated by a form feed; Markdown gets a title and
+  `## Page N` headings. A scan with no text layer is refused rather than exported empty.
+- **Convert to PDF/A-2b (image-only)** - rasterises every page and writes XMP
+  identification, an sRGB output intent with an embedded ICC profile, a structure tree
+  with one Figure per page, Lang, MarkInfo and a trailer ID. Tests prove the output
+  against `page-validation-wasm`, a veraPDF-compatible validator. The trade is stated in
+  the dialog: text, links, forms and the original fonts become page images.
+
+Print preparation and cleanup:
+
+- **Prepare for print (booklet or N-up)** - 2-up, 4-up and other grids from 1x1 to 4x4 on
+  A4, Letter or the source page size, with margins, gutter and fit-or-natural scaling; or
+  a saddle-stitch booklet that pads to a multiple of four and lays two pages per side.
+  Source pages are embedded into a new sheet document; nothing is flattened or moved in
+  the original.
+- **Set page boxes** - set CropBox, TrimBox, BleedBox and ArtBox by an inset from every
+  edge of a uniform-size document, validated to stay inside the MediaBox. Page content
+  and the MediaBox are unchanged.
+- **Clean up and sanitise** - flatten drawable annotations and form answers, remove every
+  remaining annotation, strip all Info values and XMP, remove JavaScript actions and name
+  trees, delete embedded files and `/AF`, and delete the AcroForm and its widgets. The
+  dialog shows what was found and warns that the new copy cannot recover removed data.
+- The **Images to PDF** command remains the image-specific path: PNG or JPEG files in the
+  order you picked, with fit-to-image, A4 or Letter and a margin.
 
 > **No OCR.** PDFBat does not recognise words in scans. Tesseract would mean tens of
 > megabytes of models in every install, or downloading models at runtime, so row 25 of
@@ -275,6 +316,15 @@ file menu.
 - **Add a stamp, watermark or signature**
 - **Extract text to a Markdown note**
 - **Export pages as images**
+- **Create a PDF from a Markdown note**
+- **Create a PDF from an HTML file**
+- **Export to HTML**
+- **Export to plain text**
+- **Export to Markdown**
+- **Convert to PDF/A-2b (image-only)**
+- **Prepare for print (booklet or N-up)**
+- **Set page boxes**
+- **Clean up and sanitise**
 - **Turn a PDF into MCQ Tracker questions**
 - **Combine images into a PDF**
 - **Extract images from a PDF**
@@ -307,8 +357,10 @@ Hotkeys. The 0.15.0 release did ship `Mod+Alt+letter` defaults; 0.16.0 removed t
 
 PDFBat makes **no network requests** and collects **no telemetry**. It does not call
 `fetch`, `XMLHttpRequest`, `requestUrl`, `sendBeacon`, WebSockets or an event source, and
-contains no remote URL. `tests/packaging.test.ts` scans every file under `src/` for all
-of those and fails the build if one appears. Nothing about your vault, files or usage
+contains no remote URL apart from the five inert XML namespace identifiers required by
+XMP (they are name strings, never fetched; the scan exempts only those exact values).
+`tests/packaging.test.ts` scans every file under `src/` for all of those and fails the
+build if one appears. Nothing about your vault, files or usage
 is sent anywhere; all work happens in the Obsidian process.
 
 The only data PDFBat stores is its own settings in `plugins/pdf-bat/data.json` inside
@@ -390,10 +442,28 @@ These are the honest limits of what ships today; the reasons are in
 - **Attachments are a flat, sorted name tree** (row 61). Adding a file with an existing
   name replaces it, and a PDFBat attachment name sorts by code units, which for unusual
   scripts may differ slightly from a viewer's order.
-- **PDF/A, PDF/X and format conversion are absent** (rows 37, 39). PDFBat cannot produce
-  PDF/A or PDF/X or convert Word, Excel or HTML to PDF. Editing existing page text in
-  place (row 38) and controlled printing (row 36) are also out of scope, as are
-  N-up/booklet imposition (row 8) and PDF comparison (row 40).
+- **PDF/A is image-only and is not rechecked at conversion time** (row 37). The shipped
+  target is PDF/A-2b: every page becomes an image, so text is no longer selectable or
+  searchable and the original fonts are gone (there are no fonts to embed). Conformance
+  is proved in tests with a dev-only veraPDF-compatible validator, not inside Obsidian.
+  There is no text-preserving PDF/A, no PDF/X, no preflight and no PDF comparison
+  (row 40).
+- **Markdown and HTML creation is a small, honest layout engine** (row 57). It uses the
+  standard-14 fonts, so text outside WinAnsi is refused by line rather than mis-shaped;
+  images are never fetched, tables become their cell text, arbitrary CSS and attributes
+  are ignored, and inline styling is flattened. It is not a Word or web-page renderer
+  (row 39), and existing text cannot be reflowed or rewritten except for the narrow
+  one-line edit in row 38.
+- **Export and print preparation are text- and sheet-level** (rows 67, 8). Export keeps
+  the extractor's reading order and does not reproduce images or tables. Booklet/N-up
+  embeds page content, so links and form fields inside the placed pages still work as
+  annotations but are not remapped; crop marks, bleed marks, creep compensation and
+  poster tiling are not drawn. Page boxes require every page to have the same MediaBox.
+- **Cleanup removes known objects, not arbitrary scripts** (rows 30, 68). JavaScript
+  reached only through `/Next` action chains, or hidden in a wrapper whose `/S` is not
+  `/JavaScript`, may survive; flattening an appearance-less annotation is refused unless
+  annotation removal was also selected. Removed data cannot be recovered from the new
+  copy, and controlled printing is still not exposed by Obsidian (row 36).
 - **Flashcards come only from explicit pairs.** PDFBat does not infer cards from prose,
   two-column tables, highlights, cloze text or arbitrary question/answer paragraphs, and
   it writes basic cards only (no reversed or vocabulary notes). The preview is there so
@@ -421,27 +491,30 @@ These are the honest limits of what ships today; the reasons are in
 ## What it can't do yet
 
 These are the capability boundaries in [docs/plan.md](docs/plan.md) and
-[docs/capabilities.md](docs/capabilities.md), not guesses. Rows 21-23, 25, 27, 37, 39
-and 57 are closed as **never-do** with concrete reasons: certificate signing needs a
-crypto library, key store and certificate; OCR needs a multi-megabyte model that would
-ship or be downloaded; PDF/A and Office conversion need full format/layout
-implementations; PDF creation beyond images-to-PDF needs a text layout engine. Four
-things are impossible rather than unfinished: Adobe Sign / Document Cloud (Adobe's
-service), Acrobat's licensed preflight profiles, Office-to-PDF without a converter, and
-CA issuance/validation beyond a local verifier.
+[docs/capabilities.md](docs/capabilities.md), not guesses. Rows 21-23, 25, 27 and 39
+are closed as **never-do** with concrete reasons: certificate signing needs a crypto
+library, key store and certificate; OCR needs a multi-megabyte model that would ship or
+be downloaded; Office conversion needs a full format and layout implementation. PDF/A is
+now a partial, image-only implementation (row 37), and Markdown/HTML creation is a
+partial standard-font layout engine (row 57). Four things are impossible rather than
+unfinished: Adobe Sign / Document Cloud (Adobe's service), Acrobat's licensed preflight
+profiles, Office-to-PDF without a converter, and CA issuance/validation beyond a local
+verifier.
 
 - OCR and making a scan searchable (rows 25, 27), or repairing text extraction for fonts
   without a ToUnicode map (row 28).
 - Editing existing page text in place (row 38), or comparing two PDFs (row 40).
-- Removing a password or opening an encrypted file (row 35), PDF/A or PDF/X output
-  (row 37), web-view/linearisation (row 33), or non-JPEG image recompression (row 32).
-- Word, Excel or HTML to PDF (row 39), or controlled printing (row 36).
+- Removing a password or opening an encrypted file (row 35), PDF/X output or
+  text-preserving PDF/A (row 37), web-view/linearisation (row 33), or non-JPEG image
+  recompression (row 32).
+- Word, Excel or other Office formats to PDF (row 39), or controlled printing (row 36).
 - Certificate signing, signature verification and certification/DocMDP permissions
   (rows 21-23), and PDF JavaScript or XFA forms (rows 17, 18).
 - Creating new form fields (row 16), editing or deleting annotations made by other apps
   (row 11), or freehand ink (row 52).
-- N-up, booklet and poster imposition (row 8), page thumbnails in the page picker
-  (row 9), and in-document search outside the PDF panel's Find command.
+- Poster tiling and crop/bleed marks (row 8), page thumbnails in the page picker
+  (row 9), visual PDF comparison (row 40), and in-document search outside the PDF
+  panel's Find command.
 
 `docs/plan.md` is the capability contract: every Acrobat feature is marked
 implementable, partial or boundary, with the reason for each boundary. Read it before

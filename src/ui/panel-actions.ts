@@ -15,6 +15,15 @@ export type PanelActionId =
 	| "extract-images"
 	| "questions"
 	| "images-to-pdf"
+	| "markdown-to-pdf"
+	| "html-to-pdf"
+	| "export-html"
+	| "export-text"
+	| "export-markdown"
+	| "pdfa"
+	| "impose"
+	| "page-boxes"
+	| "cleanup"
 	| "form-fill"
 	| "sign"
 	| "watermark"
@@ -75,6 +84,20 @@ export const PANEL_ACTION_GROUPS: PanelActionGroup[] = [
 			{ id: "extract-images", label: "Images out", description: "Extract embedded images" },
 			{ id: "questions", label: "Practice questions", description: "Turn questions into MCQ notes" },
 			{ id: "images-to-pdf", label: "Images to PDF", description: "Combine images into a new PDF" },
+		],
+	},
+	{
+		title: "Output",
+		actions: [
+			{ id: "markdown-to-pdf", label: "Markdown to PDF", description: "Lay out the active note as a new PDF" },
+			{ id: "html-to-pdf", label: "HTML to PDF", description: "Lay out an HTML file as a new PDF" },
+			{ id: "export-html", label: "Export HTML", description: "Write the text layer as a standalone HTML file" },
+			{ id: "export-text", label: "Export text", description: "Write the text layer as plain text" },
+			{ id: "export-markdown", label: "Export Markdown", description: "Write the text layer as Markdown" },
+			{ id: "pdfa", label: "PDF/A-2b", description: "Write an image-only archival copy" },
+			{ id: "impose", label: "Booklet or N-up", description: "Reorder and combine pages for printing" },
+			{ id: "page-boxes", label: "Page boxes", description: "Set CropBox, TrimBox, BleedBox and ArtBox" },
+			{ id: "cleanup", label: "Clean up", description: "Flatten, strip metadata and remove scripts or forms" },
 		],
 	},
 	{

@@ -32,6 +32,16 @@ function filesWith(pattern: RegExp): Array<{ file: string; match: string }> {
 	return hits;
 }
 
+// XML namespace identifiers are name strings inside XMP, not locations anything
+// fetches. Only these exact PDF/A namespaces are exempt from the URL scan.
+const XML_NAMESPACES = new Set([
+	"http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+	"http://www.aiim.org/pdfa/ns/id/",
+	"http://purl.org/dc/elements/1.1/",
+	"http://ns.adobe.com/xap/1.0/",
+	"http://ns.adobe.com/pdf/1.3/",
+]);
+
 const NETWORK_APIS: Array<[string, RegExp]> = [
 	["fetch", /\bfetch\s*\(/g],
 	["XMLHttpRequest", /\bXMLHttpRequest\b/g],
@@ -59,7 +69,10 @@ const NODE_APIS: Array<[string, RegExp]> = [
 describe("no network, no telemetry", () => {
 	for (const [name, pattern] of NETWORK_APIS) {
 		it(`src/ never uses ${name}`, () => {
-			expect(filesWith(pattern), name).toEqual([]);
+			const hits = filesWith(pattern).filter(
+				(hit) => name !== "remote URL" || !XML_NAMESPACES.has(hit.match),
+			);
+			expect(hits, name).toEqual([]);
 		});
 	}
 });
@@ -175,7 +188,7 @@ describe("Obsidian community-plugin packaging", () => {
 		const section = nextHeading >= 0 ? after.slice(0, nextHeading) : after;
 		const listed = [...section.matchAll(/^- \*\*(.+?)\*\*/gm)].map((match) => match[1]!);
 
-		expect(registered).toHaveLength(43);
+		expect(registered).toHaveLength(52);
 		expect(listed).toEqual(registered);
 	});
 });
