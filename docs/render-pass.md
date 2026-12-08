@@ -42,24 +42,28 @@ Approved, Draft, Confidential, Final, Reviewed, For comment and the custom label
 | 15 | Stamp: custom label | Pass | Pass | [stamps](1280-stamps.png), [390](390-stamps.png) |
 | 16 | Save and reopen; annotations persist | Pass (13 listed) | Pass (12 listed) | [1280](1280-reopen-annotations.png), [390](390-reopen.png) |
 | 17 | Document panel group, page thumbnails | Pass | Pass | [1280](1280-text-panel.png), [390](390-panel.png) |
-| 18 | Settings OCR row: status, buttons, no install on load | Pass | Pass¹ | [1280 before](1280-settings-ocr-before.png), [installed](1280-settings-ocr.png), [390](390-settings-ocr.png) |
+| 18 | Settings OCR row: status, buttons, no install on load | Pass | Fail¹ | [1280 before](1280-settings-ocr-before.png), [installed](1280-settings-ocr.png), [390](390-settings-ocr.png) |
 | 19 | Compare dialog | Pass | Pass | [390](390-compare.png) |
 | 20 | Annotation layer list, footer reachable | Pass | Pass | [390 top](390-layers.png), [390 bottom](390-layers-bottom.png) |
 | 21 | Keyboard-only path through the command palette | Pass | Pass | [390 palette](390-palette.png) |
 | 22 | OCR Install downloads/verifies; OCR worker runs from `app://` | Pass | Not repeated² | [installed](1280-settings-ocr.png), [OCR result](1280-ocr-result.png) |
 
-**Totals:** 22/22 pass at 1280×800; 21/21 pass at 390×800 (the OCR install/worker row is a
-single Settings-window action, not repeated per width).
+**Totals:** 22/22 pass at 1280×800; 20/21 pass at 390×800. The 390 Settings-window row
+fails for a host-layout reason explained below; the OCR install/worker row is a single
+Settings-window action and is not repeated per width.
 
-¹ Obsidian's desktop Settings window keeps a 212 px navigation column at 390 px, leaving
-178 px for the tab. The PDFBat rows stack, do not overflow horizontally, and the OCR
-status, Install, Choose zip and Remove controls remain reachable by scrolling. The narrow
-text column is the host window's layout, not a clipped PDFBat control.
+¹ **Fail at 390:** Obsidian's desktop Settings window keeps its 212 px navigation column
+and gives the PDFBat tab only 114 px. The OCR row is present and correctly says
+`OCR add-on: ready`, with no horizontal overflow (`clientWidth` = `scrollWidth` = 114),
+but its labels wrap one word per line and the controls sit far below. This is the host
+Settings shell's desktop minimum, not a PDFBat panel or modal; the plugin's own 390 px
+surfaces fit. Fixing it would mean overriding Obsidian's global Settings navigation,
+which PDFBat does not do. At 1280 px the row and its controls are normal.
 
 ² OCR is installed once in the separate Settings window; width does not change the
 installer or worker path. It was not reinstalled a second time.
 
-## Defects found and fixed
+## Defects found and outcomes
 
 | Defect | Fix |
 |---|---|
@@ -69,7 +73,7 @@ installer or worker path. It was not reinstalled a second time.
 | Page thumbnails always showed “Page thumbnails could not be rendered in this view” because the panel requested scale 0.4 and the renderer's minimum is 0.5. | Panel thumbnail scale changed to 0.5. Thumbnails now render at both widths. |
 | At 390 px, panel action rows were 332 px wide inside a 288 px panel because the host button style kept their descriptions on one line. | `styles.css` gives action rows `min-width: 0`, `width: 100%`, normal white-space and `overflow-wrap: anywhere`. Panel scroll width now equals its client width. |
 | At 390 px, the annotation layer dialog's 1,212 px body was clipped by the 800 px window; its footer buttons could not be reached. | PDFBat modals now limit `.modal-content` to `calc(100vh - 120px)` with `overflow-y: auto`; the bottom controls are reachable. |
-| The PDFBat settings tab squeezed labels into a one-word column in a narrow Settings window. | The tab stacks each setting's description and control below 600 px, with no horizontal overflow. The host's fixed navigation column remains. |
+| At 390 px the PDFBat settings tab is only 114 px wide because Obsidian's desktop Settings window keeps its 212 px navigation column. Labels wrap one word per line. | **Not fixed in the plugin.** The tab stacks its rows below 600 px and does not overflow horizontally, but the host Settings shell leaves too little width. Fixing it would require hiding or overriding Obsidian's global Settings navigation; this pass did not do that. The PDFBat panel, compare dialog and annotation modals fit 390 px without the host shell. |
 
 ## Cross-plugin worker check
 
