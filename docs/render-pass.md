@@ -14,7 +14,9 @@ This pass used a real Obsidian desktop install, not a browser mock of the plugin
 - **Method:** real mouse clicks, real keyboard input and Obsidian's own command palette,
   settings window and modals. Screenshots are in this directory.
 
-Annotation values used: highlighter and pen ink on page 1; one highlighted text line;
+The seven stamp results in the table are shown in Obsidian's native PDF viewer on page 2 at
+1280 px (top and bottom scroll positions), and in the 390 px annotation list with every
+stamp label and colour. Annotation values used: highlighter and pen ink on page 1; one highlighted text line;
 FreeText `6 pt FreeText` (240×40 pt) and `72 pt FreeText` (400×200 pt); stamp presets
 Approved, Draft, Confidential, Final, Reviewed, For comment and the custom label
 `PDFBAT CUSTOM`, all on page 2.
@@ -31,13 +33,13 @@ Approved, Draft, Confidential, Final, Reviewed, For comment and the custom label
 | 6 | Text highlight | Pass | Pass | [1280 + others](1280-ink-freetext.png), [390](390-annotations.png) |
 | 7 | FreeText 6 pt | Pass | Pass | [1280 + others](1280-ink-freetext.png), [390](390-annotations.png) |
 | 8 | FreeText 72 pt | Pass | Pass | [1280 + others](1280-ink-freetext.png), [390](390-annotations.png) |
-| 9 | Stamp: Approved | Pass | Pass | [stamps](1280-stamps.png), [390](390-annotations.png) |
-| 10 | Stamp: Draft | Pass | Pass | [stamps](1280-stamps.png), [390](390-annotations.png) |
-| 11 | Stamp: Confidential | Pass | Pass | [stamps](1280-stamps.png), [390](390-annotations.png) |
-| 12 | Stamp: Final | Pass | Pass | [stamps](1280-stamps.png), [390](390-annotations.png) |
-| 13 | Stamp: Reviewed | Pass | Pass | [stamps](1280-stamps.png), [390](390-annotations.png) |
-| 14 | Stamp: For comment | Pass | Pass | [stamps](1280-stamps.png), [390](390-annotations.png) |
-| 15 | Stamp: custom label | Pass | Pass | [stamps](1280-stamps.png), [390](390-annotations.png) |
+| 9 | Stamp: Approved | Pass | Pass | [stamps](1280-stamps.png), [390](390-stamps.png) |
+| 10 | Stamp: Draft | Pass | Pass | [stamps](1280-stamps.png), [390](390-stamps.png) |
+| 11 | Stamp: Confidential | Pass | Pass | [stamps](1280-stamps.png), [390](390-stamps.png) |
+| 12 | Stamp: Final | Pass | Pass | [stamps](1280-stamps.png), [390](390-stamps.png) |
+| 13 | Stamp: Reviewed | Pass | Pass | [stamps](1280-stamps.png), [390](390-stamps.png) |
+| 14 | Stamp: For comment | Pass | Pass | [stamps](1280-stamps.png), [390](390-stamps.png) |
+| 15 | Stamp: custom label | Pass | Pass | [stamps](1280-stamps.png), [390](390-stamps.png) |
 | 16 | Save and reopen; annotations persist | Pass (13 listed) | Pass (12 listed) | [1280](1280-reopen-annotations.png), [390](390-reopen.png) |
 | 17 | Document panel group, page thumbnails | Pass | Pass | [1280](1280-text-panel.png), [390](390-panel.png) |
 | 18 | Settings OCR row: status, buttons, no install on load | Pass | Pass¹ | [1280 before](1280-settings-ocr-before.png), [installed](1280-settings-ocr.png), [390](390-settings-ocr.png) |
