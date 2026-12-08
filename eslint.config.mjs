@@ -5,6 +5,8 @@ export default defineConfig([
 	globalIgnores([
 		"node_modules",
 		"main.js",
+		// Local Xvfb/Obsidian render rig and its copied bundle.
+		".render-rig",
 		// The community-plugin scanner does not lint tests or tooling configs.
 		"tests",
 		"vitest.config.ts",

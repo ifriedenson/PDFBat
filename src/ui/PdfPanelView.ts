@@ -10,7 +10,7 @@ import { PanelActionId, PANEL_ACTION_GROUPS } from "./panel-actions";
 export const PDFBAT_PANEL_VIEW = "pdfbat-panel";
 
 const MAX_THUMBNAILS = 48;
-const THUMBNAIL_SCALE = 0.4;
+const THUMBNAIL_SCALE = 0.5;
 
 function formatBytes(size: number): string {
 	if (size < 1024) return `${size} B`;
@@ -302,8 +302,9 @@ export class PdfPanelView extends ItemView {
 				button.createSpan({ text: String(page.page), cls: "pdfbat-panel-thumb-label" });
 				button.onclick = () => void this.jumpToPage(file, page.page);
 			}
-		} catch {
+		} catch (error) {
 			if (token !== this.renderToken) return;
+			console.error("PDFBat: page thumbnails could not be rendered", error);
 			grid.empty();
 			grid.createEl("p", {
 				text: "Page thumbnails could not be rendered in this view; Open page and the page actions still work.",

@@ -3,6 +3,35 @@
 All notable changes to PDFBat. Every entry is a released version; the detailed
 capability contract lives in [docs/plan.md](docs/plan.md).
 
+## 0.23.1
+
+A patch for the shipped bundle: PDFBat no longer breaks Obsidian's own PDF viewer.
+
+- **The 4.2 worker stays private.** pdfjs-dist's worker module assigns its exports to
+  `globalThis.pdfjsWorker` when imported. Obsidian's native PDF viewer uses pdf.js
+  5.3.34 and reads that global, so opening any PDF after PDFBat loaded failed with
+  “The API version \"5.3.34\" does not match the Worker version \"4.2.67\"”. The build now
+  removes that module-level assignment, and PDFBat installs its handler only while its
+  own `PDFWorker` is constructed, restoring the previous value immediately afterwards.
+  One private worker serves every PDFBat document, so concurrent panel reads (text,
+  annotations, pages) cannot race over the global.
+- **The API is private too.** PDFBat no longer reads `globalThis.pdfjsLib`; Obsidian
+  republishes its 5.3.34 API there, and pairing that API with PDFBat's 4.2 worker made
+  PDFBat's own inspection fail. The build publishes the namespace only as PDFBat's
+  private `__pdfbatPdfjsModule` and PDFBat uses it directly.
+- **Real-window fixes.** A restored PDFBat leaf can exist before its view is attached;
+  the startup refresh now skips it instead of throwing `view.refresh is not a function`.
+  Panel thumbnails requested scale 0.4 while the renderer requires at least 0.5, so the
+  thumbnail block always failed; it now renders. Panel action rows and the PDFBat tab
+  stack at narrow widths, and PDFBat modals scroll inside a bounded content area so
+  their footer stays reachable at 390 px.
+- **Regression test.** The production-bundle test now plants an Obsidian 5.3.34-style
+  `pdfjsLib` and `pdfjsWorker` before PDFBat inspects a PDF and asserts that both are
+  the exact same objects afterwards, including the Obsidian handler. The fixture PDFs
+  still open end to end.
+- No new dependency. `main.js` is 3,586,492 bytes (261 bytes larger than 0.23.0); full
+  suite 472 tests in 54 files.
+
 ## 0.23.0
 
 Free-text and stamp annotations.

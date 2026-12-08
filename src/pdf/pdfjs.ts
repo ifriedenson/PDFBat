@@ -2,13 +2,15 @@
  * pdf.js is the only pure-JS way to read a PDF text layer and rasterise pages.
  * It is bundled with the plugin.
  *
- * The worker is imported and exposed as `globalThis.pdfjsWorker` before pdf.js
- * runs: pdf.js checks for `pdfjsWorker.WorkerMessageHandler` and, when it is
- * present, runs the worker on the main thread. Nothing is fetched, no Worker,
- * blob URL or script element is created, and the plugin works offline on
- * desktop and mobile. pdfjs-dist 4.2 no longer contains a dynamic script
- * loader at all (the 3.x build did), which is why the bundled file has no
- * `createElement("script")`.
+ * The worker is passed to each document explicitly: pdf.js checks
+ * `globalThis.pdfjsWorker.WorkerMessageHandler` and, when it is present, runs
+ * the worker on the main thread. The global is set only while the PDFBat worker
+ * is constructed and then restored, because Obsidian's own PDF viewer uses a
+ * newer pdf.js and would otherwise pick up PDFBat's 4.2 worker and fail with an
+ * API/Worker version mismatch. Nothing is fetched, no Worker, blob URL or
+ * script element is created, and the plugin works offline on desktop and
+ * mobile. pdfjs-dist 4.2 no longer contains a dynamic script loader at all (the
+ * 3.x build did), which is why the bundled file has no `createElement("script")`.
  */
 import { WorkerMessageHandler } from "pdfjs-dist/legacy/build/pdf.worker.mjs";
 import "pdfjs-dist/legacy/build/pdf.mjs";
@@ -16,23 +18,43 @@ import type * as PdfjsNamespace from "pdfjs-dist/legacy/build/pdf.mjs";
 import { asPdfReadError } from "./ops";
 
 type PdfjsModule = typeof PdfjsNamespace;
+type PdfWorkerInstance = InstanceType<PdfjsModule["PDFWorker"]>;
+
+export interface PdfDocumentOptions {
+	data: Uint8Array;
+	password?: string;
+	isEvalSupported?: boolean;
+	useSystemFonts?: boolean;
+	verbosity?: number;
+	canvasFactory?: unknown;
+	[key: string]: unknown;
+}
 
 /**
  * pdf.js 4.x is a webpack async module: when esbuild converts it for Obsidian's
  * CommonJS loader its namespace is a Promise, and a static `getDocument` import
- * is undefined. Import it for its global assignment and await the namespace
- * once, so every parser call sees the finished module.
+ * is undefined. Await the imported namespace once, so every parser call sees the
+ * finished module. It is deliberately not read from `globalThis.pdfjsLib`:
+ * Obsidian's own PDF viewer publishes its newer pdf.js there, and mixing that API
+ * with PDFBat's worker caused the version-mismatch regression.
  */
 const pdfjsGlobals = window as unknown as {
-	pdfjsLib?: PdfjsModule | Promise<PdfjsModule>;
+	__pdfbatPdfjsModule?: PdfjsModule;
 	pdfjsWorker?: { WorkerMessageHandler: unknown };
 };
 
 let pdfjsModule: Promise<PdfjsModule> | null = null;
+let pdfWorkerPromise: Promise<PdfWorkerInstance> | null = null;
 
 export function getPdfjs(): Promise<PdfjsModule> {
 	if (!pdfjsModule) {
-		const library = pdfjsGlobals.pdfjsLib;
+		// The production bundle publishes the private global. Unit tests import
+		// this module directly, without the esbuild glue, so pdf.js's own import
+		// leaves the namespace on `pdfjsLib`; that fallback is never used in
+		// Obsidian, where the private global always exists.
+		const library =
+			pdfjsGlobals.__pdfbatPdfjsModule ??
+			(pdfjsGlobals as { pdfjsLib?: PdfjsModule }).pdfjsLib;
 		if (!library) {
 			return Promise.reject(new Error("pdf.js did not publish its module"));
 		}
@@ -40,8 +62,58 @@ export function getPdfjs(): Promise<PdfjsModule> {
 	}
 	return pdfjsModule;
 }
-if (!pdfjsGlobals.pdfjsWorker) {
+
+/**
+ * Build PDFBat's main-thread worker once, without leaving a global behind.
+ * pdf.js reads `globalThis.pdfjsWorker` synchronously when the worker is
+ * constructed, so the temporary value is restored immediately afterwards. One
+ * worker serves every PDFBat document: each document gets its own transport and
+ * docId on the same loopback port. It is never put on `globalThis`, so
+ * Obsidian's own PDF viewer keeps its newer pdf.js worker.
+ */
+async function createPdfWorker(): Promise<PdfWorkerInstance> {
+	const { PDFWorker } = await getPdfjs();
+	const previous = pdfjsGlobals.pdfjsWorker;
 	pdfjsGlobals.pdfjsWorker = { WorkerMessageHandler };
+	try {
+		const worker = new PDFWorker();
+		await worker.promise;
+		return worker;
+	} finally {
+		// Assign undefined rather than delete: Obsidian's renderer and the test
+		// vm both refuse to delete some globals, but undefined is what pdf.js's
+		// optional `globalThis.pdfjsWorker?.WorkerMessageHandler` check sees.
+		pdfjsGlobals.pdfjsWorker = previous;
+	}
+}
+
+function getPdfWorker(): Promise<PdfWorkerInstance> {
+	if (!pdfWorkerPromise) {
+		pdfWorkerPromise = createPdfWorker().catch((error) => {
+			pdfWorkerPromise = null;
+			throw error;
+		});
+	}
+	return pdfWorkerPromise;
+}
+
+/**
+ * Call pdf.js with PDFBat's own fake worker. The worker is shared by every
+ * document in the panel; destroying a document releases only its transport.
+ */
+export async function openPdfWithWorker(
+	options: PdfDocumentOptions,
+): Promise<PdfDocumentProxy> {
+	const pdfjs = await getPdfjs();
+	// The bundle test can replace pdfjsLib with a stub that has no worker class;
+	// fall back to getDocument so the internal-error path still runs.
+	const worker = typeof pdfjs.PDFWorker === "function" ? await getPdfWorker() : null;
+	const task = pdfjs.getDocument({
+		...options,
+		data: new Uint8Array(options.data),
+		...(worker ? { worker } : {}),
+	} as Parameters<PdfjsModule["getDocument"]>[0]);
+	return (await task.promise) as unknown as PdfDocumentProxy;
 }
 
 export interface PdfTextItem {
@@ -106,16 +178,13 @@ export async function openPdfDocument(
 	password?: string,
 ): Promise<PdfDocumentProxy> {
 	try {
-		const { getDocument } = await getPdfjs();
-		const task = getDocument({
-			data: new Uint8Array(bytes),
+		return await openPdfWithWorker({
+			data: bytes,
 			...(password ? { password } : {}),
 			isEvalSupported: false,
 			useSystemFonts: true,
 			verbosity: 0,
 		});
-		const pdf = await task.promise;
-		return pdf as unknown as PdfDocumentProxy;
 	} catch (error) {
 		throw asPdfReadError(error, "Could not read this PDF");
 	}

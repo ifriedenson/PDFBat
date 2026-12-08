@@ -1,13 +1,17 @@
 # PDFBat
 
 Acrobat-style PDF tools inside Obsidian, so the vault is the only place you need to be.
-Version 0.23.0 adds **free-text annotations with a chosen 6–72 pt text size** and
-**Stamp annotations** (Approved, Draft, Confidential, Final, Reviewed, For comment or a
-custom label) with a generated appearance at a chosen page position. Version 0.22.1
-fixes the shipped-bundle regression that made every PDF fail with
-“This PDF could not be inspected. Could not read this PDF (d0 is not a function)”.
-PDFBat now waits for pdf.js's async module namespace before parsing, and internal
-failures name the file instead of printing a minified symbol. Version 0.22.0 adds a
+Version 0.23.1 fixes a cross-plugin regression: PDFBat's bundled pdf.js 4.2 worker was
+left on `globalThis`, so Obsidian's own PDF viewer (pdf.js 5.3.34) failed with
+“The API version \"5.3.34\" does not match the Worker version \"4.2.67\"”. The worker is
+now private to PDFBat and the previous global is restored exactly. Version 0.23.0 adds
+**free-text annotations with a chosen 6–72 pt text size** and **Stamp annotations**
+(Approved, Draft, Confidential, Final, Reviewed, For comment or a custom label) with a
+generated appearance at a chosen page position. Version 0.22.1 fixes the shipped-bundle
+regression that made every PDF fail with “This PDF could not be inspected. Could not
+read this PDF (d0 is not a function)”; PDFBat waits for pdf.js's async module
+namespace before parsing, and internal failures name the file instead of printing a
+minified symbol. Version 0.22.0 adds a
 one-click **Install OCR add-on** in PDFBat's settings and in the
 OCR command's missing-files dialog. It downloads only after that click, from PDFBat's
 own GitHub release; verifies the pinned SHA-256 and every file hash; and unpacks all 13

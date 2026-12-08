@@ -8,3 +8,5 @@ data.json
 coverage/
 *.log
 .DS_Store
+# Local Xvfb/Obsidian screenshot rig.
+.render-rig/

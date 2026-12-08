@@ -35,6 +35,7 @@ export class PdfBatSettingTab extends PluginSettingTab {
 	constructor(app: App, plugin: Plugin, host: PdfBatSettingsHost) {
 		super(app, plugin);
 		this.host = host;
+		this.containerEl?.addClass("pdfbat-settings-tab");
 	}
 
 	override getSettingDefinitions(): SettingDefinition[] {

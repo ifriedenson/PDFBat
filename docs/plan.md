@@ -156,6 +156,17 @@ Every shipped operation works on PDF bytes, writes a **new** file next to the or
 with a collision suffix (nothing is ever overwritten) and is covered by tests on real
 PDF bytes, including a SHA-256 check that the source file is unchanged.
 
+### 0.23.1 - keep pdf.js private
+
+The build removes `pdf.worker.mjs`'s module-level `globalThis.pdfjsWorker` assignment
+and keeps `pdf.mjs` off `globalThis.pdfjsLib`, publishing it only as PDFBat's private
+`__pdfbatPdfjsModule`. `src/pdf/pdfjs.ts` creates one private main-thread worker, setting
+the worker global only around its construction and restoring the previous value exactly.
+Obsidian's native PDF viewer keeps its own pdf.js 5.3.34 API and worker. The
+production-bundle test plants Obsidian-style pdf.js globals and checks both are unchanged
+after inspection. The real-window pass also fixed restored-leaf refresh, panel thumbnail
+scale, narrow panel/settings layout and bounded scrolling modal bodies.
+
 ### 0.23.0 - free-text and stamp annotations (rows 10, 76)
 
 `src/pdf/annotate.ts` now takes a chosen 6-72 pt size for a FreeText annotation, used by

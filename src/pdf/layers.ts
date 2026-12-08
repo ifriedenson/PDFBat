@@ -7,8 +7,7 @@ import {
 	PDFRef,
 	PDFString,
 } from "pdf-lib";
-import { WorkerMessageHandler } from "pdfjs-dist/legacy/build/pdf.worker.mjs";
-import { getPdfjs } from "./pdfjs";
+import { openPdfWithWorker } from "./pdfjs";
 import { PdfOpError, loadPdf } from "./ops";
 import { CanvasFactory, CanvasLike } from "./page-images";
 
@@ -209,18 +208,14 @@ async function renderForFlatten(
 	bytes: Uint8Array,
 	createCanvas: CanvasFactory,
 ): Promise<RenderedFlattenPage[]> {
-	const globals = window as unknown as { pdfjsWorker?: { WorkerMessageHandler: unknown } };
-	if (!globals.pdfjsWorker) globals.pdfjsWorker = { WorkerMessageHandler };
 	const factory = canvasFactory(createCanvas);
-	const { getDocument } = await getPdfjs();
-	const task = getDocument({
-		data: new Uint8Array(bytes),
+	const pdf = await openPdfWithWorker({
+		data: bytes,
 		isEvalSupported: false,
 		useSystemFonts: true,
 		verbosity: 0,
 		canvasFactory: factory,
 	});
-	const pdf = await task.promise;
 	const optional = await (
 		pdf as unknown as {
 			getOptionalContentConfig(): Promise<{

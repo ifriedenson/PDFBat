@@ -2,7 +2,7 @@ import { PDFDocument } from "pdf-lib";
 import { readProtection } from "./encrypt";
 import { asPdfReadError, PdfOpError, loadPdf } from "./ops";
 import { CanvasFactory, CanvasLike, dataUrlToBytes } from "./page-images";
-import { getPdfjs, type PdfDocumentProxy } from "./pdfjs";
+import { openPdfWithWorker, type PdfDocumentProxy } from "./pdfjs";
 
 export interface ScanCleanupOptions {
 	deskew: boolean;
@@ -464,15 +464,13 @@ async function openForScan(
 	createCanvas: CanvasFactory,
 ): Promise<PdfDocumentProxy> {
 	try {
-		const { getDocument } = await getPdfjs();
-		const task = getDocument({
-			data: new Uint8Array(bytes),
+		return await openPdfWithWorker({
+			data: bytes,
 			isEvalSupported: false,
 			useSystemFonts: true,
 			verbosity: 0,
 			canvasFactory: renderFactory(createCanvas),
 		});
-		return (await task.promise) as unknown as PdfDocumentProxy;
 	} catch (error) {
 		throw asPdfReadError(error, "Could not read this PDF");
 	}

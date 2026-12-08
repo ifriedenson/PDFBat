@@ -3,6 +3,10 @@
 .pdfbat-modal {
 	width: min(880px, 94vw);
 }
+.pdfbat-modal .modal-content {
+	max-height: calc(100vh - 120px);
+	overflow-y: auto;
+}
 
 .pdfbat-body {
 	display: flex;
@@ -511,6 +515,23 @@
 	color: var(--text-muted);
 }
 
+/* A narrow Settings window gives the tab little room; stack the control under
+   its description instead of squeezing the text into a one-word column. */
+@media (max-width: 600px) {
+	.pdfbat-settings-tab .setting-item {
+		flex-wrap: wrap;
+	}
+	.pdfbat-settings-tab .setting-item-info,
+	.pdfbat-settings-tab .setting-item-control {
+		flex: 1 1 100%;
+		min-width: 0;
+	}
+	.pdfbat-settings-tab .setting-item-control {
+		justify-content: flex-start;
+		margin-top: 8px;
+	}
+}
+
 /* PDF panel */
 .pdfbat-panel {
 	padding: 12px 14px 40px;
@@ -704,23 +725,29 @@
 	display: grid;
 	grid-template-columns: 1fr;
 	gap: 6px;
+	min-width: 0;
 }
 .pdfbat-panel-action {
 	display: flex;
 	flex-direction: column;
 	align-items: flex-start;
 	gap: 2px;
+	min-width: 0;
+	width: 100%;
 	min-height: 44px;
 	padding: 8px 10px;
 	text-align: left;
+	white-space: normal;
 	cursor: pointer;
 }
 .pdfbat-panel-action-label {
 	font-weight: var(--font-medium);
+	overflow-wrap: anywhere;
 }
 .pdfbat-panel-action-description {
 	font-size: var(--font-ui-smaller);
 	color: var(--text-muted);
+	overflow-wrap: anywhere;
 }
 
 /* Batch B: ink and shape drawing. */

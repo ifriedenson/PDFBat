@@ -4,7 +4,7 @@ import { OEM, createWorker } from "tesseract.js";
 import { ExtractedText, extractPdfText } from "./extract";
 import { CanvasFactory, dataUrlToBytes } from "./page-images";
 import { asPdfReadError, PdfOpError } from "./ops";
-import { getPdfjs, type PdfDocumentProxy } from "./pdfjs";
+import { openPdfWithWorker, type PdfDocumentProxy } from "./pdfjs";
 
 export interface OcrAssets {
 	/** URL of tesseract.js's worker script (browser only). */
@@ -96,15 +96,13 @@ function renderCanvasFactory(createCanvas: CanvasFactory): {
 
 async function openForOcr(bytes: Uint8Array, createCanvas: CanvasFactory): Promise<PdfDocumentProxy> {
 	try {
-		const { getDocument } = await getPdfjs();
-		const task = getDocument({
-			data: new Uint8Array(bytes),
+		return await openPdfWithWorker({
+			data: bytes,
 			isEvalSupported: false,
 			useSystemFonts: true,
 			verbosity: 0,
 			canvasFactory: renderCanvasFactory(createCanvas),
 		});
-		return (await task.promise) as unknown as PdfDocumentProxy;
 	} catch (error) {
 		throw asPdfReadError(error, "Could not read this PDF");
 	}

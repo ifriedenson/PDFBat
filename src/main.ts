@@ -1891,7 +1891,8 @@ export default class PdfBatPlugin extends Plugin {
 			await leaf.setViewState({ type: PDFBAT_PANEL_VIEW, active: false });
 		}
 		if (reveal) await this.app.workspace.revealLeaf(leaf);
-		else await (leaf.view as PdfPanelView).refresh();
+		else if (leaf.view instanceof PdfPanelView) await leaf.view.refresh();
+		else await leaf.setViewState({ type: PDFBAT_PANEL_VIEW, active: false });
 	}
 
 	private async maybeOpenPanel(): Promise<void> {
@@ -1902,7 +1903,9 @@ export default class PdfBatPlugin extends Plugin {
 
 	private refreshPanel(): void {
 		for (const leaf of this.app.workspace.getLeavesOfType(PDFBAT_PANEL_VIEW)) {
-			void (leaf.view as PdfPanelView).refresh();
+			// A restored leaf can exist before its view is attached; its onOpen()
+			// refreshes it, so a deferred leaf is not an error.
+			if (leaf.view instanceof PdfPanelView) void leaf.view.refresh();
 		}
 	}
 

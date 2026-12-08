@@ -134,7 +134,12 @@ function createElement(tag: string): FakeElement {
 }
 
 interface Harness {
-	run(bytes: Uint8Array, options?: { breakPdfjs?: boolean }): Promise<{ text: string; error: boolean }>;
+	run(bytes: Uint8Array, options?: { breakPdfjs?: boolean }): Promise<{
+		text: string;
+		error: boolean;
+		pdfjsGlobalsPreserved: boolean;
+		obsidianWorkerPreserved: boolean;
+	}>;
 }
 
 function createHarness(bundle: string): Harness {
@@ -309,11 +314,13 @@ function createHarness(bundle: string): Harness {
 
 			new vm.Script(bundle, { filename: "main.js" }).runInContext(context);
 			if (options.breakPdfjs) {
-				context.pdfjsLib = Promise.resolve({
+				// Replace PDFBat's private namespace only. The worker global and the
+				// Obsidian pdfjsLib global must stay untouched.
+				(context as { __pdfbatPdfjsModule?: unknown }).__pdfbatPdfjsModule = {
 					getDocument() {
 						throw new TypeError("d0 is not a function");
 					},
-				});
+				};
 			}
 
 			const moduleExports = sandbox.module as { exports: { default?: new (app: unknown, manifest: unknown) => {
@@ -323,14 +330,31 @@ function createHarness(bundle: string): Harness {
 			const PluginClass = moduleExports.exports.default;
 			if (!PluginClass) throw new Error("bundle did not export the plugin class");
 
+			// Stand in for the pdf.js 5.3.34 worker Obsidian's own PDF viewer
+			// publishes. PDFBat must put this exact object back after it builds
+			// its 4.2 fake worker, or Obsidian's viewer rejects the version.
+			const obsidianWorker = { WorkerMessageHandler: class ObsidianWorker {} };
+			const obsidianLib = { version: "5.3.34" };
+			context.pdfjsWorker = obsidianWorker;
+			context.pdfjsLib = obsidianLib;
+			const pdfjsLibBefore = context.pdfjsLib;
+
 			await workspace.onLayoutReady(() => {});
-			const plugin = new PluginClass(app, { id: "pdfbat", version: "0.22.1" });
+			const plugin = new PluginClass(app, { id: "pdfbat", version: "0.23.1" });
 			await plugin.onload();
 			await plugin.openPanel(false);
 			const currentLeaf = leaf as { view: { contentEl: FakeElement } | null } | null;
 			const panel = currentLeaf?.view?.contentEl ?? null;
 			if (!panel) throw new Error("panel was not created");
-			return { text: panel.textContent, error: Boolean(panel.querySelector(".pdfbat-error")) };
+			return {
+				text: panel.textContent,
+				error: Boolean(panel.querySelector(".pdfbat-error")),
+				pdfjsGlobalsPreserved:
+					context.pdfjsLib === pdfjsLibBefore && context.pdfjsWorker === obsidianWorker,
+				obsidianWorkerPreserved:
+					(context.pdfjsWorker as { WorkerMessageHandler?: unknown } | undefined)
+						?.WorkerMessageHandler === obsidianWorker.WorkerMessageHandler,
+			};
 		},
 	};
 }
@@ -385,6 +409,8 @@ describe("the shipped bundle", () => {
 		expect(result.text).toContain("About this PDF");
 		expect(result.text).not.toContain("No text layer.");
 		expect(result.text).not.toContain("could not be inspected");
+		expect(result.pdfjsGlobalsPreserved).toBe(true);
+		expect(result.obsidianWorkerPreserved).toBe(true);
 	});
 
 	it("opens a scanned image page end to end", async () => {

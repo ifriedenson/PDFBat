@@ -8,7 +8,7 @@ import {
 	PDFString,
 	type PDFPage,
 } from "pdf-lib";
-import { getPdfjs } from "./pdfjs";
+import { openPdfWithWorker } from "./pdfjs";
 import { asPdfReadError, PdfOpError } from "./ops";
 import { CanvasFactory, CanvasLike, dataUrlToBytes } from "./page-images";
 import { SRGB_IDENTIFIER, srgbProfile } from "./srgb";
@@ -84,15 +84,13 @@ async function openForRendering(
 ): Promise<RenderDocument> {
 	const factory = renderFactory(createCanvas);
 	try {
-		const { getDocument } = await getPdfjs();
-		const task = getDocument({
-			data: new Uint8Array(bytes),
+		return await openPdfWithWorker({
+			data: bytes,
 			isEvalSupported: false,
 			useSystemFonts: true,
 			verbosity: 0,
 			canvasFactory: factory,
 		});
-		return await task.promise;
 	} catch (error) {
 		throw asPdfReadError(error, "Could not read this PDF");
 	}

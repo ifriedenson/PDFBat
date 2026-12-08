@@ -10,17 +10,30 @@ Licensed under the MIT License.
 
 // pdf.js 4.x is an ES module whose last statement awaits its own exports before
 // assigning them to globalThis.pdfjsLib, so that a <script> tag consumer can
-// reach the library. PDFBat imports the named exports directly, and Obsidian
-// loads plugins as CommonJS (which cannot contain top-level await). The await is
-// on a plain object, so it is an identity operation: assign without it. If an
-// upgrade changes this line the build fails instead of silently reintroducing
-// top-level await or a stale patch.
+// reach the library. PDFBat imports the namespace itself and Obsidian loads
+// plugins as CommonJS (which cannot contain top-level await). The await is on a
+// plain object, so it is an identity operation: assign without it, and never
+// touch globalThis.pdfjsLib. Obsidian's own PDF viewer publishes its newer
+// pdf.js there; overwriting it is what broke both viewers.
 //
 // The patched module is still an esbuild async module: its namespace reaches
 // the bundle as a Promise. src/pdf/pdfjs.ts awaits that namespace before every
 // parser call; tests/bundle.test.ts opens real PDFs through the built bundle.
 const PDFJS_AWAIT_GLUE =
 	"__webpack_exports__ = globalThis.pdfjsLib = await (globalThis.pdfjsLibPromise = __webpack_exports__);";
+// Keep the namespace reachable without publishing it as `pdfjsLib`, the name
+// Obsidian's viewer owns. The property is PDFBat's own and is never reassigned.
+const PDFJS_PRIVATE_GLUE =
+	"__webpack_exports__ = globalThis.__pdfbatPdfjsModule = __webpack_exports__;";
+
+// The worker entry assigns its exports object to globalThis.pdfjsWorker. That is
+// fine inside a dedicated worker, but PDFBat imports the module in Obsidian's
+// main renderer. Obsidian's own PDF viewer then sees PDFBat's 4.2 worker and
+// rejects it against its newer pdf.js API ("API version ... does not match the
+// Worker version"). Remove the global assignment at build time; the named
+// exports still work, and src/pdf/pdfjs.ts installs the handler only while its
+// own PDFWorker is constructed.
+const PDFJS_WORKER_GLOBAL_GLUE = "var __webpack_exports__ = globalThis.pdfjsWorker = {};";
 
 const patchPdfjs = {
 	name: "pdfjs-synchronous-global-export",
@@ -33,7 +46,20 @@ const patchPdfjs = {
 				);
 			}
 			return {
-				contents: source.replace(PDFJS_AWAIT_GLUE, PDFJS_AWAIT_GLUE.replace(" = await (", " = (")),
+				contents: source.replace(PDFJS_AWAIT_GLUE, PDFJS_PRIVATE_GLUE),
+				loader: "js",
+				resolveDir: path.dirname(args.path),
+			};
+		});
+		build.onLoad({ filter: /pdfjs-dist[\\/].*[\\/]build[\\/]pdf\.worker\.mjs$/ }, async (args) => {
+			const source = await readFile(args.path, "utf8");
+			if (!source.includes(PDFJS_WORKER_GLOBAL_GLUE)) {
+				throw new Error(
+					`${path.basename(args.path)} no longer contains the expected worker global assignment; review the pdf.js upgrade.`,
+				);
+			}
+			return {
+				contents: source.replace(PDFJS_WORKER_GLOBAL_GLUE, "var __webpack_exports__ = {};"),
 				loader: "js",
 				resolveDir: path.dirname(args.path),
 			};
