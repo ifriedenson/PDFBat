@@ -39,14 +39,19 @@ export class CompareModal extends Modal {
 
 	override onOpen(): void {
 		this.modalEl.addClass("pdfbat-modal");
+		this.modalEl.addClass("pdfbat-modal-scroll");
 		this.titleEl.setText("Compare PDFs");
 
-		this.contentEl.createEl("p", {
+		// The report can grow past the window at phone width. Only this body
+		// scrolls, so the footer buttons stay pinned and reachable.
+		const body = this.contentEl.createDiv({ cls: "pdfbat-modal-body" });
+
+		body.createEl("p", {
 			text: `Compare ${this.options.primaryName} with another PDF. Text is compared line by line in reading order; pages are rendered at 72 dpi for a pixel comparison; a page found at a different index is reported as moved.`,
 			cls: "pdfbat-description",
 		});
 
-		const row = this.contentEl.createDiv({ cls: "pdfbat-field" });
+		const row = body.createDiv({ cls: "pdfbat-field" });
 		const label = row.createEl("label", {
 			text: "Second PDF",
 			cls: "pdfbat-field-label",
@@ -64,8 +69,8 @@ export class CompareModal extends Modal {
 		};
 		this.second = this.options.pdfs[0] ?? null;
 
-		this.statusEl = this.contentEl.createEl("p", { cls: "pdfbat-description" });
-		this.resultEl = this.contentEl.createDiv({ cls: "pdfbat-compare-result" });
+		this.statusEl = body.createEl("p", { cls: "pdfbat-description" });
+		this.resultEl = body.createDiv({ cls: "pdfbat-compare-result" });
 
 		const footer = this.contentEl.createDiv({ cls: "pdfbat-footer" });
 		const cancel = footer.createEl("button", { text: "Close", cls: "pdfbat-button" });

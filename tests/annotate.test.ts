@@ -63,6 +63,20 @@ async function firstAnnotationDict(bytes: Uint8Array): Promise<PDFDict> {
 	return dict as PDFDict;
 }
 
+async function stampNames(bytes: Uint8Array): Promise<string[]> {
+	const doc = await PDFDocument.load(bytes);
+	const annots = doc.getPage(0).node.Annots();
+	const names: string[] = [];
+	if (!annots) return names;
+	for (let index = 0; index < annots.size(); index += 1) {
+		const dict = doc.context.lookup(annots.get(index));
+		if (!(dict instanceof PDFDict)) continue;
+		if (dict.lookup(PDFName.of("Subtype"))?.toString() !== "/Stamp") continue;
+		names.push((dict.lookup(PDFName.of("Name"))?.toString() ?? "").replace(/^\//, ""));
+	}
+	return names;
+}
+
 function appearanceText(doc: PDFDocument, dict: PDFDict): string {
 	const ap = dict.lookup(PDFName.of("AP"));
 	expect(ap).toBeInstanceOf(PDFDict);
@@ -243,6 +257,27 @@ describe("notes and text boxes", () => {
 		expect(appearance).toContain("APPROVED");
 		expect(appearance).toContain("/HelvBold");
 		expect(hash(source)).toBe(before);
+	});
+
+	it("keeps a Reviewed stamp separate from an Approved stamp", async () => {
+		const source = await textPdf();
+		const box = { x: 100, y: 100, width: 200, height: 60 };
+		const approved = await addStampAnnotation(source, {
+			page: 1,
+			box,
+			text: "APPROVED",
+			preset: "approved",
+			color: "green",
+		});
+		const both = await addStampAnnotation(approved, {
+			page: 1,
+			box: { ...box, y: 200 },
+			text: "REVIEWED",
+			preset: "reviewed",
+			color: "yellow",
+		});
+
+		expect(await stampNames(both)).toEqual(["Approved", "Reviewed"]);
 	});
 
 	it("refuses empty note text", async () => {

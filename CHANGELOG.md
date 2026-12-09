@@ -3,6 +3,28 @@
 All notable changes to PDFBat. Every entry is a released version; the detailed
 capability contract lives in [docs/plan.md](docs/plan.md).
 
+## 0.23.6
+
+Four cosmetic fixes from the full window pass.
+
+- **Compare keeps its buttons on screen at phone width.** The report body scrolls
+  inside the dialog and the footer (Close, Export report, Compare) stays pinned. At
+  390 px the footer sits at 679–723 (desktop flag) and 710–754 (mobile flag).
+- **Split starts with a sensible range.** One file for a PDF of 1–3 pages, two halves
+  from four pages up (`1-60, 61-` for 120 pages). The dialog shows the resulting file
+  names, so the plan is visible before Split is pressed. Tests cover 1, 2, 3, 10 and
+  120 pages.
+- **A Reviewed stamp has its own name.** It writes `/Reviewed` instead of `/Approved`,
+  so a reader can tell the two apart. A test saves both stamps into one PDF and reads
+  both names back.
+- **The inspector page grid is calmer at phone width.** At 600 px and below it uses two
+  columns of larger thumbnails with no horizontal clipping; the panel scrolls through
+  the group list and the page grid. At 390 px each thumbnail is 142 px wide inside a
+  316 px content area.
+- Re-checked at 1280×800 and 390×800 with the desktop and mobile flags. Results and
+  screenshots are in [docs/fixed-pass.md](docs/fixed-pass.md).
+- Full suite 479 tests in 54 files. `main.js` is 3,599,595 bytes.
+
 ## 0.23.5
 
 A small patch for the form builder.
