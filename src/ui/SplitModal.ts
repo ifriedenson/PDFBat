@@ -1,6 +1,6 @@
 import { App, Modal } from "obsidian";
 import { PdfOpError } from "../pdf/ops";
-import { SplitPart, chunkSplitParts, parseSplitParts } from "../pdf/split";
+import { SplitPart, chunkSplitParts, defaultSplitRanges, parseSplitParts } from "../pdf/split";
 import { createLabeledInput, createLabeledSelect } from "./controls";
 
 export interface SplitValues {
@@ -19,7 +19,7 @@ export interface SplitModalOptions {
 export class SplitModal extends Modal {
 	private options: SplitModalOptions;
 	private mode: "ranges" | "every" = "ranges";
-	private ranges = "1-3, 4-";
+	private ranges: string;
 	private every = 10;
 	private folder: string;
 
@@ -29,6 +29,7 @@ export class SplitModal extends Modal {
 		super(app);
 		this.options = options;
 		this.folder = options.defaultFolder;
+		this.ranges = defaultSplitRanges(options.pageCount);
 	}
 
 	override onOpen(): void {

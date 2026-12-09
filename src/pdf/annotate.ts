@@ -29,7 +29,7 @@ export const STAMP_ANNOTATION_PRESETS: Record<
 	draft: { label: "DRAFT", name: "Draft", color: "pink" },
 	confidential: { label: "CONFIDENTIAL", name: "Confidential", color: "blue" },
 	final: { label: "FINAL", name: "Final", color: "green" },
-	reviewed: { label: "REVIEWED", name: "Approved", color: "yellow" },
+	reviewed: { label: "REVIEWED", name: "Reviewed", color: "yellow" },
 	"for-comment": { label: "FOR COMMENT", name: "ForComment", color: "pink" },
 	custom: { label: "CUSTOM", name: "", color: "yellow" },
 };

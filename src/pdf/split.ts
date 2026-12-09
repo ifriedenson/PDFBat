@@ -14,6 +14,16 @@ function describe(pages: number[]): string {
 }
 
 /**
+ * A sensible starting split for a PDF: one file while it is short, two halves
+ * from four pages up. The dialog shows the result before the user presses Split.
+ */
+export function defaultSplitRanges(pageCount: number): string {
+	if (pageCount <= 3) return "1-";
+	const middle = Math.ceil(pageCount / 2);
+	return `1-${middle}, ${middle + 1}-`;
+}
+
+/**
  * One part per comma-separated token: "1-3, 7, 9-" gives three files.
  * An open range ends at the last page ("9-") or starts at page 1 ("-3").
  */

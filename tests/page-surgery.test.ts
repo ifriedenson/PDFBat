@@ -9,7 +9,7 @@ import {
 	mergePdfs,
 	rotatePages,
 } from "../src/pdf/ops";
-import { chunkSplitParts, parseSplitParts, splitPdf } from "../src/pdf/split";
+import { chunkSplitParts, defaultSplitRanges, parseSplitParts, splitPdf } from "../src/pdf/split";
 import { extractPdfText } from "../src/pdf/extract";
 import { CanvasFactory, CanvasLike, renderPageImages } from "../src/pdf/page-images";
 
@@ -37,6 +37,23 @@ function hash(bytes: Uint8Array): string {
 }
 
 describe("split into several PDFs", () => {
+	it("starts with every page in one file, or two halves from four pages up", () => {
+		expect(defaultSplitRanges(1)).toBe("1-");
+		expect(defaultSplitRanges(2)).toBe("1-");
+		expect(defaultSplitRanges(3)).toBe("1-");
+		expect(defaultSplitRanges(10)).toBe("1-5, 6-");
+		expect(defaultSplitRanges(120)).toBe("1-60, 61-");
+		expect(parseSplitParts(defaultSplitRanges(1), 1).map((part) => part.pages)).toEqual([[0]]);
+		expect(parseSplitParts(defaultSplitRanges(2), 2).map((part) => part.pages.length)).toEqual([2]);
+		expect(parseSplitParts(defaultSplitRanges(3), 3).map((part) => part.pages.length)).toEqual([3]);
+		expect(parseSplitParts(defaultSplitRanges(10), 10).map((part) => part.pages.length)).toEqual([
+			5, 5,
+		]);
+		expect(parseSplitParts(defaultSplitRanges(120), 120).map((part) => part.pages.length)).toEqual([
+			60, 60,
+		]);
+	});
+
 	it("writes one file per range, with the right pages and first page", async () => {
 		const source = await numberedPdf(10);
 		const before = hash(source);

@@ -8,6 +8,25 @@
 	overflow-y: auto;
 }
 
+/* A dialog whose body scrolls while its footer stays on screen. */
+.pdfbat-modal-scroll .modal-content {
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+}
+.pdfbat-modal-scroll .pdfbat-modal-body {
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow-y: auto;
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+}
+.pdfbat-modal-scroll .pdfbat-footer {
+	flex: 0 0 auto;
+	overflow: visible;
+}
+
 .pdfbat-body {
 	display: flex;
 	flex-direction: column;
@@ -529,6 +548,22 @@
 	.pdfbat-settings-tab .setting-item-control {
 		justify-content: flex-start;
 		margin-top: 8px;
+	}
+}
+
+@media (max-width: 600px) {
+	.pdfbat-panel {
+		overflow-x: hidden;
+	}
+	.pdfbat-panel-thumbs {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 12px;
+	}
+	.pdfbat-panel-thumb-placeholder {
+		min-height: 160px;
+	}
+	.pdfbat-panel-thumb-label {
+		font-size: var(--font-ui-small);
 	}
 }
 
