@@ -65,26 +65,31 @@ export function getPdfjs(): Promise<PdfjsModule> {
 
 /**
  * Build PDFBat's main-thread worker once, without leaving a global behind.
- * pdf.js reads `globalThis.pdfjsWorker` synchronously when the worker is
- * constructed, so the temporary value is restored immediately afterwards. One
- * worker serves every PDFBat document: each document gets its own transport and
- * docId on the same loopback port. It is never put on `globalThis`, so
- * Obsidian's own PDF viewer keeps its newer pdf.js worker.
+ * pdf.js reads `globalThis.pdfjsWorker` synchronously inside the `PDFWorker`
+ * constructor (`_initialize` and `_setupFakeWorkerGlobal`), so the temporary
+ * value is restored in the same synchronous block, before the first `await`.
+ * Waiting for the worker first would keep PDFBat's 4.2 handler visible across
+ * that wait; Obsidian's own PDF viewer could then read it, pair its 5.3 API
+ * with PDFBat's 4.2 worker and fail with a version mismatch. One worker serves
+ * every PDFBat document: each document gets its own transport and docId on the
+ * same loopback port. It is never left on `globalThis`.
  */
 async function createPdfWorker(): Promise<PdfWorkerInstance> {
 	const { PDFWorker } = await getPdfjs();
 	const previous = pdfjsGlobals.pdfjsWorker;
-	pdfjsGlobals.pdfjsWorker = { WorkerMessageHandler };
+	let worker: PdfWorkerInstance;
 	try {
-		const worker = new PDFWorker();
-		await worker.promise;
-		return worker;
+		pdfjsGlobals.pdfjsWorker = { WorkerMessageHandler };
+		// Synchronous: pdf.js resolves the handler here, not later.
+		worker = new PDFWorker();
 	} finally {
-		// Assign undefined rather than delete: Obsidian's renderer and the test
-		// vm both refuse to delete some globals, but undefined is what pdf.js's
-		// optional `globalThis.pdfjsWorker?.WorkerMessageHandler` check sees.
+		// Assign rather than delete: Obsidian's renderer and the test vm both
+		// refuse to delete some globals, and undefined is what pdf.js's optional
+		// `globalThis.pdfjsWorker?.WorkerMessageHandler` check sees.
 		pdfjsGlobals.pdfjsWorker = previous;
 	}
+	await worker.promise;
+	return worker;
 }
 
 function getPdfWorker(): Promise<PdfWorkerInstance> {

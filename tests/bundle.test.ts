@@ -139,6 +139,8 @@ interface Harness {
 		error: boolean;
 		pdfjsGlobalsPreserved: boolean;
 		obsidianWorkerPreserved: boolean;
+		/** Ticks where Obsidian's viewer would have seen PDFBat's worker. */
+		workerGlobalLeaks: number;
 	}>;
 }
 
@@ -312,6 +314,31 @@ function createHarness(bundle: string): Harness {
 			context.self = context;
 			context.globalThis = context;
 
+			// Stand in for the pdf.js 5.3.34 worker Obsidian's own PDF viewer
+			// publishes. PDFBat must put this exact object back after it builds
+			// its 4.2 fake worker, or Obsidian's viewer rejects the version.
+			const obsidianWorker = { WorkerMessageHandler: class ObsidianWorker {} };
+			let workerGlobal: unknown = obsidianWorker;
+			let sampling = true;
+			let ticks = 0;
+			let workerGlobalLeaks = 0;
+			Object.defineProperty(context, "pdfjsWorker", {
+				configurable: true,
+				get: () => workerGlobal,
+				set: (value: unknown) => {
+					workerGlobal = value;
+				},
+			});
+			// Stands in for Obsidian's viewer, which reads this global from its own
+			// promise chain while it opens a PDF. Any tick that sees another value
+			// means the viewer could pair its 5.3 API with PDFBat's 4.2 worker.
+			const sample = (): void => {
+				if (!sampling) return;
+				if (workerGlobal !== obsidianWorker) workerGlobalLeaks += 1;
+				if (++ticks < 20000) queueMicrotask(sample);
+			};
+			queueMicrotask(sample);
+
 			new vm.Script(bundle, { filename: "main.js" }).runInContext(context);
 			if (options.breakPdfjs) {
 				// Replace PDFBat's private namespace only. The worker global and the
@@ -330,10 +357,6 @@ function createHarness(bundle: string): Harness {
 			const PluginClass = moduleExports.exports.default;
 			if (!PluginClass) throw new Error("bundle did not export the plugin class");
 
-			// Stand in for the pdf.js 5.3.34 worker Obsidian's own PDF viewer
-			// publishes. PDFBat must put this exact object back after it builds
-			// its 4.2 fake worker, or Obsidian's viewer rejects the version.
-			const obsidianWorker = { WorkerMessageHandler: class ObsidianWorker {} };
 			const obsidianLib = { version: "5.3.34" };
 			context.pdfjsWorker = obsidianWorker;
 			context.pdfjsLib = obsidianLib;
@@ -346,6 +369,7 @@ function createHarness(bundle: string): Harness {
 			const currentLeaf = leaf as { view: { contentEl: FakeElement } | null } | null;
 			const panel = currentLeaf?.view?.contentEl ?? null;
 			if (!panel) throw new Error("panel was not created");
+			sampling = false;
 			return {
 				text: panel.textContent,
 				error: Boolean(panel.querySelector(".pdfbat-error")),
@@ -354,6 +378,7 @@ function createHarness(bundle: string): Harness {
 				obsidianWorkerPreserved:
 					(context.pdfjsWorker as { WorkerMessageHandler?: unknown } | undefined)
 						?.WorkerMessageHandler === obsidianWorker.WorkerMessageHandler,
+				workerGlobalLeaks,
 			};
 		},
 	};
@@ -410,6 +435,13 @@ describe("the shipped bundle", () => {
 		expect(result.text).not.toContain("No text layer.");
 		expect(result.text).not.toContain("could not be inspected");
 		expect(result.pdfjsGlobalsPreserved).toBe(true);
+		expect(result.obsidianWorkerPreserved).toBe(true);
+	});
+
+	it("never shows its 4.2 worker to Obsidian's viewer, not even while it waits", async () => {
+		const result = await harness.run(await textPdf());
+		expect(result.error).toBe(false);
+		expect(result.workerGlobalLeaks).toBe(0);
 		expect(result.obsidianWorkerPreserved).toBe(true);
 	});
 

@@ -3,6 +3,30 @@
 All notable changes to PDFBat. Every entry is a released version; the detailed
 capability contract lives in [docs/plan.md](docs/plan.md).
 
+## 0.23.3
+
+A patch for the inspect tools and for Obsidian's own PDF view.
+
+- **The pdf.js worker name is shared.** PDFBat reads the text layer and draws page
+  thumbnails with its bundled pdf.js 4.2.67. pdf.js finds its main-thread worker through
+  `globalThis.pdfjsWorker`, the same name Obsidian's PDF viewer uses for its own pdf.js
+  5.3.34. PDFBat put its handler there before building the worker but restored it only
+  after the worker was ready. Any reader in that gap got 5.3.34 paired with 4.2.67 and
+  failed with “The API version \"5.3.34\" does not match the Worker version \"4.2.67\"”.
+  The handler is now restored in the same synchronous block, before the first `await`;
+  pdf.js reads it inside the `PDFWorker` constructor, so no wait is needed.
+- **Inspector and PDF view.** This is why the panel said “This PDF could not be
+  inspected” and why Obsidian's PDF view showed 0 of 0. Both open now.
+- **Checked in a real window.** Obsidian 1.15.1 under Xvfb, a test vault and four real
+  PDFs, from a clean start: the panel, “Inspect document actions”, “Inspect 3D and
+  portfolio”, “Clean up and sanitise” and the native PDF view all opened, with no version
+  mismatch and no error notice.
+- **Regression test.** `tests/bundle.test.ts` runs the production bundle with an
+  Obsidian-style worker global and reads it on every microtask while the panel inspects a
+  real PDF. Before the fix the reader saw PDFBat's handler twice; now it never does.
+  Full suite 473 tests in 54 files. `main.js` is 3,599,441 bytes (3 bytes smaller than
+  0.23.2).
+
 ## 0.23.2
 
 A dependency and type-cleanup patch. The signature output does not change.
