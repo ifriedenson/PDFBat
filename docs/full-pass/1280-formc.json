@@ -1,0 +1,61 @@
+[
+ {
+  "id": "reorder",
+  "width": 1280,
+  "mobile": false,
+  "probe": {
+   "title": "Create and arrange form fields",
+   "text": "Create and arrange form fields\n\nform.pdf: add text fields, checkboxes, radio groups, dropdowns, list boxes and buttons, rename existing fields, and set their order. Coordinates are in points from the bottom-left of the page. A new copy is written next to the original.\n\nExisting fields\n1.\nText field\n",
+   "modal": {
+    "x": 260,
+    "y": 60,
+    "w": 760,
+    "h": 680,
+    "off": false
+   },
+   "footer": {
+    "y": 969,
+    "off": true
+   },
+   "bodyOverflow": false
+  },
+  "act": "moved",
+  "before": {
+   "title": "Create and arrange form fields",
+   "text": "Create and arrange form fields\n\nform.pdf: add text fields, checkboxes, radio groups, dropdowns, list boxes and buttons, rename existing fields, and set their order. Coordinates are in points from the bottom-left of the page. A new copy is written next to the original.\n\nExisting fields\n1.\nCheckbox\nUp",
+   "modal": {
+    "x": 260,
+    "y": 60,
+    "w": 760,
+    "h": 680,
+    "off": false
+   },
+   "footer": {
+    "y": 969,
+    "off": true
+   },
+   "bodyOverflow": false
+  },
+  "shot": "/tmp/shots/forms-1280c-reorder.png",
+  "submit": "clicked Create copy",
+  "afterNotices": "",
+  "newFiles": [],
+  "afterProbe": {
+   "title": "Create and arrange form fields",
+   "text": "Create and arrange form fields\n\nform.pdf: add text fields, checkboxes, radio groups, dropdowns, list boxes and buttons, rename existing fields, and set their order. Coordinates are in points from the bottom-left of the page. A new copy is written next to the original.\n\nExisting fields\n1.\nCheckbox\nUp",
+   "modal": {
+    "x": 260,
+    "y": 60,
+    "w": 760,
+    "h": 680,
+    "off": false
+   },
+   "footer": {
+    "y": 502,
+    "off": false
+   },
+   "bodyOverflow": false
+  },
+  "afterShot": "/tmp/shots/forms-1280c-reorder-after.png"
+ }
+]

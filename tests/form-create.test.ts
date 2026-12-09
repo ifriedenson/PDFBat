@@ -5,6 +5,7 @@ import { PdfOpError } from "../src/pdf/ops";
 import { fillForm, readFormFields } from "../src/pdf/forms";
 import {
 	addFormFields,
+	formPlanChanged,
 	listFields,
 	renameField,
 	reorderFields,
@@ -294,5 +295,30 @@ describe("validation", () => {
 		await expect(
 			reorderFields(output, ["contact.name", "contact.name", "contact.agree", "contact.plan"]),
 		).rejects.toThrow(/every field exactly once/i);
+	});
+});
+
+describe("formPlanChanged", () => {
+	const originalOrder = ["a", "b", "c"];
+
+	it("reports a pure reorder as a change", () => {
+		expect(
+			formPlanChanged({ added: 0, renames: 0, order: ["b", "a", "c"], originalOrder }),
+		).toBe(true);
+	});
+
+	it("reports an unchanged plan as no change", () => {
+		expect(
+			formPlanChanged({ added: 0, renames: 0, order: [...originalOrder], originalOrder }),
+		).toBe(false);
+	});
+
+	it("reports a new field or a rename as a change", () => {
+		expect(
+			formPlanChanged({ added: 1, renames: 0, order: [...originalOrder], originalOrder }),
+		).toBe(true);
+		expect(
+			formPlanChanged({ added: 0, renames: 1, order: [...originalOrder], originalOrder }),
+		).toBe(true);
 	});
 });

@@ -1,0 +1,226 @@
+[
+ {
+  "id": "create",
+  "width": 1280,
+  "mobile": false,
+  "probe": {
+   "title": "Create and arrange form fields",
+   "text": "Create and arrange form fields\n\nform.pdf: add text fields, checkboxes, radio groups, dropdowns, list boxes and buttons, rename existing fields, and set their order. Coordinates are in points from the bottom-left of the page. A new copy is written next to the original.\n\nExisting fields\n1.\nText field\n",
+   "modal": {
+    "x": 260,
+    "y": 60,
+    "w": 760,
+    "h": 680,
+    "off": false
+   },
+   "footer": {
+    "y": 969,
+    "off": true
+   },
+   "bodyOverflow": false
+  },
+  "act": "planned",
+  "before": {
+   "title": "Create and arrange form fields",
+   "text": "Create and arrange form fields\n\nform.pdf: add text fields, checkboxes, radio groups, dropdowns, list boxes and buttons, rename existing fields, and set their order. Coordinates are in points from the bottom-left of the page. A new copy is written next to the original.\n\nExisting fields\n1.\nText field\n",
+   "modal": {
+    "x": 260,
+    "y": 60,
+    "w": 760,
+    "h": 680,
+    "off": false
+   },
+   "footer": {
+    "y": 502,
+    "off": false
+   },
+   "bodyOverflow": false
+  },
+  "shot": "/tmp/shots/forms-1280-create.png",
+  "submit": "clicked Create copy",
+  "afterNotices": "PDFBat: 1 field added, 0 renamed. Created form - form.pdf.",
+  "newFiles": [
+   "form - form.pdf"
+  ],
+  "afterProbe": {
+   "title": null,
+   "text": null,
+   "modal": null,
+   "footer": null,
+   "bodyOverflow": false
+  },
+  "afterShot": "/tmp/shots/forms-1280-create-after.png"
+ },
+ {
+  "id": "rename",
+  "width": 1280,
+  "mobile": false,
+  "probe": {
+   "title": "Create and arrange form fields",
+   "text": "Create and arrange form fields\n\nform.pdf: add text fields, checkboxes, radio groups, dropdowns, list boxes and buttons, rename existing fields, and set their order. Coordinates are in points from the bottom-left of the page. A new copy is written next to the original.\n\nExisting fields\n1.\nText field\n",
+   "modal": {
+    "x": 260,
+    "y": 60,
+    "w": 760,
+    "h": 680,
+    "off": false
+   },
+   "footer": {
+    "y": 969,
+    "off": true
+   },
+   "bodyOverflow": false
+  },
+  "act": "renamed",
+  "before": {
+   "title": "Create and arrange form fields",
+   "text": "Create and arrange form fields\n\nform.pdf: add text fields, checkboxes, radio groups, dropdowns, list boxes and buttons, rename existing fields, and set their order. Coordinates are in points from the bottom-left of the page. A new copy is written next to the original.\n\nExisting fields\n1.\nText field\n",
+   "modal": {
+    "x": 260,
+    "y": 60,
+    "w": 760,
+    "h": 680,
+    "off": false
+   },
+   "footer": {
+    "y": 969,
+    "off": true
+   },
+   "bodyOverflow": false
+  },
+  "shot": "/tmp/shots/forms-1280-rename.png",
+  "submit": "clicked Create copy",
+  "afterNotices": "PDFBat: 0 fields added, 1 renamed. Created form - form (1).pdf.",
+  "newFiles": [
+   "form - form (1).pdf"
+  ],
+  "afterProbe": {
+   "title": null,
+   "text": null,
+   "modal": null,
+   "footer": null,
+   "bodyOverflow": false
+  },
+  "afterShot": "/tmp/shots/forms-1280-rename-after.png"
+ },
+ {
+  "id": "reorder",
+  "width": 1280,
+  "mobile": false,
+  "probe": {
+   "title": "Create and arrange form fields",
+   "text": "Create and arrange form fields\n\nform.pdf: add text fields, checkboxes, radio groups, dropdowns, list boxes and buttons, rename existing fields, and set their order. Coordinates are in points from the bottom-left of the page. A new copy is written next to the original.\n\nExisting fields\n1.\nText field\n",
+   "modal": {
+    "x": 260,
+    "y": 60,
+    "w": 760,
+    "h": 680,
+    "off": false
+   },
+   "footer": {
+    "y": 969,
+    "off": true
+   },
+   "bodyOverflow": false
+  },
+  "act": "moved",
+  "before": {
+   "title": "Create and arrange form fields",
+   "text": "Create and arrange form fields\n\nform.pdf: add text fields, checkboxes, radio groups, dropdowns, list boxes and buttons, rename existing fields, and set their order. Coordinates are in points from the bottom-left of the page. A new copy is written next to the original.\n\nExisting fields\n1.\nCheckbox\nUp",
+   "modal": {
+    "x": 260,
+    "y": 60,
+    "w": 760,
+    "h": 680,
+    "off": false
+   },
+   "footer": {
+    "y": 969,
+    "off": true
+   },
+   "bodyOverflow": false
+  },
+  "shot": "/tmp/shots/forms-1280-reorder.png",
+  "submit": "clicked Create copy",
+  "afterNotices": "",
+  "newFiles": [],
+  "afterProbe": {
+   "title": "Create and arrange form fields",
+   "text": "Create and arrange form fields\n\nform.pdf: add text fields, checkboxes, radio groups, dropdowns, list boxes and buttons, rename existing fields, and set their order. Coordinates are in points from the bottom-left of the page. A new copy is written next to the original.\n\nExisting fields\n1.\nCheckbox\nUp",
+   "modal": {
+    "x": 260,
+    "y": 60,
+    "w": 760,
+    "h": 680,
+    "off": false
+   },
+   "footer": {
+    "y": 502,
+    "off": false
+   },
+   "bodyOverflow": false
+  },
+  "afterShot": "/tmp/shots/forms-1280-reorder-after.png"
+ },
+ {
+  "id": "fill",
+  "width": 1280,
+  "mobile": false,
+  "probe": {
+   "title": "Fill form fields",
+   "text": "Fill form fields\n\nform.pdf: 4 fields, 4 editable. A new copy is written next to the original.\n\nmember_name\ntext - member_name\nagree\ncheckbox - agree\nplan\n(no selection)\nBasic\nPro\nTeam\ndropdown - plan\ntier\n(no selection)\nOne\nTwo\nradio group - tier\n\n0 of 4 editable fields filled.\n\nCancel\nSave flattene",
+   "modal": {
+    "x": 200,
+    "y": 85,
+    "w": 880,
+    "h": 630,
+    "off": false
+   },
+   "footer": {
+    "y": 654,
+    "off": false
+   },
+   "bodyOverflow": false
+  },
+  "act": "filled",
+  "before": {
+   "title": "Fill form fields",
+   "text": "Fill form fields\n\nform.pdf: 4 fields, 4 editable. A new copy is written next to the original.\n\nmember_name\ntext - member_name\nagree\ncheckbox - agree\nplan\n(no selection)\nBasic\nPro\nTeam\ndropdown - plan\ntier\n(no selection)\nOne\nTwo\nradio group - tier\n\n4 of 4 editable fields filled.\n\nCancel\nSave flattene",
+   "modal": {
+    "x": 200,
+    "y": 85,
+    "w": 880,
+    "h": 630,
+    "off": false
+   },
+   "footer": {
+    "y": 654,
+    "off": false
+   },
+   "bodyOverflow": false
+  },
+  "shot": "/tmp/shots/forms-1280-fill.png",
+  "submit": "clicked Save flattened copy",
+  "afterNotices": "PDFBat: created form - flattened.pdf",
+  "newFiles": [
+   "form - flattened.pdf"
+  ],
+  "afterProbe": {
+   "title": "Create and arrange form fields",
+   "text": "Create and arrange form fields\n\nform.pdf: add text fields, checkboxes, radio groups, dropdowns, list boxes and buttons, rename existing fields, and set their order. Coordinates are in points from the bottom-left of the page. A new copy is written next to the original.\n\nExisting fields\n1.\nCheckbox\nUp",
+   "modal": {
+    "x": 260,
+    "y": 60,
+    "w": 760,
+    "h": 680,
+    "off": false
+   },
+   "footer": {
+    "y": 502,
+    "off": false
+   },
+   "bodyOverflow": false
+  },
+  "afterShot": "/tmp/shots/forms-1280-fill-after.png"
+ }
+]

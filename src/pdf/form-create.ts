@@ -16,6 +16,23 @@ import {
 import { PdfOpError, loadPdf } from "./ops";
 import { assertStandardFontText } from "./text";
 
+/**
+ * True when a form-builder plan would write something: a new field, a rename,
+ * or a page/field order that differs from the PDF's current order.
+ * The order must be compared with the order the PDF started with, not with the
+ * rows' own names, or a plain reorder looks like no change.
+ */
+export function formPlanChanged(plan: {
+	added: number;
+	renames: number;
+	order: string[];
+	originalOrder: string[];
+}): boolean {
+	if (plan.added > 0 || plan.renames > 0) return true;
+	if (plan.order.length !== plan.originalOrder.length) return true;
+	return plan.order.some((name, index) => name !== plan.originalOrder[index]);
+}
+
 export type NewFieldKind = "text" | "checkbox" | "radio" | "dropdown" | "list" | "button";
 
 export interface NewField {

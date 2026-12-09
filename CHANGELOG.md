@@ -3,6 +3,21 @@
 All notable changes to PDFBat. Every entry is a released version; the detailed
 capability contract lives in [docs/plan.md](docs/plan.md).
 
+## 0.23.5
+
+A small patch for the form builder.
+
+- **The form builder's reorder now writes a copy of the PDF.** Before, a reorder-only
+  change was refused as "nothing changed". The check compared the new order with the
+  rows' own names, so it never saw the move. It now compares the plan with the order
+  the PDF started with. Tests cover reorder-only, unchanged, add-only and rename-only
+  plans.
+- **Full window pass.** Every dialog and panel was opened at 1280×800 and at 390 px
+  wide, on Obsidian 1.15.1 under Xvfb, with PDFBat 0.23.4 from the release files. No
+  console error occurred on any surface. The only defect found was the reorder guard
+  above. Results and screenshots are in [docs/full-pass.md](docs/full-pass.md).
+- Full suite 477 tests in 54 files. `main.js` is 3,599,457 bytes.
+
 ## 0.23.4
 
 A patch so PDFBat writes no public name that another plugin also uses.

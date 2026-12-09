@@ -1,6 +1,6 @@
 import { App, Modal } from "obsidian";
 import { assertStandardFontText } from "../pdf/text";
-import { FieldEntry, NewField, NewFieldKind } from "../pdf/form-create";
+import { FieldEntry, formPlanChanged, NewField, NewFieldKind } from "../pdf/form-create";
 import {
 	createLabeledCheckbox,
 	createLabeledInput,
@@ -52,6 +52,8 @@ function kindLabel(kind: string): string {
 export class FormBuilderModal extends Modal {
 	private options: FormBuilderModalOptions;
 	private rows: FieldRow[];
+	/** The field order the PDF started with, used to detect a real reorder. */
+	private originalOrder: string[];
 	private pending: NewField[] = [];
 	private kind: NewFieldKind = "text";
 	private errorEl!: HTMLElement;
@@ -78,6 +80,7 @@ export class FormBuilderModal extends Modal {
 			name: field.name,
 			kind: field.kind,
 		}));
+		this.originalOrder = this.rows.map((row) => row.original);
 	}
 
 	override onOpen(): void {
@@ -387,8 +390,12 @@ export class FormBuilderModal extends Modal {
 			.filter((row) => row.name.trim() !== row.original)
 			.map((row) => ({ from: row.original, to: row.name.trim() }));
 		const order = names;
-		const nothingChanged =
-			this.pending.length === 0 && renames.length === 0 && order.every((name, index) => name === this.rows[index]?.original);
+		const nothingChanged = !formPlanChanged({
+			added: this.pending.length,
+			renames: renames.length,
+			order,
+			originalOrder: this.originalOrder,
+		});
 		if (nothingChanged) {
 			this.errorEl.setText("Nothing changed: add a field, rename one, or change the order.");
 			return;
