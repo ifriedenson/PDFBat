@@ -156,6 +156,14 @@ Every shipped operation works on PDF bytes, writes a **new** file next to the or
 with a collision suffix (nothing is ever overwritten) and is covered by tests on real
 PDF bytes, including a SHA-256 check that the source file is unchanged.
 
+### 0.23.2 - node-forge 1.4.4
+
+`node-forge` moves from 1.3.1 to 1.4.4 to clear the advisory below 1.3.2. A frozen-time
+comparison of detached CMS output shows the same 1,187 DER bytes in both versions, so
+signature bytes and verification are unchanged. Three redundant `as number` assertions
+in `src/pdf/signature.ts` are gone; typed ASN.1 enum members are compared directly. The
+shipped CSS had no `display: contents` or `text-decoration` rule to rewrite.
+
 ### 0.23.1 - keep pdf.js private
 
 The build removes `pdf.worker.mjs`'s module-level `globalThis.pdfjsWorker` assignment

@@ -1,6 +1,6 @@
 {
   "name": "pdf-bat",
-  "version": "0.23.1",
+  "version": "0.23.2",
   "description": "Acrobat-style PDF page tools inside Obsidian.",
   "main": "main.js",
   "scripts": {
@@ -23,7 +23,7 @@
   "license": "MIT",
   "dependencies": {
     "@cantoo/pdf-lib": "^2.11.1",
-    "node-forge": "^1.3.1",
+    "node-forge": "^1.4.4",
     "pdf-lib": "^1.17.1",
     "pdfjs-dist": "4.2.67",
     "tesseract.js": "^6.0.1"

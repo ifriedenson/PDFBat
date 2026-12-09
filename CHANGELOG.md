@@ -3,6 +3,22 @@
 All notable changes to PDFBat. Every entry is a released version; the detailed
 capability contract lives in [docs/plan.md](docs/plan.md).
 
+## 0.23.2
+
+A dependency and type-cleanup patch. The signature output does not change.
+
+- **node-forge 1.4.4.** `node-forge` below 1.3.2 has a security advisory. `package.json`
+  now requires `^1.4.4` and `package-lock.json` installs 1.4.4. Detached CMS output was
+  compared against 1.3.1 with the signing time frozen: both versions produce the same
+  1,187-byte DER signature.
+- **Cleaner signature types.** `src/pdf/signature.ts` compared ASN.1 tags through three
+  redundant `as number` assertions. The typed `Class` and `Type` members are compared
+  directly now; the tag checks and the verification result are the same.
+- **No CSS change.** The shipped `styles.css` has no `display: contents` or
+  `text-decoration` declaration, so there was nothing to rewrite for Obsidian 1.7.4.
+- `node-forge` 1.4.4 makes `main.js` 3,599,444 bytes (12,952 bytes larger than 0.23.1).
+  Full suite 472 tests in 54 files.
+
 ## 0.23.1
 
 A patch for the shipped bundle: PDFBat no longer breaks Obsidian's own PDF viewer.

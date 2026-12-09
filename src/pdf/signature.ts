@@ -74,7 +74,10 @@ const SIG_FLAGS = PDFName.of("SigFlags");
 const DEFAULT_SIGNATURE_LENGTH = 16384;
 const MAX_SIGNATURE_LENGTH = 65536;
 const BYTE_RANGE_WIDTH = 10;
-const CONTEXT_SPECIFIC_CLASS = Number(forge.asn1.Class.CONTEXT_SPECIFIC);
+const CONTEXT_SPECIFIC_CLASS = forge.asn1.Class.CONTEXT_SPECIFIC;
+// Tag number 0 inside a context-specific class: a certificate container or the
+// signed attributes in a CMS SignerInfo. The ASN.1 enum names the tag number only.
+const CONTEXT_SPECIFIC_ZERO_TAG = forge.asn1.Type.NONE;
 
 function escapePdfString(value: string): string {
 	return PDFString.of(value).toString();
@@ -509,7 +512,7 @@ function parseCms(contents: Uint8Array): CmsParts {
 	const parts = signedData.value as forge.asn1.Asn1[];
 	const certificates: forge.pki.Certificate[] = [];
 	for (const part of parts) {
-		if ((part.tagClass as number) === CONTEXT_SPECIFIC_CLASS && (part.type as number) === 0) {
+		if (part.tagClass === CONTEXT_SPECIFIC_CLASS && part.type === CONTEXT_SPECIFIC_ZERO_TAG) {
 			for (const entry of part.value as forge.asn1.Asn1[]) {
 				try {
 					certificates.push(forge.pki.certificateFromAsn1(entry));
@@ -528,7 +531,7 @@ function parseCms(contents: Uint8Array): CmsParts {
 function attrMap(signer: forge.asn1.Asn1): Map<string, forge.asn1.Asn1> {
 	const map = new Map<string, forge.asn1.Asn1>();
 	for (const part of asn1Children(signer)) {
-		if ((part.tagClass as number) !== CONTEXT_SPECIFIC_CLASS || (part.type as number) !== 0)
+		if (part.tagClass !== CONTEXT_SPECIFIC_CLASS || part.type !== CONTEXT_SPECIFIC_ZERO_TAG)
 			continue;
 		for (const attribute of asn1Children(part)) {
 			const values = asn1Children(attribute);
@@ -545,7 +548,7 @@ function attrMap(signer: forge.asn1.Asn1): Map<string, forge.asn1.Asn1> {
 
 function signedAttributesDer(signer: forge.asn1.Asn1): string | null {
 	for (const part of asn1Children(signer)) {
-		if ((part.tagClass as number) !== CONTEXT_SPECIFIC_CLASS || (part.type as number) !== 0)
+		if (part.tagClass !== CONTEXT_SPECIFIC_CLASS || part.type !== CONTEXT_SPECIFIC_ZERO_TAG)
 			continue;
 		const set = forge.asn1.create(
 			forge.asn1.Class.UNIVERSAL,

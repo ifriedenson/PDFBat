@@ -1,7 +1,8 @@
 # PDFBat
 
 Acrobat-style PDF tools inside Obsidian, so the vault is the only place you need to be.
-Version 0.23.1 fixes a cross-plugin regression: PDFBat's bundled pdf.js 4.2 worker was
+Version 0.23.2 updates `node-forge` to 1.4.4 for a security advisory; signatures are
+byte-identical to 0.23.1. Version 0.23.1 fixes a cross-plugin regression: PDFBat's bundled pdf.js 4.2 worker was
 left on `globalThis`, so Obsidian's own PDF viewer (pdf.js 5.3.34) failed with
 “The API version \"5.3.34\" does not match the Worker version \"4.2.67\"”. The worker is
 now private to PDFBat and the previous global is restored exactly. Version 0.23.0 adds
