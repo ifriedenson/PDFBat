@@ -141,6 +141,8 @@ interface Harness {
 		obsidianWorkerPreserved: boolean;
 		/** Ticks where Obsidian's viewer would have seen PDFBat's worker. */
 		workerGlobalLeaks: number;
+		/** True when another plugin's `regeneratorRuntime` is still the same object. */
+		regeneratorPreserved: boolean;
 	}>;
 }
 
@@ -339,6 +341,12 @@ function createHarness(bundle: string): Harness {
 			};
 			queueMicrotask(sample);
 
+			// Stand in for another plugin that publishes its own regenerator
+			// runtime. PDFBat bundles tesseract.js, which imports that library for
+			// its side effect; the runtime must stay this plugin's object.
+			const regeneratorProbe = { marker: "another plugin" };
+			context.regeneratorRuntime = regeneratorProbe;
+
 			new vm.Script(bundle, { filename: "main.js" }).runInContext(context);
 			if (options.breakPdfjs) {
 				// Replace PDFBat's private namespace only. The worker global and the
@@ -379,6 +387,7 @@ function createHarness(bundle: string): Harness {
 					(context.pdfjsWorker as { WorkerMessageHandler?: unknown } | undefined)
 						?.WorkerMessageHandler === obsidianWorker.WorkerMessageHandler,
 				workerGlobalLeaks,
+				regeneratorPreserved: context.regeneratorRuntime === regeneratorProbe,
 			};
 		},
 	};
@@ -443,6 +452,13 @@ describe("the shipped bundle", () => {
 		expect(result.error).toBe(false);
 		expect(result.workerGlobalLeaks).toBe(0);
 		expect(result.obsidianWorkerPreserved).toBe(true);
+	});
+
+	it("leaves another plugin's regenerator runtime untouched", async () => {
+		const result = await harness.run(await textPdf());
+		expect(result.error).toBe(false);
+		expect(result.text).toContain("Bundle text PDF");
+		expect(result.regeneratorPreserved).toBe(true);
 	});
 
 	it("opens a scanned image page end to end", async () => {

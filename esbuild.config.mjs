@@ -35,6 +35,14 @@ const PDFJS_PRIVATE_GLUE =
 // own PDFWorker is constructed.
 const PDFJS_WORKER_GLOBAL_GLUE = "var __webpack_exports__ = globalThis.pdfjsWorker = {};";
 
+// tesseract.js imports regenerator-runtime for its side effect, and that module
+// publishes its runtime as `globalThis.regeneratorRuntime`, a name any other
+// plugin may also use. PDFBat's own bundle never reads the global (tesseract's
+// source contains no reference to it), and the module still exports the runtime
+// it imports, so the global assignment is removed at build time. Keep the
+// library working inside PDFBat without writing a shared public name.
+const REGENERATOR_GLOBAL_WRITE = /\ntry \{\n  regeneratorRuntime = runtime;[\s\S]*$/;
+
 const patchPdfjs = {
 	name: "pdfjs-synchronous-global-export",
 	setup(build) {
@@ -47,6 +55,19 @@ const patchPdfjs = {
 			}
 			return {
 				contents: source.replace(PDFJS_AWAIT_GLUE, PDFJS_PRIVATE_GLUE),
+				loader: "js",
+				resolveDir: path.dirname(args.path),
+			};
+		});
+		build.onLoad({ filter: /regenerator-runtime[\\/]runtime\.js$/ }, async (args) => {
+			const source = await readFile(args.path, "utf8");
+			if (!REGENERATOR_GLOBAL_WRITE.test(source)) {
+				throw new Error(
+					`${path.basename(args.path)} no longer ends with the known global write; review the dependency upgrade.`,
+				);
+			}
+			return {
+				contents: source.replace(REGENERATOR_GLOBAL_WRITE, "\n"),
 				loader: "js",
 				resolveDir: path.dirname(args.path),
 			};

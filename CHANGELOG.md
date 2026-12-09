@@ -3,6 +3,28 @@
 All notable changes to PDFBat. Every entry is a released version; the detailed
 capability contract lives in [docs/plan.md](docs/plan.md).
 
+## 0.23.4
+
+A patch so PDFBat writes no public name that another plugin also uses.
+
+- **The regenerator global is gone.** tesseract.js imports regenerator-runtime for
+  its side effect, and that module publishes its runtime as
+  `globalThis.regeneratorRuntime`. Another plugin that ships the same library would
+  find PDFBat's copy in place of its own. The build now removes that one global
+  assignment. tesseract.js keeps the runtime it imports, and nothing inside PDFBat
+  reads the global: the bundle has no other reference to the name.
+- **Bundle test.** The shipped-bundle test now puts another plugin's runtime on the
+  global, loads PDFBat and inspects a real PDF, then checks the object is still the same
+  one. Before the fix it was replaced; now it is untouched.
+- **Two plugins in a real window.** Obsidian 1.15.1 under Xvfb, a probe plugin that
+  publishes its own tagged runtime and runs a Babel-style generator through the global.
+  With 0.23.3 loaded after the probe, the tag was gone and the probe reported “replaced
+  by another plugin”. With 0.23.4 the tag stayed, the probe reported “own object
+  (tagged)”, its sequence still returned 1,2,3, and PDFBat's panel and inspect modal
+  still worked.
+- Full suite 474 tests in 54 files. `main.js` is 3,599,300 bytes (141 bytes smaller
+  than 0.23.3).
+
 ## 0.23.3
 
 A patch for the inspect tools and for Obsidian's own PDF view.
