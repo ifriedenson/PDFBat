@@ -5,10 +5,14 @@ import { describe, expect, it } from "vitest";
 import {
 	OCR_ARCHIVE_ENTRIES,
 	OCR_ASSET_BYTES,
+	OCR_ASSET_RELEASE,
 	OCR_ASSET_SHA256,
 	OCR_FILES,
 	OcrAssetAdapter,
+	OcrInstallStatus,
 	OcrInstaller,
+	ocrAddonLabel,
+	ocrHasUpdate,
 } from "../src/ocr/installer";
 
 const ROOT = join(__dirname, "..");
@@ -345,21 +349,100 @@ describe("one-click OCR installer", () => {
 		expect(subject.getStatus().message).toMatch(/Could not write.*No new files were kept/i);
 	});
 
-	it("refuses to download on mobile", async () => {
+	it("installs on mobile when the user presses Install", async () => {
 		const adapter = new MemoryAdapter();
 		let downloads = 0;
 		const subject = installer(adapter, {
-			isMobile: true,
 			download: async () => {
 				downloads += 1;
 				return bufferOf(ARCHIVE);
 			},
 		});
 
-		await expect(subject.install()).rejects.toMatchObject({ code: "mobile" });
+		const status = await subject.install();
 
+		expect(status.kind).toBe("ready");
+		expect(downloads).toBe(1);
+		expect(adapter.files.size).toBe(OCR_FILES.length);
+	});
+
+	it("never downloads on construction, refresh or status reads", async () => {
+		const adapter = new MemoryAdapter();
+		let downloads = 0;
+		const subject = installer(adapter, {
+			download: async () => {
+				downloads += 1;
+				return bufferOf(ARCHIVE);
+			},
+		});
+
+		subject.getStatus();
+		const status = await subject.refresh();
+
+		expect(status.kind).toBe("missing");
 		expect(downloads).toBe(0);
 		expect(adapter.writes).toBe(0);
-		expect(subject.getStatus().message).toMatch(/desktop-only/i);
+	});
+
+	it("keeps the OCR engine away from the downloader", () => {
+		const engine = readFileSync(join(ROOT, "src/pdf/ocr.ts"), "utf8");
+		expect(engine).not.toMatch(/downloadOcrAsset|ocr\/installer|ocr\/download|requestUrl/);
+		expect(readFileSync(join(ROOT, "src/ocr/download.ts"), "utf8")).toMatch(/requestUrl/);
+	});
+
+	it("retries after a failed download and installs on the second attempt", async () => {
+		const adapter = new MemoryAdapter();
+		let attempts = 0;
+		const subject = installer(adapter, {
+			download: async () => {
+				attempts += 1;
+				if (attempts === 1) throw new Error("offline in test");
+				return bufferOf(ARCHIVE);
+			},
+		});
+
+		await expect(subject.install()).rejects.toMatchObject({ code: "network" });
+		expect(subject.getStatus().kind).toBe("failed");
+		expect(subject.isReady()).toBe(false);
+
+		const status = await subject.install();
+
+		expect(status.kind).toBe("ready");
+		expect(attempts).toBe(2);
+		expect(adapter.files.size).toBe(OCR_FILES.length);
+		expect(subject.isReady()).toBe(true);
+	});
+
+	it("reports progress stages that the install dialog can show", async () => {
+		const adapter = new MemoryAdapter();
+		const stages: string[] = [];
+		const subject = installer(adapter);
+
+		await subject.install({ onProgress: (status) => stages.push(status.stage ?? status.kind) });
+
+		expect(stages).toContain("checking");
+		expect(stages).toContain("downloading");
+		expect(stages).toContain("verifying");
+		expect(stages).toContain("unpacking");
+	});
+
+	it("labels the settings state with version and size", () => {
+		const ready: OcrInstallStatus = {
+			kind: "ready",
+			message: "OCR ready.",
+			present: OCR_ARCHIVE_ENTRIES,
+			total: OCR_ARCHIVE_ENTRIES,
+			downloaded: false,
+		};
+		const missing: OcrInstallStatus = { ...ready, kind: "missing", present: 0 };
+
+		expect(ocrAddonLabel(ready, null)).toBe(`Installed (${OCR_ASSET_RELEASE}, 9.4 MB)`);
+		expect(ocrAddonLabel(ready, OCR_ASSET_RELEASE)).toContain("Installed (");
+		expect(ocrAddonLabel(ready, "0.21.0")).toContain("Update available");
+		expect(ocrHasUpdate(ready, "0.21.0")).toBe(true);
+		expect(ocrHasUpdate(ready, OCR_ASSET_RELEASE)).toBe(false);
+		expect(ocrHasUpdate(missing, "0.21.0")).toBe(false);
+		expect(ocrAddonLabel(missing, null)).toBe("Not installed");
+		expect(ocrAddonLabel({ ...missing, present: 4 }, null)).toBe("Not installed (incomplete)");
 	});
 });

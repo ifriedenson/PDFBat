@@ -3,6 +3,33 @@
 All notable changes to PDFBat. Every entry is a released version; the detailed
 capability contract lives in [docs/plan.md](docs/plan.md).
 
+## 0.23.7
+
+OCR installs with one click.
+
+- **One dialog, one button.** When the OCR add-on is missing, the OCR dialog says
+  what is needed (9.4 MB, from PDFBat's own GitHub release, checked against the
+  pinned SHA-256) and shows a single primary button, Install OCR. The dialog runs
+  the download, checksum, unpack and swap itself, then starts the OCR run with the
+  languages already checked. No second press and no modal round trip.
+- **Failures stay in the dialog.** Network, checksum and write errors show the plain
+  reason and keep a Retry button. A zip already in the vault is offered inside the
+  same dialog as the offline fallback.
+- **Honest settings state.** Settings → OCR add-on reads Installed (0.22.0, 9.4 MB),
+  Not installed, or Update available, with an Update button when the pinned release
+  is newer than the files on disk.
+- **OCR no longer refuses on mobile.** The install and the recognition use the same
+  browser-only code, so the mobile flag works too.
+- **No silent download.** Loading the plugin and refreshing the status only read
+  files; tests assert that construction, refresh and status reads never call the
+  downloader, and that the OCR engine has no network import.
+- Tests cover install success, bad checksum, offline, retry after failure, progress
+  stages, mobile install and the state labels.
+- Full suite 484 tests in 54 files. `main.js` is 3,604,384 bytes.
+- Real-window test at 1280 (desktop flag) and 390 (mobile flag): deleted `ocr/`, ran
+  OCR on a one-page scan, pressed Install OCR once, got the text layer back. Evidence
+  is in [docs/ocr-one-click.md](docs/ocr-one-click.md).
+
 ## 0.23.6
 
 Four cosmetic fixes from the full window pass.

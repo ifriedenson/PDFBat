@@ -1,7 +1,11 @@
 import { App, Plugin, PluginSettingTab, type SettingDefinition } from "obsidian";
 import {
+	OCR_ASSET_BYTES,
 	OCR_ASSET_RELEASE,
 	OCR_ASSET_SHA256,
+	formatAssetSize,
+	ocrAddonLabel,
+	ocrHasUpdate,
 	OcrInstallStatus,
 } from "../ocr/installer";
 
@@ -12,6 +16,7 @@ export interface PdfBatSettingsHost {
 	savedSignatureName(): string | null;
 	clearSavedSignature(): Promise<void>;
 	ocrStatus(): OcrInstallStatus;
+	ocrInstalledRelease(): string | null;
 	ocrInstallBusy(): boolean;
 	installOcr(): Promise<void>;
 	reinstallOcr(): Promise<void>;
@@ -44,6 +49,7 @@ export class PdfBatSettingTab extends PluginSettingTab {
 		// necessarily `.obsidian`.
 		const dataFile = `${this.app.vault.configDir}/plugins/pdf-bat/data.json`;
 		const ocr = this.host.ocrStatus();
+		const installedRelease = this.host.ocrInstalledRelease();
 		return [
 			{
 				name: "Open the PDF panel when a PDF becomes active",
@@ -62,13 +68,13 @@ export class PdfBatSettingTab extends PluginSettingTab {
 			},
 			{
 				id: "ocr-status",
-				name: `OCR add-on: ${ocrLabel(ocr)}`,
-				desc: `${ocr.message} The engine is desktop-only and runs locally; no vault content is ever sent anywhere.`,
+				name: `OCR add-on: ${ocrAddonLabel(ocr, installedRelease)}`,
+				desc: `${ocr.message} The engine runs locally on this device; no vault content is ever sent anywhere.`,
 			},
 			{
 				id: "ocr-install",
 				name: "Install OCR add-on",
-				desc: `One click downloads ${OCR_ASSET_RELEASE}'s 9.4 MB OCR asset from PDFBat's own GitHub release, verifies the pinned SHA-256 (${OCR_ASSET_SHA256.slice(0, 12)}…) and unpacks all 13 entries into this plugin's ocr folder. Nothing downloads at load or without this click.`,
+				desc: `One click downloads ${formatAssetSize(OCR_ASSET_BYTES)} from PDFBat's own GitHub release (${OCR_ASSET_RELEASE}), verifies the pinned SHA-256 (${OCR_ASSET_SHA256.slice(0, 12)}…) and unpacks all 13 entries into this plugin's ocr folder. Nothing downloads at load or without this click.`,
 				render: (setting) => {
 					setting.addButton((button) =>
 						button
@@ -79,6 +85,22 @@ export class PdfBatSettingTab extends PluginSettingTab {
 					);
 				},
 				visible: () => this.host.ocrStatus().kind !== "ready",
+			},
+			{
+				id: "ocr-update",
+				name: "Update OCR add-on",
+				desc: `The installed files came from ${installedRelease ?? "an older release"}. ${OCR_ASSET_RELEASE} is the pinned release now; updating downloads and verifies it again before replacing anything.`,
+				render: (setting) => {
+					setting.addButton((button) =>
+						button
+							.setButtonText("Update")
+							.setCta()
+							.setDisabled(this.host.ocrInstallBusy())
+							.onClick(() => void this.host.reinstallOcr()),
+					);
+				},
+				visible: () =>
+					ocrHasUpdate(this.host.ocrStatus(), this.host.ocrInstalledRelease()),
 			},
 			{
 				id: "ocr-reinstall",
@@ -92,7 +114,9 @@ export class PdfBatSettingTab extends PluginSettingTab {
 							.onClick(() => void this.host.reinstallOcr()),
 					);
 				},
-				visible: () => this.host.ocrStatus().kind === "ready",
+				visible: () =>
+					this.host.ocrStatus().kind === "ready" &&
+					!ocrHasUpdate(this.host.ocrStatus(), this.host.ocrInstalledRelease()),
 			},
 			{
 				id: "ocr-vault-zip",
@@ -139,10 +163,3 @@ export class PdfBatSettingTab extends PluginSettingTab {
 	}
 }
 
-function ocrLabel(status: OcrInstallStatus): string {
-	if (status.kind === "ready") return "ready";
-	if (status.kind === "busy") return "working…";
-	if (status.kind === "failed") return "failed";
-	if (status.kind === "checking") return "checking…";
-	return status.present > 0 ? "incomplete" : "not installed";
-}

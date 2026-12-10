@@ -1,4 +1,4 @@
-import { Menu, Notice, Platform, Plugin, TAbstractFile, TFile, normalizePath } from "obsidian";
+import { Menu, Notice, Plugin, TAbstractFile, TFile, normalizePath } from "obsidian";
 import {
 	describePdfError,
 	PdfOpError,
@@ -127,7 +127,7 @@ import {
 	verifySignatures,
 } from "./pdf/signature";
 import { OcrAssets, ocrPdf } from "./pdf/ocr";
-import { OcrInstaller, OcrInstallStatus } from "./ocr/installer";
+import { OCR_ASSET_RELEASE, OcrInstaller, OcrInstallStatus } from "./ocr/installer";
 import { downloadOcrAsset } from "./ocr/download";
 import { extractPdfImages } from "./pdf/extract-images";
 import { PdfMetadata, readPdfMetadata, writePdfMetadata } from "./pdf/metadata";
@@ -218,6 +218,8 @@ export default class PdfBatPlugin extends Plugin {
 	private ocrInstaller!: OcrInstaller;
 	private settingsTab: PdfBatSettingTab | null = null;
 	private ocrProgressNotice: Notice | null = null;
+	/** Asset release recorded when a verified install succeeded (for Update available). */
+	private ocrRelease: string | null = null;
 
 	override async onload(): Promise<void> {
 		await this.loadSettings();
@@ -230,7 +232,6 @@ export default class PdfBatPlugin extends Plugin {
 			adapter: this.app.vault.adapter,
 			pluginDir: this.manifest.dir ?? "",
 			download: downloadOcrAsset,
-			isMobile: Platform.isMobile,
 			onProgress: (status) => this.onOcrInstallProgress(status),
 		});
 		this.settingsTab = new PdfBatSettingTab(this.app, this, this);
@@ -1628,9 +1629,15 @@ export default class PdfBatPlugin extends Plugin {
 	private async loadSettings(): Promise<void> {
 		try {
 			const data = (await this.loadData()) as
-				| { signature?: SavedSignature; panelOpenOnPdf?: boolean }
+				| {
+						signature?: SavedSignature;
+						panelOpenOnPdf?: boolean;
+						ocrInstalledRelease?: string;
+				  }
 				| null;
 			this.panelOpenOnPdf = data?.panelOpenOnPdf !== false;
+			this.ocrRelease =
+				typeof data?.ocrInstalledRelease === "string" ? data.ocrInstalledRelease : null;
 			const saved = data?.signature;
 			if (
 				saved &&
@@ -1650,6 +1657,7 @@ export default class PdfBatPlugin extends Plugin {
 			await this.saveData({
 				...(this.savedSignature ? { signature: this.savedSignature } : {}),
 				panelOpenOnPdf: this.panelOpenOnPdf,
+				...(this.ocrRelease ? { ocrInstalledRelease: this.ocrRelease } : {}),
 			});
 		} catch (error) {
 			const message = error instanceof Error ? error.message : String(error);
@@ -1687,6 +1695,10 @@ export default class PdfBatPlugin extends Plugin {
 
 	ocrInstallBusy(): boolean {
 		return this.ocrInstaller.isBusy();
+	}
+
+	ocrInstalledRelease(): string | null {
+		return this.ocrRelease;
 	}
 
 	async installOcr(): Promise<void> {
@@ -1740,6 +1752,7 @@ export default class PdfBatPlugin extends Plugin {
 		try {
 			const status = await this.ocrInstaller.install({ reinstall });
 			this.hideOcrProgress();
+			await this.rememberOcrRelease(status);
 			new Notice(`PDFBat: ${status.message}`, 9000);
 			this.settingsTab?.update();
 			return status.kind === "ready";
@@ -1759,6 +1772,7 @@ export default class PdfBatPlugin extends Plugin {
 				sourceName: file.name,
 			});
 			this.hideOcrProgress();
+			await this.rememberOcrRelease(status);
 			new Notice(`PDFBat: ${status.message}`, 9000);
 			this.settingsTab?.update();
 		} catch (error) {
@@ -1770,7 +1784,13 @@ export default class PdfBatPlugin extends Plugin {
 
 	private async refreshOcrStatus(): Promise<void> {
 		try {
-			await this.ocrInstaller.refresh();
+			const status = await this.ocrInstaller.refresh();
+			// A verified folder from an older plugin build predates the stored
+			// release; the pinned asset is the same, so record it without a download.
+			if (status.kind === "ready" && !this.ocrRelease) {
+				this.ocrRelease = OCR_ASSET_RELEASE;
+				await this.persistSettings();
+			}
 		} catch {
 			// The settings row reports the failure; plugin load must not fail.
 		} finally {
@@ -2588,10 +2608,7 @@ export default class PdfBatPlugin extends Plugin {
 		this.settingsTab?.update();
 		const dir = this.manifest.dir;
 		if (!dir || status.kind !== "ready") {
-			return {
-				assets: null,
-				hint: `${status.message} Use Install OCR add-on below, or the vault-zip fallback in PDFBat's settings.`,
-			};
+			return { assets: null, hint: status.message };
 		}
 		const root = normalizePath(`${dir}/ocr`);
 		const adapter = this.app.vault.adapter;
@@ -2607,51 +2624,79 @@ export default class PdfBatPlugin extends Plugin {
 		};
 	}
 
-	private async installOcrThenOcr(file: TFile): Promise<void> {
-		if (await this.runOcrAddonInstall(false)) await this.runOcr(file);
-	}
-
 	private async runOcr(file: TFile): Promise<void> {
 		try {
-			if (Platform.isMobile) {
-				new Notice(
-					"PDFBat: OCR needs the desktop OCR add-on. Obsidian mobile does not run its worker reliably, so nothing was written.",
-					9000,
-				);
-				return;
-			}
 			const state = await this.ocrAssetState();
 			const bytes = await this.bytes(file);
 			const pageCount = await countPages(bytes);
+			const zips = this.app.vault
+				.getFiles()
+				.filter((candidate) => candidate.extension.toLowerCase() === "zip")
+				.map((candidate) => candidate.path)
+				.sort((a, b) => a.localeCompare(b));
 			new OcrModal(this.app, {
 				fileName: file.name,
 				pageCount,
 				missingAssets: state.assets === null,
 				assetsHint: state.hint,
-				onInstall: () => void this.installOcrThenOcr(file),
-				onSubmit: (values) => void this.writeOcr(file, bytes, values.languages, state.assets),
+				zipPaths: zips,
+				install: (onStage) => this.installOcrForRun(onStage),
+				installZip: (path) => this.installOcrFromVaultPath(path),
+				onSubmit: (values) => void this.writeOcr(file, values.languages),
 			}).open();
 		} catch (error) {
 			this.fail(error);
 		}
 	}
 
-	private async writeOcr(
-		file: TFile,
-		bytes: Uint8Array,
-		languages: string[],
-		assets: OcrAssets | null,
-	): Promise<void> {
-		if (!assets) {
-			new Notice("PDFBat: the OCR add-on is not installed; nothing was written.");
-			return;
-		}
+	/** The dialog's Install/Retry button: one download, then the OCR run continues. */
+	private async installOcrForRun(
+		onStage: (status: OcrInstallStatus) => void,
+	): Promise<OcrInstallStatus> {
+		const status = await this.ocrInstaller.install({
+			onProgress: (progress) => {
+				onStage(progress);
+				this.settingsTab?.update();
+			},
+		});
+		await this.rememberOcrRelease(status);
+		return status;
+	}
+
+	private async installOcrFromVaultPath(path: string): Promise<OcrInstallStatus> {
+		const file = this.app.vault.getAbstractFileByPath(path);
+		if (!(file instanceof TFile)) throw new Error(`The zip ${path} is no longer in this vault.`);
+		const status = await this.ocrInstaller.install({
+			zip: await this.bytes(file),
+			reinstall: true,
+			sourceName: file.name,
+			onProgress: () => this.settingsTab?.update(),
+		});
+		await this.rememberOcrRelease(status);
+		return status;
+	}
+
+	private async rememberOcrRelease(status: OcrInstallStatus): Promise<void> {
+		if (status.kind !== "ready") return;
+		this.ocrRelease = OCR_ASSET_RELEASE;
+		await this.persistSettings();
+		this.settingsTab?.update();
+	}
+
+	private async writeOcr(file: TFile, languages: string[]): Promise<void> {
 		const progress = new Notice("PDFBat: starting OCR…", 0);
 		try {
+			const state = await this.ocrAssetState();
+			if (!state.assets) {
+				progress.hide();
+				new Notice("PDFBat: the OCR add-on is not installed; nothing was written.");
+				return;
+			}
+			const bytes = await this.bytes(file);
 			let lastPercent = -1;
 			const result = await ocrPdf(
 				bytes,
-				assets,
+				state.assets,
 				{ createCanvas: this.canvasFactory },
 				{
 					languages,

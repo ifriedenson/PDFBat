@@ -79,7 +79,6 @@ export type OcrFailureCode =
 	| "network"
 	| "checksum"
 	| "archive"
-	| "mobile"
 	| "write"
 	| "busy"
 	| "missing-plugin";
@@ -129,7 +128,6 @@ export interface OcrInstallerOptions {
 	/** `manifest.dir`: the plugin's own folder inside the vault. */
 	pluginDir: string;
 	download?: () => Promise<ArrayBuffer>;
-	isMobile?: boolean;
 	onProgress?: (status: OcrInstallStatus) => void;
 	/**
 	 * Test seam only. Production uses the pinned release hash above; tests use it
@@ -145,6 +143,43 @@ export interface OcrInstallOptions {
 	zip?: ArrayBuffer | Uint8Array;
 	/** Shown in progress messages for the vault fallback. */
 	sourceName?: string;
+	/** Per-run progress sink; used instead of the constructor callback. */
+	onProgress?: (status: OcrInstallStatus) => void;
+}
+
+/** Format a byte count for the settings row and the install dialog. */
+export function formatAssetSize(bytes: number): string {
+	return `${(bytes / 1_000_000).toFixed(1)} MB`;
+}
+
+/** True when a verified install came from an older pinned asset release. */
+export function ocrHasUpdate(
+	status: OcrInstallStatus,
+	installedRelease: string | null | undefined,
+): boolean {
+	return (
+		status.kind === "ready" &&
+		typeof installedRelease === "string" &&
+		installedRelease.length > 0 &&
+		installedRelease !== OCR_ASSET_RELEASE
+	);
+}
+
+/** Honest one-line state for Settings and the install dialog. */
+export function ocrAddonLabel(
+	status: OcrInstallStatus,
+	installedRelease: string | null | undefined,
+): string {
+	if (status.kind === "checking") return "Checking…";
+	if (status.kind === "busy") return "Installing…";
+	if (status.kind === "failed") return "Not installed (the last attempt failed)";
+	if (status.kind === "missing") {
+		return status.present > 0 ? "Not installed (incomplete)" : "Not installed";
+	}
+	if (ocrHasUpdate(status, installedRelease)) {
+		return `Update available (installed ${installedRelease}, ${OCR_ASSET_RELEASE} is available)`;
+	}
+	return `Installed (${OCR_ASSET_RELEASE}, ${formatAssetSize(OCR_ASSET_BYTES)})`;
 }
 
 const TOTAL = OCR_ARCHIVE_ENTRIES;
@@ -384,8 +419,8 @@ export class OcrInstaller {
 	private readonly adapter: OcrAssetAdapter;
 	private readonly pluginDir: string;
 	private readonly download?: () => Promise<ArrayBuffer>;
-	private readonly isMobile: boolean;
 	private readonly onProgress?: (status: OcrInstallStatus) => void;
+	private activeProgress: ((status: OcrInstallStatus) => void) | undefined;
 	private readonly expectedSha256: string;
 	private current: OcrInstallStatus = status("checking", "Checking the OCR add-on…", 0);
 	private busy = false;
@@ -396,8 +431,8 @@ export class OcrInstaller {
 		this.adapter = options.adapter;
 		this.pluginDir = options.pluginDir.replace(/\/+$/, "");
 		this.download = options.download;
-		this.isMobile = options.isMobile ?? false;
 		this.onProgress = options.onProgress;
+		this.activeProgress = options.onProgress;
 		this.expectedSha256 = options.expectedSha256 ?? OCR_ASSET_SHA256;
 	}
 
@@ -436,6 +471,7 @@ export class OcrInstaller {
 			);
 		}
 		this.busy = true;
+		this.activeProgress = options.onProgress ?? this.onProgress;
 		let present = 0;
 		this.emit(status("busy", "Checking the installed OCR files…", 0, { stage: "checking", downloaded: false }));
 		try {
@@ -448,13 +484,6 @@ export class OcrInstaller {
 				this.emit(next);
 				return next;
 			}
-			if (this.isMobile) {
-				throw new OcrInstallError(
-					"mobile",
-					"OCR is desktop-only: Obsidian mobile does not run the tesseract worker reliably. Nothing was downloaded.",
-				);
-			}
-
 			let bytes: Uint8Array;
 			if (options.zip) {
 				this.emit(
@@ -529,6 +558,7 @@ export class OcrInstaller {
 			throw failure;
 		} finally {
 			this.busy = false;
+			this.activeProgress = this.onProgress;
 		}
 	}
 
@@ -584,7 +614,7 @@ export class OcrInstaller {
 
 	private emit(next: OcrInstallStatus): void {
 		this.current = next;
-		this.onProgress?.(next);
+		this.activeProgress?.(next);
 	}
 
 	private async inspect(): Promise<OcrInstallStatus> {
