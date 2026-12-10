@@ -3,7 +3,7 @@ import { createCanvas } from "@napi-rs/canvas";
 import { PDFDocument, StandardFonts } from "pdf-lib";
 import { describe, expect, it } from "vitest";
 import { BookmarkNode, readBookmarks, writeBookmarks } from "../src/pdf/outline-edit";
-import { PdfOpError, loadPdf } from "../src/pdf/ops";
+import { PdfOpError, loadPdf, mergePdfs } from "../src/pdf/ops";
 import { openPdfDocument } from "../src/pdf/pdfjs";
 import {
 	mergeWithRanges,
@@ -138,9 +138,79 @@ describe("merge with ranges and bookmarks", () => {
 		expect(sha256(b)).toBe(beforeB);
 		expect(await pageTexts(merged)).toEqual(["A1", "A3", "B1", "B2"]);
 		expect(await readBookmarks(merged)).toEqual([
-			{ title: "A three child", page: 2, children: [] },
-			{ title: "B start", page: 3, children: [] },
+			{
+				title: "a.pdf",
+				page: 1,
+				children: [{ title: "A three child", page: 2, children: [] }],
+			},
+			{ title: "b.pdf", page: 3, children: [{ title: "B start", page: 3, children: [] }] },
 		]);
+	});
+
+	it("nests each file's own outline under one top-level bookmark per file", async () => {
+		const a = await writeBookmarks(await textPdf(["A1", "A2", "A3"]), [
+			{
+				title: "A part one",
+				page: 1,
+				children: [
+					{
+						title: "A part two",
+						page: 2,
+						children: [{ title: "A detail", page: 3, children: [] }],
+					},
+				],
+			},
+		]);
+		const b = await writeBookmarks(await textPdf(["B1", "B2"]), [
+			{ title: "B first", page: 1, children: [] },
+			{ title: "B second", page: 2, children: [] },
+		]);
+		const c = await writeBookmarks(await textPdf(["C1"]), [
+			{ title: "C only", page: 1, children: [{ title: "C child", page: 1, children: [] }] },
+		]);
+
+		for (const merged of [
+			await mergeWithRanges([
+				{ bytes: a, label: "a.pdf" },
+				{ bytes: b, label: "b.pdf" },
+				{ bytes: c, label: "c.pdf" },
+			]),
+			await mergePdfs([a, b, c], ["a.pdf", "b.pdf", "c.pdf"]),
+		]) {
+			expect(await pageTexts(merged)).toEqual(["A1", "A2", "A3", "B1", "B2", "C1"]);
+			expect(await readBookmarks(merged)).toEqual([
+				{
+					title: "a.pdf",
+					page: 1,
+					children: [
+						{
+							title: "A part one",
+							page: 1,
+							children: [
+								{
+									title: "A part two",
+									page: 2,
+									children: [{ title: "A detail", page: 3, children: [] }],
+								},
+							],
+						},
+					],
+				},
+				{
+					title: "b.pdf",
+					page: 4,
+					children: [
+						{ title: "B first", page: 4, children: [] },
+						{ title: "B second", page: 5, children: [] },
+					],
+				},
+				{
+					title: "c.pdf",
+					page: 6,
+					children: [{ title: "C only", page: 6, children: [{ title: "C child", page: 6, children: [] }] }],
+				},
+			]);
+		}
 	});
 
 	it("refuses duplicate pages within one source and fewer than two sources", async () => {

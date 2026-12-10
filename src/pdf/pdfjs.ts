@@ -161,7 +161,12 @@ export interface PdfPageProxy {
 	getViewport(params: { scale: number }): { width: number; height: number };
 	getTextContent(): Promise<{ items: PdfTextItem[] }>;
 	getAnnotations(): Promise<PdfAnnotationProxy[]>;
-	render(params: { canvasContext: unknown; viewport: unknown }): { promise: Promise<void> };
+	render(params: {
+		canvasContext: unknown;
+		viewport: unknown;
+		/** Applied before drawing; used to paint one tile of an oversized page. */
+		transform?: number[];
+	}): { promise: Promise<void> };
 }
 
 export interface PdfDocumentProxy {

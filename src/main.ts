@@ -1,4 +1,5 @@
 import { Menu, Notice, Plugin, TAbstractFile, TFile, normalizePath } from "obsidian";
+import { PDFDocument } from "pdf-lib";
 import {
 	describePdfError,
 	PdfOpError,
@@ -200,6 +201,8 @@ import { SignatureFieldModal } from "./ui/SignatureFieldModal";
 import { SignDigitalModal, SignDigitalValues } from "./ui/SignDigitalModal";
 import { VerifySignatureModal } from "./ui/VerifySignatureModal";
 import { OcrModal } from "./ui/OcrModal";
+import { ReaderModal } from "./ui/ReaderModal";
+import { appendIncrementalUpdate } from "./pdf/incremental";
 import { PDFBAT_PANEL_VIEW, PdfPanelView } from "./ui/PdfPanelView";
 import { PanelActionId } from "./ui/panel-actions";
 import { RIBBON_GROUPS, RibbonTarget } from "./ui/ribbon";
@@ -220,6 +223,7 @@ export default class PdfBatPlugin extends Plugin {
 	private ocrProgressNotice: Notice | null = null;
 	/** Asset release recorded when a verified install succeeded (for Update available). */
 	private ocrRelease: string | null = null;
+	private saveInPlace = false;
 
 	override async onload(): Promise<void> {
 		await this.loadSettings();
@@ -560,6 +564,11 @@ export default class PdfBatPlugin extends Plugin {
 			callback: () => void this.openPanel(),
 		});
 		this.addCommand({
+			id: "pdfbat-read",
+			name: "Open the reading view",
+			callback: () => void this.openReader(),
+		});
+		this.addCommand({
 			id: "pdfbat-flashcards",
 			name: "Turn a PDF into MCQ Tracker flashcards",
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.flashcards(file)),
@@ -719,6 +728,35 @@ export default class PdfBatPlugin extends Plugin {
 		return this.app.vault.createBinary(join(name), toArrayBuffer(bytes));
 	}
 
+	/**
+	 * Save an edit. With "Save edits in place" on, the change is appended to the
+	 * original file as an incremental update: every original byte stays as the
+	 * prefix. With the setting off this is exactly the old save-a-copy path.
+	 */
+	private async saveEdit(source: TFile, label: string, bytes: Uint8Array): Promise<TFile> {
+		if (!this.saveInPlace) return this.saveNextTo(this.folderOf(source), source.basename, label, bytes);
+		const original = new Uint8Array(await this.app.vault.readBinary(source));
+		const { bytes: updated } = await appendIncrementalUpdate(original, bytes, async (input) => {
+			const doc = await PDFDocument.load(input, { updateMetadata: false });
+			return doc.save({ useObjectStreams: false });
+		});
+		await this.app.vault.modifyBinary(source, toArrayBuffer(updated));
+		return source;
+	}
+
+	async openReader(file: TFile | null = this.activePdf()): Promise<void> {
+		if (!file) {
+			new Notice("PDFBat: open a PDF first.");
+			return;
+		}
+		try {
+			const bytes = new Uint8Array(await this.app.vault.readBinary(file));
+			new ReaderModal(this.app, { file, bytes }).open();
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
 	private async open(file: TFile): Promise<void> {
 		try {
 			await this.app.workspace.getLeaf("tab").openFile(file);
@@ -782,7 +820,7 @@ export default class PdfBatPlugin extends Plugin {
 		try {
 			const parts: Uint8Array[] = [];
 			for (const file of chosen) parts.push(await this.bytes(file));
-			const merged = await mergePdfs(parts);
+			const merged = await mergePdfs(parts, chosen.map((entry) => entry.name));
 			const first = chosen[0];
 			const saved = await this.saveNextTo(
 				this.folderOf(first),
@@ -849,9 +887,8 @@ export default class PdfBatPlugin extends Plugin {
 				onSubmit: (result) => void (async () => {
 					try {
 						const output = await reorderPages(bytes, result.pages);
-						const saved = await this.saveNextTo(
-							this.folderOf(file),
-							file.basename,
+						const saved = await this.saveEdit(
+						file,
 							"reordered",
 							output,
 						);
@@ -884,9 +921,8 @@ export default class PdfBatPlugin extends Plugin {
 					try {
 						const angle = (result.rotation ?? 90) as Rotation;
 						const output = await rotatePages(bytes, result.pages, angle);
-						const saved = await this.saveNextTo(
-							this.folderOf(file),
-							file.basename,
+						const saved = await this.saveEdit(
+						file,
 							`${describePageLabel(result.pages)} rotated ${angle}`,
 							output,
 						);
@@ -921,9 +957,8 @@ export default class PdfBatPlugin extends Plugin {
 				onSubmit: (result) => void (async () => {
 					try {
 						const output = await deletePages(bytes, result.pages);
-						const saved = await this.saveNextTo(
-							this.folderOf(file),
-							file.basename,
+						const saved = await this.saveEdit(
+						file,
 							`${describePageLabel(result.pages)} removed`,
 							output,
 						);
@@ -952,6 +987,7 @@ export default class PdfBatPlugin extends Plugin {
 				pageCount,
 				lines,
 				existing,
+				inPlace: this.saveInPlace,
 				onSubmit: (values) => void this.runAnnotate(file, bytes, values),
 			}).open();
 		} catch (error) {
@@ -1014,9 +1050,13 @@ export default class PdfBatPlugin extends Plugin {
 				label = values.kind === "stamp" ? "stamped" : "annotated";
 			}
 
-			const saved = await this.saveNextTo(this.folderOf(file), file.basename, label, output);
+			const saved = await this.saveEdit(
+			file, label, output);
+			const drawn = values.kind === "freetext" || values.kind === "stamp";
 			new Notice(
-				`PDFBat: added ${count} annotation${count === 1 ? "" : "s"} to ${saved.name}`,
+				drawn
+					? `PDFBat: wrote ${count} mark${count === 1 ? "" : "s"} into ${saved.name}`
+					: `PDFBat: added ${count} annotation${count === 1 ? "" : "s"} to ${saved.name}`,
 			);
 			await this.open(saved);
 		} catch (error) {
@@ -1102,9 +1142,8 @@ export default class PdfBatPlugin extends Plugin {
 				values.color,
 				`Found: ${values.query}`,
 			);
-			const saved = await this.saveNextTo(
-				this.folderOf(file),
-				file.basename,
+			const saved = await this.saveEdit(
+			file,
 				"highlighted",
 				output,
 			);
@@ -1140,9 +1179,8 @@ export default class PdfBatPlugin extends Plugin {
 	private async runFlatten(file: TFile, bytes: Uint8Array): Promise<void> {
 		try {
 			const result = await flattenAnnotations(bytes);
-			const saved = await this.saveNextTo(
-				this.folderOf(file),
-				file.basename,
+			const saved = await this.saveEdit(
+			file,
 				"flat",
 				result.bytes,
 			);
@@ -1374,9 +1412,8 @@ export default class PdfBatPlugin extends Plugin {
 	): Promise<void> {
 		try {
 			const output: Uint8Array = await cropPages(bytes, pages, values.crop);
-			const saved = await this.saveNextTo(
-				this.folderOf(file),
-				file.basename,
+			const saved = await this.saveEdit(
+			file,
 				`${describePageLabel(pages)} cropped`,
 				output,
 			);
@@ -1437,9 +1474,8 @@ export default class PdfBatPlugin extends Plugin {
 				onSubmit: (result) => void (async () => {
 					try {
 						const output = await duplicatePages(bytes, result.pages);
-						const saved = await this.saveNextTo(
-							this.folderOf(file),
-							file.basename,
+						const saved = await this.saveEdit(
+						file,
 							`${describePageLabel(result.pages)} duplicated`,
 							output,
 						);
@@ -1515,9 +1551,8 @@ export default class PdfBatPlugin extends Plugin {
 									result.pages,
 									at,
 								);
-								const saved = await this.saveNextTo(
-									this.folderOf(target),
-									target.basename,
+								const saved = await this.saveEdit(
+								target,
 									`inserted ${describePageLabel(result.pages)} from ${source.basename}`,
 									output,
 								);
@@ -1567,7 +1602,8 @@ export default class PdfBatPlugin extends Plugin {
 					? await flattenFormPdf(bytes, values)
 					: await fillFormPdf(bytes, values);
 			const label = action === "flatten" ? "flattened" : "filled";
-			const saved = await this.saveNextTo(this.folderOf(file), file.basename, label, output);
+			const saved = await this.saveEdit(
+			file, label, output);
 			new Notice(`PDFBat: created ${saved.name}`);
 			await this.open(saved);
 		} catch (error) {
@@ -1584,9 +1620,8 @@ export default class PdfBatPlugin extends Plugin {
 				return;
 			}
 			const output = await flattenFormPdf(bytes);
-			const saved = await this.saveNextTo(
-				this.folderOf(file),
-				file.basename,
+			const saved = await this.saveEdit(
+			file,
 				"flattened",
 				output,
 			);
@@ -1633,9 +1668,11 @@ export default class PdfBatPlugin extends Plugin {
 						signature?: SavedSignature;
 						panelOpenOnPdf?: boolean;
 						ocrInstalledRelease?: string;
+						saveInPlace?: boolean;
 				  }
 				| null;
 			this.panelOpenOnPdf = data?.panelOpenOnPdf !== false;
+			this.saveInPlace = data?.saveInPlace === true;
 			this.ocrRelease =
 				typeof data?.ocrInstalledRelease === "string" ? data.ocrInstalledRelease : null;
 			const saved = data?.signature;
@@ -1657,6 +1694,7 @@ export default class PdfBatPlugin extends Plugin {
 			await this.saveData({
 				...(this.savedSignature ? { signature: this.savedSignature } : {}),
 				panelOpenOnPdf: this.panelOpenOnPdf,
+				...(this.saveInPlace ? { saveInPlace: true } : {}),
 				...(this.ocrRelease ? { ocrInstalledRelease: this.ocrRelease } : {}),
 			});
 		} catch (error) {
@@ -1677,6 +1715,16 @@ export default class PdfBatPlugin extends Plugin {
 	async setPanelOpensOnPdf(value: boolean): Promise<void> {
 		this.panelOpenOnPdf = value;
 		await this.persistSettings();
+	}
+
+	saveInPlaceEnabled(): boolean {
+		return this.saveInPlace;
+	}
+
+	async setSaveInPlace(value: boolean): Promise<void> {
+		this.saveInPlace = value;
+		await this.persistSettings();
+		this.settingsTab?.update();
 	}
 
 	savedSignatureName(): string | null {
@@ -2136,7 +2184,8 @@ export default class PdfBatPlugin extends Plugin {
 						? "watermark"
 						: "stamped";
 			const output = await stampPages(bytes, options);
-			const saved = await this.saveNextTo(this.folderOf(file), file.basename, label, output);
+			const saved = await this.saveEdit(
+			file, label, output);
 			new Notice(`PDFBat: created ${saved.name}`);
 			await this.open(saved);
 
@@ -2363,9 +2412,8 @@ export default class PdfBatPlugin extends Plugin {
 				bleed: rect(values.bleed),
 				art: rect(values.art),
 			});
-			const saved = await this.saveNextTo(
-				this.folderOf(file),
-				file.basename,
+			const saved = await this.saveEdit(
+			file,
 				"boxes",
 				output,
 			);
@@ -2397,9 +2445,8 @@ export default class PdfBatPlugin extends Plugin {
 	): Promise<void> {
 		try {
 			const result = await cleanupPdf(bytes, options);
-			const saved = await this.saveNextTo(
-				this.folderOf(file),
-				file.basename,
+			const saved = await this.saveEdit(
+			file,
 				"clean",
 				result.bytes,
 			);
@@ -2471,9 +2518,8 @@ export default class PdfBatPlugin extends Plugin {
 	): Promise<void> {
 		try {
 			const result = await cleanupScan(bytes, options, { createCanvas: this.canvasFactory });
-			const saved = await this.saveNextTo(
-				this.folderOf(file),
-				file.basename,
+			const saved = await this.saveEdit(
+			file,
 				"cleaned",
 				result.bytes,
 			);
@@ -2510,9 +2556,8 @@ export default class PdfBatPlugin extends Plugin {
 	): Promise<void> {
 		try {
 			const output = await createSignatureField(bytes, options);
-			const saved = await this.saveNextTo(
-				this.folderOf(file),
-				file.basename,
+			const saved = await this.saveEdit(
+			file,
 				"signature field",
 				output,
 			);
@@ -2572,9 +2617,8 @@ export default class PdfBatPlugin extends Plugin {
 			};
 			if (values.passphrase) options.passphrase = values.passphrase;
 			const output = await signPdf(bytes, options);
-			const saved = await this.saveNextTo(
-				this.folderOf(file),
-				file.basename,
+			const saved = await this.saveEdit(
+			file,
 				"signed",
 				output,
 			);
@@ -2858,9 +2902,8 @@ export default class PdfBatPlugin extends Plugin {
 				onSubmit: (options) => void (async () => {
 					try {
 						const output = await writeTransitions(bytes, options);
-						const saved = await this.saveNextTo(
-							this.folderOf(file),
-							file.basename,
+						const saved = await this.saveEdit(
+						file,
 							options.style === "None" ? "transitions removed" : "transitions",
 							output,
 						);
@@ -2886,9 +2929,8 @@ export default class PdfBatPlugin extends Plugin {
 				onRemove: (selection) => void (async () => {
 					try {
 						const output = await removeDocumentActions(bytes, selection);
-						const saved = await this.saveNextTo(
-							this.folderOf(file),
-							file.basename,
+						const saved = await this.saveEdit(
+						file,
 							"actions removed",
 							output,
 						);
@@ -2901,9 +2943,8 @@ export default class PdfBatPlugin extends Plugin {
 				onSetOpenAction: () => void (async () => {
 					try {
 						const output = await setOpenActionToFirstPage(bytes);
-						const saved = await this.saveNextTo(
-							this.folderOf(file),
-							file.basename,
+						const saved = await this.saveEdit(
+						file,
 							"open at page 1",
 							output,
 						);
@@ -2933,9 +2974,8 @@ export default class PdfBatPlugin extends Plugin {
 				onApply: (visibility) => void (async () => {
 					try {
 						const output = await setLayerVisibility(bytes, visibility);
-						const saved = await this.saveNextTo(
-							this.folderOf(file),
-							file.basename,
+						const saved = await this.saveEdit(
+						file,
 							"layers",
 							output,
 						);
@@ -2948,9 +2988,8 @@ export default class PdfBatPlugin extends Plugin {
 				onFlatten: () => void (async () => {
 					try {
 						const output = await flattenLayers(bytes, { createCanvas: this.canvasFactory });
-						const saved = await this.saveNextTo(
-							this.folderOf(file),
-							file.basename,
+						const saved = await this.saveEdit(
+						file,
 							"layers flattened",
 							output,
 						);
@@ -3430,9 +3469,8 @@ export default class PdfBatPlugin extends Plugin {
 	): Promise<void> {
 		try {
 			const output = await writePdfMetadata(bytes, values);
-			const saved = await this.saveNextTo(
-				this.folderOf(file),
-				file.basename,
+			const saved = await this.saveEdit(
+			file,
 				"metadata",
 				output,
 			);
@@ -3624,9 +3662,8 @@ export default class PdfBatPlugin extends Plugin {
 		try {
 			const output = await writePageLabels(bytes, ranges);
 			const labels = await readPageLabels(output);
-			const saved = await this.saveNextTo(
-				this.folderOf(file),
-				file.basename,
+			const saved = await this.saveEdit(
+			file,
 				"labels",
 				output,
 			);
@@ -3668,9 +3705,8 @@ export default class PdfBatPlugin extends Plugin {
 		try {
 			const output = await writeBookmarks(bytes, nodes);
 			const written = await readBookmarks(output);
-			const saved = await this.saveNextTo(
-				this.folderOf(file),
-				file.basename,
+			const saved = await this.saveEdit(
+			file,
 				"bookmarks",
 				output,
 			);
@@ -3732,9 +3768,8 @@ export default class PdfBatPlugin extends Plugin {
 	): Promise<void> {
 		try {
 			const output = await removeAttachment(bytes, name);
-			const saved = await this.saveNextTo(
-				this.folderOf(file),
-				file.basename,
+			const saved = await this.saveEdit(
+			file,
 				"attachments",
 				output,
 			);
@@ -3776,9 +3811,8 @@ export default class PdfBatPlugin extends Plugin {
 		try {
 			const data = await this.bytes(pick);
 			const output = await addAttachment(bytes, { name: pick.name, data });
-			const saved = await this.saveNextTo(
-				this.folderOf(file),
-				file.basename,
+			const saved = await this.saveEdit(
+			file,
 				"attachments",
 				output,
 			);
@@ -3811,9 +3845,8 @@ export default class PdfBatPlugin extends Plugin {
 	): Promise<void> {
 		try {
 			const output = await writeDocumentProperties(bytes, values);
-			const saved = await this.saveNextTo(
-				this.folderOf(file),
-				file.basename,
+			const saved = await this.saveEdit(
+			file,
 				"properties",
 				output,
 			);
@@ -3854,9 +3887,8 @@ export default class PdfBatPlugin extends Plugin {
 				return;
 			}
 			const output = await addInk(bytes, pages);
-			const saved = await this.saveNextTo(
-				this.folderOf(file),
-				file.basename,
+			const saved = await this.saveEdit(
+			file,
 				"ink",
 				output,
 			);
@@ -3909,9 +3941,8 @@ export default class PdfBatPlugin extends Plugin {
 				line.occurrence,
 				replacement,
 			);
-			const saved = await this.saveNextTo(
-				this.folderOf(file),
-				file.basename,
+			const saved = await this.saveEdit(
+			file,
 				"edited",
 				output,
 			);
@@ -4043,9 +4074,8 @@ export default class PdfBatPlugin extends Plugin {
 					action.selectors.length === 1 ? "" : "s"
 				}`;
 			}
-			const saved = await this.saveNextTo(
-				this.folderOf(file),
-				file.basename,
+			const saved = await this.saveEdit(
+			file,
 				label,
 				output,
 			);
@@ -4096,9 +4126,8 @@ export default class PdfBatPlugin extends Plugin {
 					output = await reorderFields(output, complete);
 				}
 			}
-			const saved = await this.saveNextTo(
-				this.folderOf(file),
-				file.basename,
+			const saved = await this.saveEdit(
+			file,
 				"form",
 				output,
 			);
@@ -4152,9 +4181,8 @@ export default class PdfBatPlugin extends Plugin {
 			for (const add of plan.add) {
 				output = await addLink(output, add.page, add.rect, add.target);
 			}
-			const saved = await this.saveNextTo(
-				this.folderOf(file),
-				file.basename,
+			const saved = await this.saveEdit(
+			file,
 				"links",
 				output,
 			);

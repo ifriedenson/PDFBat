@@ -970,3 +970,127 @@
 	font-size: 11px;
 	line-height: 1.35;
 }
+
+/* Reading view (0.24.0). Dark chrome and backdrop; the page is never changed
+   unless the reader's own "Invert page" button is on. */
+.pdfbat-reader {
+	width: min(1280px, 96vw);
+}
+.pdfbat-reader .modal-content {
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+	padding: 0;
+	max-height: calc(100vh - 96px);
+}
+.pdfbat-reader-content {
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	height: min(86vh, 900px);
+}
+.pdfbat-reader-toolbar {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	align-items: center;
+	padding: 8px 12px;
+	border-bottom: 1px solid var(--background-modifier-border);
+}
+.pdfbat-reader-toolbar .pdfbat-reader-button {
+	padding: 4px 9px;
+	font-size: var(--font-ui-small);
+	line-height: 1.4;
+	min-width: 0;
+}
+.pdfbat-reader-toolbar .pdfbat-reader-button[aria-pressed="true"] {
+	background: var(--interactive-accent);
+	color: var(--text-on-accent);
+}
+.pdfbat-reader-pages {
+	font-size: var(--font-ui-small);
+	color: var(--text-muted);
+	white-space: nowrap;
+	padding: 0 4px;
+}
+.pdfbat-reader-zoom {
+	min-width: 3.4em;
+	text-align: center;
+	font-size: var(--font-ui-small);
+	font-variant-numeric: tabular-nums;
+	color: var(--text-muted);
+}
+.pdfbat-reader-scroller {
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow: auto;
+	padding: 16px;
+	background: var(--background-secondary);
+}
+.pdfbat-reader-stage {
+	display: flex;
+	gap: 12px;
+	align-items: flex-start;
+	justify-content: center;
+	width: max-content;
+	min-width: 100%;
+}
+.pdfbat-reader-page {
+	position: relative;
+	flex: 0 0 auto;
+	background: #ffffff;
+	box-shadow: 0 2px 14px rgb(0 0 0 / 0.35);
+	overflow: hidden;
+}
+.pdfbat-reader-canvas {
+	display: block;
+	max-width: none;
+}
+.pdfbat-reader-stage.pdfbat-reader-invert .pdfbat-reader-canvas {
+	filter: invert(1) hue-rotate(180deg);
+}
+.pdfbat-reader-status {
+	padding: 4px 12px;
+	min-height: 1.5em;
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+}
+.pdfbat-reader.pdfbat-reader-dark {
+	background: #1d1d1d;
+}
+.pdfbat-reader.pdfbat-reader-dark .modal-title,
+.pdfbat-reader.pdfbat-reader-dark .modal-close-button {
+	color: #e6e6e6;
+}
+.pdfbat-reader.pdfbat-reader-dark .pdfbat-reader-toolbar {
+	background: #262626;
+	border-bottom-color: #3a3a3a;
+}
+.pdfbat-reader.pdfbat-reader-dark .pdfbat-reader-toolbar .pdfbat-button:not([aria-pressed="true"]) {
+	background: #333333;
+	color: #e0e0e0;
+	border-color: #454545;
+}
+.pdfbat-reader.pdfbat-reader-dark .pdfbat-reader-scroller {
+	background: #141414;
+}
+.pdfbat-reader.pdfbat-reader-dark .pdfbat-reader-pages,
+.pdfbat-reader.pdfbat-reader-dark .pdfbat-reader-zoom,
+.pdfbat-reader.pdfbat-reader-dark .pdfbat-reader-status {
+	color: #a8a8a8;
+}
+@media (max-width: 480px) {
+	.pdfbat-reader {
+		width: 100vw;
+	}
+	.pdfbat-reader-content {
+		height: calc(100vh - 110px);
+	}
+	.pdfbat-reader-toolbar {
+		gap: 4px;
+		padding: 6px 8px;
+	}
+}
+.pdfbat-reader-page .pdfbat-reader-tile {
+	position: absolute;
+}

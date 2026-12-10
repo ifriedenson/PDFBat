@@ -188,6 +188,25 @@ export async function planAdvancedSplit(
 	return sizeParts(bytes, rule.maxBytes);
 }
 
+/** A readable top-level title for one source file's bookmark branch. */
+export function fileBookmarkTitle(label: string): string {
+	return label.replace(/\s+/g, " ").trim() || "Document";
+}
+
+/**
+ * One top-level bookmark per source file, with that file's own tree nested under
+ * it. The parent points at the file's first page in the merged document.
+ */
+export function nestBookmarksByFile(
+	entries: Array<{ label: string; firstPage: number; children: BookmarkNode[] }>,
+): BookmarkNode[] {
+	return entries.map((entry) => ({
+		title: fileBookmarkTitle(entry.label),
+		page: entry.firstPage,
+		children: entry.children,
+	}));
+}
+
 function mapBookmarks(
 	nodes: BookmarkNode[],
 	mapping: Map<number, number>,
@@ -226,6 +245,7 @@ export async function mergeWithRanges(
 	output.setCreator("PDFBat (Obsidian)");
 	const mappingBySource: Array<Map<number, number>> = [];
 	const bookmarksBySource: BookmarkNode[][] = [];
+	const firstPageBySource: number[] = [];
 	let outputPage = 0;
 
 	for (const source of sources) {
@@ -253,12 +273,14 @@ export async function mergeWithRanges(
 		}
 		if (selected.length === 0) throw new PdfOpError(`"${source.label}" selected no pages.`);
 
+		const firstOutputPage = outputPage + 1;
 		const mapping = new Map<number, number>();
 		for (const index of selected) {
 			if (!mapping.has(index + 1)) mapping.set(index + 1, outputPage + 1);
 			outputPage += 1;
 		}
 		mappingBySource.push(mapping);
+		firstPageBySource.push(firstOutputPage);
 		const copied = await output.copyPages(doc, selected);
 		for (const page of copied) output.addPage(page);
 
@@ -269,11 +291,15 @@ export async function mergeWithRanges(
 
 	if (outputPage === 0) throw new PdfOpError("The merge selected no pages.");
 
-	const combined: BookmarkNode[] = [];
+	let combined: BookmarkNode[] = [];
 	if (options.preserveBookmarks !== false) {
-		for (let index = 0; index < bookmarksBySource.length; index++) {
-							combined.push(...mapBookmarks(bookmarksBySource[index] ?? [], mappingBySource[index]));
-		}
+		combined = nestBookmarksByFile(
+			sources.map((source, index) => ({
+				label: source.label,
+				firstPage: firstPageBySource[index] ?? 1,
+				children: mapBookmarks(bookmarksBySource[index] ?? [], mappingBySource[index] ?? new Map()),
+			})),
+		);
 	}
 
 	let merged = await output.save();

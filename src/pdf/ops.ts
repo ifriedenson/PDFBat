@@ -1,4 +1,5 @@
 import { PDFDocument, degrees, type PDFPage } from "pdf-lib";
+import type { BookmarkNode } from "./outline-edit";
 
 /** A predictable, user-facing failure (bad selection, encrypted file, ...). */
 export class PdfOpError extends Error {
@@ -115,18 +116,46 @@ function checkIndices(indices: number[], pageCount: number): number[] {
 	return ordered;
 }
 
-/** Merge PDFs in the given order into a single new document. */
-export async function mergePdfs(sources: Uint8Array[]): Promise<Uint8Array> {
+/**
+ * Merge PDFs in the given order into a single new document. Each source gets a
+ * top-level bookmark (named by `labels[i]`, or "File N") with its own outline
+ * nested under it, remapped to the merged page numbers.
+ */
+export async function mergePdfs(
+	sources: Uint8Array[],
+	labels: string[] = [],
+): Promise<Uint8Array> {
 	if (sources.length < 2) throw new PdfOpError("Pick at least two PDFs to merge.");
 	const output = await PDFDocument.create();
 	output.setProducer("PDFBat");
 	output.setCreator("PDFBat (Obsidian)");
-	for (const source of sources) {
-		const doc = await openForEditing(source);
+	const trees: Array<{ label: string; firstPage: number; children: BookmarkNode[] }> = [];
+	const { readBookmarks } = await import("./outline-edit");
+	const { nestBookmarksByFile } = await import("./split-advanced");
+	for (let index = 0; index < sources.length; index += 1) {
+		const doc = await openForEditing(sources[index]);
+		const offset = output.getPageCount();
 		const copied = await output.copyPages(doc, doc.getPageIndices());
 		for (const page of copied) output.addPage(page);
+		const shift = (nodes: BookmarkNode[]): BookmarkNode[] =>
+			nodes.map((node) => ({
+				title: node.title,
+				page: node.page === null ? null : node.page + offset,
+				children: shift(node.children),
+			}));
+		trees.push({
+			label: labels[index] ?? `File ${index + 1}`,
+			firstPage: offset + 1,
+			children: shift(await readBookmarks(sources[index])),
+		});
 	}
-	return output.save();
+	let bytes = await output.save();
+	const writable = nestBookmarksByFile(trees);
+	if (writable.length > 0) {
+		const { writeBookmarks } = await import("./outline-edit");
+		bytes = await writeBookmarks(bytes, writable);
+	}
+	return bytes;
 }
 
 /**
@@ -136,12 +165,10 @@ export async function mergePdfs(sources: Uint8Array[]): Promise<Uint8Array> {
 export async function extractPages(bytes: Uint8Array, pages: number[]): Promise<Uint8Array> {
 	const doc = await openForEditing(bytes);
 	const wanted = checkIndices(pages, doc.getPageCount());
-	const output = await PDFDocument.create();
-	output.setProducer("PDFBat");
-	output.setCreator("PDFBat (Obsidian)");
-	const copied = await output.copyPages(doc, wanted);
-	for (const page of copied) output.addPage(page);
-	return output.save();
+	// Links, form fields, layers and attachments travel with the pages. The import
+	// is dynamic because the helper itself uses loadPdf from this module.
+	const { copyPartWithPreservation } = await import("./split-preserve");
+	return copyPartWithPreservation(bytes, wanted);
 }
 
 /** Reorder every page. `order` must be a permutation of 0..pageCount-1. */

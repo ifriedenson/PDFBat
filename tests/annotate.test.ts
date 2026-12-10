@@ -1,10 +1,8 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
-	PDFDict,
+	PDFArray,
 	PDFDocument,
-	PDFName,
-	PDFNumber,
 	PDFRawStream,
 	PDFRef,
 	StandardFonts,
@@ -20,6 +18,7 @@ import {
 	readAnnotations,
 	readTextLines,
 } from "../src/pdf/annotate";
+import { extractPdfText } from "../src/pdf/extract";
 import { openPdfDocument } from "../src/pdf/pdfjs";
 
 async function textPdf(): Promise<Uint8Array> {
@@ -55,38 +54,23 @@ async function annotations(bytes: Uint8Array) {
 	return found;
 }
 
-async function firstAnnotationDict(bytes: Uint8Array): Promise<PDFDict> {
+/** Decoded page content operators, i.e. what a viewer paints without annotations. */
+async function pageContent(bytes: Uint8Array, pageIndex = 0): Promise<string> {
 	const doc = await PDFDocument.load(bytes);
-	const ref = doc.getPage(0).node.Annots()?.get(0);
-	const dict = doc.context.lookup(ref);
-	expect(dict).toBeInstanceOf(PDFDict);
-	return dict as PDFDict;
-}
-
-async function stampNames(bytes: Uint8Array): Promise<string[]> {
-	const doc = await PDFDocument.load(bytes);
-	const annots = doc.getPage(0).node.Annots();
-	const names: string[] = [];
-	if (!annots) return names;
-	for (let index = 0; index < annots.size(); index += 1) {
-		const dict = doc.context.lookup(annots.get(index));
-		if (!(dict instanceof PDFDict)) continue;
-		if (dict.lookup(PDFName.of("Subtype"))?.toString() !== "/Stamp") continue;
-		names.push((dict.lookup(PDFName.of("Name"))?.toString() ?? "").replace(/^\//, ""));
-	}
-	return names;
-}
-
-function appearanceText(doc: PDFDocument, dict: PDFDict): string {
-	const ap = dict.lookup(PDFName.of("AP"));
-	expect(ap).toBeInstanceOf(PDFDict);
-	if (!(ap instanceof PDFDict)) return "";
-	const normal = ap.lookup(PDFName.of("N"));
-	const ref = normal instanceof PDFRef ? normal : null;
-	const stream = ref ? doc.context.lookup(ref) : normal;
-	expect(stream).toBeInstanceOf(PDFRawStream);
-	if (!(stream instanceof PDFRawStream)) return "";
-	return new TextDecoder().decode(decodePDFRawStream(stream).decode());
+	const parts: string[] = [];
+	const walk = (entry: unknown): void => {
+		if (entry instanceof PDFArray) {
+			for (const child of entry.asArray()) walk(child);
+			return;
+		}
+		if (!(entry instanceof PDFRef)) return;
+		const looked = doc.context.lookup(entry);
+		if (looked instanceof PDFRawStream) {
+			parts.push(new TextDecoder().decode(decodePDFRawStream(looked).decode()));
+		}
+	};
+	walk(doc.getPage(pageIndex).node.Contents());
+	return parts.join("\n");
 }
 
 function contentsOf(annotation: Record<string, unknown>): string {
@@ -196,8 +180,9 @@ describe("notes and text boxes", () => {
 		expect(hash(source)).toBe(before);
 	});
 
-	it("adds a free text box with an appearance stream", async () => {
+	it("paints a free text box into the page content, not an annotation", async () => {
 		const source = await textPdf();
+		const before = hash(source);
 		const boxed = await addTextBox(
 			source,
 			1,
@@ -205,15 +190,15 @@ describe("notes and text boxes", () => {
 			"Remember to revise this section",
 			"blue",
 		);
-		const found = (await annotations(boxed)).find((annotation) => annotation.subtype === "FreeText");
-		expect(found).toBeDefined();
-		expect(contentsOf(found!)).toBe("Remember to revise this section");
-		expect(found?.rect).toEqual([100, 400, 320, 480]);
 		const doc = await PDFDocument.load(boxed);
-		expect(doc.getPage(0).node.Annots()?.size()).toBe(1);
+		expect(doc.getPage(0).node.Annots()?.size() ?? 0).toBe(0);
+		expect(await annotations(boxed)).toHaveLength(0);
+		expect((await extractPdfText(boxed)).pages[0]!.text).toContain("Remember to revise this section");
+		expect(await pageContent(boxed)).toContain("0.55 0.76 1 rg");
+		expect(hash(source)).toBe(before);
 	});
 
-	it("honours a chosen free text size in its default appearance", async () => {
+	it("honours a chosen free text size in the page content", async () => {
 		const boxed = await addTextBox(
 			await textPdf(),
 			1,
@@ -222,14 +207,15 @@ describe("notes and text boxes", () => {
 			"green",
 			{ fontSize: 18 },
 		);
-		const doc = await PDFDocument.load(boxed);
-		const dict = await firstAnnotationDict(boxed);
-		const da = dict.lookup(PDFName.of("DA"));
-		expect(da?.toString()).toContain("/Helv 18 Tf");
-		expect(appearanceText(doc, dict)).toContain("/Helv 18 Tf");
+		const pdf = await openPdfDocument(boxed);
+		const content = await (await pdf.getPage(1)).getTextContent();
+		const item = content.items.find((entry) => "str" in entry && entry.str.includes("Larger"));
+		expect(item).toBeDefined();
+		expect(Math.round(item && "height" in item ? (item.height ?? 0) : 0)).toBe(18);
+		await pdf.destroy();
 	});
 
-	it("adds a real stamp annotation with a standard name and appearance", async () => {
+	it("paints a stamp into the page content with its box and colour", async () => {
 		const source = await textPdf();
 		const before = hash(source);
 		const stamped = await addStampAnnotation(source, {
@@ -241,25 +227,19 @@ describe("notes and text boxes", () => {
 			opacity: 0.8,
 		});
 
-		const found = (await annotations(stamped)).find((annotation) => annotation.subtype === "Stamp");
-		expect(found).toBeDefined();
-		expect(contentsOf(found!)).toBe("APPROVED");
-		expect(found?.rect).toEqual([320, 500, 520, 570]);
-		expect(Array.from(found?.color as Uint8ClampedArray)).toEqual([166, 235, 115]);
-
 		const doc = await PDFDocument.load(stamped);
-		const dict = await firstAnnotationDict(stamped);
-		const name = dict.lookup(PDFName.of("Name"));
-		expect(name?.toString()).toBe("/Approved");
-		const opacity = dict.lookup(PDFName.of("CA"));
-		expect(opacity instanceof PDFNumber ? opacity.asNumber() : null).toBe(0.8);
-		const appearance = appearanceText(doc, dict);
-		expect(appearance).toContain("APPROVED");
-		expect(appearance).toContain("/HelvBold");
+		expect(doc.getPage(0).node.Annots()?.size() ?? 0).toBe(0);
+		expect(await annotations(stamped)).toHaveLength(0);
+		expect((await extractPdfText(stamped)).pages[0]!.text).toContain("APPROVED");
+
+		const content = await pageContent(stamped);
+		expect(content).toContain("0.65 0.92 0.45");
+		expect(content).toContain("0 66 l");
+		expect(content).toContain("/GS-");
 		expect(hash(source)).toBe(before);
 	});
 
-	it("keeps a Reviewed stamp separate from an Approved stamp", async () => {
+	it("paints two stamps as content, so both texts survive without annotations", async () => {
 		const source = await textPdf();
 		const box = { x: 100, y: 100, width: 200, height: 60 };
 		const approved = await addStampAnnotation(source, {
@@ -277,7 +257,10 @@ describe("notes and text boxes", () => {
 			color: "yellow",
 		});
 
-		expect(await stampNames(both)).toEqual(["Approved", "Reviewed"]);
+		expect(await annotations(both)).toHaveLength(0);
+		const text = (await extractPdfText(both)).pages[0]!.text;
+		expect(text).toContain("APPROVED");
+		expect(text).toContain("REVIEWED");
 	});
 
 	it("refuses empty note text", async () => {

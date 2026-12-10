@@ -1,6 +1,6 @@
 {
   "name": "pdf-bat",
-  "version": "0.23.7",
+  "version": "0.24.0",
   "description": "Acrobat-style PDF page tools inside Obsidian.",
   "main": "main.js",
   "scripts": {

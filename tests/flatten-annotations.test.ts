@@ -12,13 +12,7 @@ import {
 	rgb,
 } from "pdf-lib";
 import { PdfOpError } from "../src/pdf/ops";
-import {
-	addStickyNote,
-	addTextMarks,
-	addTextBox,
-	readAnnotations,
-	readTextLines,
-} from "../src/pdf/annotate";
+import { addStickyNote, addTextMarks, readAnnotations, readTextLines } from "../src/pdf/annotate";
 import { flattenAnnotations } from "../src/pdf/flatten-annotations";
 import { extractPdfText } from "../src/pdf/extract";
 
@@ -38,6 +32,33 @@ async function pageWithText(): Promise<Uint8Array> {
 
 function hash(bytes: Uint8Array): string {
 	return createHash("sha256").update(bytes).digest("hex");
+}
+
+/** A FreeText annotation made by another program, with its own appearance stream. */
+async function withFreeTextAnnotation(bytes: Uint8Array): Promise<Uint8Array> {
+	const doc = await PDFDocument.load(bytes);
+	const font = await doc.embedFont(StandardFonts.Helvetica);
+	const appearance = doc.context.stream(
+		"BT /Helv 12 Tf 0 0 1 rg 1 0 0 1 4 60 Tm (Revise this) Tj ET",
+		{
+			Type: "XObject",
+			Subtype: "Form",
+			BBox: [0, 0, 200, 80],
+			Resources: { Font: { Helv: font.ref } },
+		},
+	);
+	const ref = doc.context.register(appearance);
+	const dict = doc.context.obj({
+		Type: PDFName.of("Annot"),
+		Subtype: PDFName.of("FreeText"),
+		Rect: [60, 100, 260, 180],
+		Contents: PDFString.of("Revise this"),
+		C: [0, 0, 1],
+		F: 4,
+		AP: { N: ref },
+	});
+	doc.getPage(0).node.addAnnot(doc.context.register(dict));
+	return doc.save();
 }
 
 async function annotationsOf(bytes: Uint8Array) {
@@ -85,13 +106,7 @@ describe("flattenAnnotations", () => {
 			"yellow",
 			"",
 		);
-		const withBox = await addTextBox(
-			highlighted,
-			1,
-			{ x: 60, y: 100, width: 200, height: 80 },
-			"Revise this",
-			"blue",
-		);
+		const withBox = await withFreeTextAnnotation(highlighted);
 		const before = hash(withBox);
 		expect(await annotationsOf(withBox)).toHaveLength(2);
 

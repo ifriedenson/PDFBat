@@ -13,6 +13,8 @@ export interface PdfBatSettingsHost {
 	app: App;
 	panelOpensOnPdf(): boolean;
 	setPanelOpensOnPdf(value: boolean): Promise<void>;
+	saveInPlaceEnabled(): boolean;
+	setSaveInPlace(value: boolean): Promise<void>;
 	savedSignatureName(): string | null;
 	clearSavedSignature(): Promise<void>;
 	ocrStatus(): OcrInstallStatus;
@@ -25,6 +27,7 @@ export interface PdfBatSettingsHost {
 }
 
 const PANEL_KEY = "panelOpensOnPdf";
+const SAVE_IN_PLACE_KEY = "saveInPlace";
 
 /**
  * Declarative settings (Obsidian 1.13.0+): they render on desktop and mobile and
@@ -55,6 +58,11 @@ export class PdfBatSettingTab extends PluginSettingTab {
 				name: "Open the PDF panel when a PDF becomes active",
 				desc: "The panel shows the active PDF's pages, outline, annotations and grouped actions. Turn this off to open it only from the ribbon or the Open PDF panel command.",
 				control: { type: "toggle", key: PANEL_KEY, defaultValue: true },
+			},
+			{
+				name: "Save edits in place",
+				desc: "Appends each edit to the original PDF as an incremental update: the old bytes stay at the front of the file and only the change is added. Save a copy is still the default when this is off, and every save-a-copy action still works.",
+				control: { type: "toggle", key: SAVE_IN_PLACE_KEY, defaultValue: false },
 			},
 			{
 				name: signatureName ? `Saved signature: “${signatureName}”` : "Saved signature",
@@ -150,11 +158,13 @@ export class PdfBatSettingTab extends PluginSettingTab {
 
 	override getControlValue(key: string): unknown {
 		if (key === PANEL_KEY) return this.host.panelOpensOnPdf();
+		if (key === SAVE_IN_PLACE_KEY) return this.host.saveInPlaceEnabled();
 		return undefined;
 	}
 
 	override async setControlValue(key: string, value: unknown): Promise<void> {
 		if (key === PANEL_KEY) await this.host.setPanelOpensOnPdf(Boolean(value));
+		if (key === SAVE_IN_PLACE_KEY) await this.host.setSaveInPlace(Boolean(value));
 	}
 
 	private async clearSignature(): Promise<void> {

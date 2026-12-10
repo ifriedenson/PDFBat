@@ -3,6 +3,34 @@
 All notable changes to PDFBat. Every entry is a released version; the detailed
 capability contract lives in [docs/plan.md](docs/plan.md).
 
+## 0.24.0
+
+In-place saving and a reading view.
+
+- **Save edits in place.** A new setting (default off) appends an incremental update to
+  the original: unchanged objects are reused, changed objects and a new xref/trailer are
+  appended, and the original bytes stay a byte-for-byte prefix. Classic xrefs append only
+  changed objects; cross-reference streams append all objects and chain the old section.
+  Encrypted PDFs are refused. Save a copy is unchanged, and redaction still writes a copy.
+- **Reading view.** Two-up facing pages, fit width/page, tiled deep zoom from 300%, and a
+  dark chrome with page colours inverted only on request. Opens two-up at 720 px and
+  wider, single-page below.
+- **Right-to-left text** renders through pdf.js (Arabic verified on the rig). Vertical
+  CJK, colour emoji, some soft masks and shadings stay pdf.js limits, stated in the view,
+  Settings and docs; the bundle has no CJK CMaps or standard font data.
+- **Combine nests bookmarks by file**: every source gets a top-level bookmark with its own
+  bookmarks under it.
+- **Split and extract preserve** internal links and named destinations (rewired or
+  dropped), interactive form fields, layer defaults, attachments and applied redaction.
+- **Free text and stamps are page content**, not annotations, so other readers show them.
+- Tests: incremental bytes and prefix, a second parser reopening the result, facing pairs,
+  deep-zoom tiles, Arabic and rotated text, three-file bookmark nesting, split
+  preservation, and flattened stamps.
+- Real-window checks at 1280 (desktop flag) and 390 (mobile flag) cover edit → save in
+  place → reopen with an identical prefix, two-up, 695%/568% tiled zoom, the Arabic
+  sample, and a three-file merge with three top-level bookmarks.
+- Full suite 512 tests in 59 files. `main.js` is 3,634,392 bytes.
+
 ## 0.23.7
 
 OCR installs with one click.

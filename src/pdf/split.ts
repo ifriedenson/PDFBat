@@ -1,5 +1,5 @@
-import { PDFDocument } from "pdf-lib";
 import { PdfOpError, loadPdf } from "./ops";
+import { copyPartWithPreservation } from "./split-preserve";
 import { formatSelection } from "./selection";
 
 export interface SplitPart {
@@ -109,12 +109,10 @@ export async function splitPdf(
 
 	const output: Array<{ label: string; bytes: Uint8Array }> = [];
 	for (const part of parts) {
-		const doc = await PDFDocument.create();
-		doc.setProducer("PDFBat");
-		doc.setCreator("PDFBat (Obsidian)");
-		const copied = await doc.copyPages(source, part.pages);
-		for (const page of copied) doc.addPage(page);
-		output.push({ label: part.label, bytes: await doc.save() });
+		output.push({
+			label: part.label,
+			bytes: await copyPartWithPreservation(bytes, part.pages),
+		});
 	}
 	return output;
 }

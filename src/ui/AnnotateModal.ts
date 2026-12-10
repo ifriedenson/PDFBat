@@ -48,6 +48,8 @@ export interface AnnotateModalOptions {
 	pageCount: number;
 	lines: TextLineInfo[];
 	existing: PdfAnnotationRecord[];
+	/** True when the setting writes the change into the same file. */
+	inPlace?: boolean;
 	onSubmit: (values: AnnotateValues) => void;
 }
 
@@ -86,7 +88,7 @@ export class AnnotateModal extends Modal {
 		this.titleEl.setText("Highlight or annotate");
 
 		this.contentEl.createEl("p", {
-			text: `${this.options.fileName}: marks are written as real PDF annotations into a new copy. Select whole lines from the text layer rather than dragging, so every mark lands on the words you chose.`,
+			text: `${this.options.fileName}: highlights, underlines, strikeouts and sticky notes are written as real PDF annotations. Free text boxes and stamps are painted into the page itself, so they look the same in Obsidian, Acrobat and Preview. Select whole lines from the text layer rather than dragging, so every mark lands on the words you chose.`,
 			cls: "pdfbat-description",
 		});
 
@@ -102,7 +104,7 @@ export class AnnotateModal extends Modal {
 		cancel.onclick = () => this.close();
 
 		const confirm = footer.createEl("button", {
-			text: "Annotate a new copy",
+			text: this.options.inPlace ? "Write into the PDF" : "Annotate a new copy",
 			cls: "pdfbat-button mod-cta",
 		});
 		confirm.type = "button";
@@ -121,8 +123,8 @@ export class AnnotateModal extends Modal {
 			choices: [
 				{ value: "text", label: "Mark text: highlight, underline or strike out" },
 				{ value: "note", label: "A sticky note at a position" },
-				{ value: "freetext", label: "A free text annotation" },
-				{ value: "stamp", label: "A stamp annotation: Approved, Draft, Confidential\u2026" },
+				{ value: "freetext", label: "A free text box (drawn into the page)" },
+				{ value: "stamp", label: "A stamp (drawn into the page): Approved, Draft, Confidential\u2026" },
 			],
 		}).onchange = (event) => {
 			this.mode = (event.target as HTMLSelectElement).value as AnnotateMode;

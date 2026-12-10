@@ -14,7 +14,10 @@ constraints decide several boundaries below.
 ## Shipped scope
 
 Every shipped operation reads the source PDF and writes a **new** file with a collision
-suffix; the source is never modified. Tests use real PDF bytes and check the source
+suffix. The one exception is **Save edits in place** (0.24.0), which is off by default:
+when it is on, the edit is appended as an incremental update and every original byte
+stays a byte-for-byte prefix, so the source grows but is never rewritten. Redaction and
+every other operation still write a copy. Tests use real PDF bytes and check the source
 SHA-256 before and after. The full row-by-row map and release notes live in
 [plan.md](plan.md).
 
@@ -67,6 +70,26 @@ copy/paste is same-page, and annotations whose look is a fixed appearance stream
 restyled. Form creation covers text, checkbox, radio, dropdown, list box, button and
 signature fields, and renaming cannot move a field between dotted groups. Links cover internal `/GoTo` and http/https/mailto
 `/URI`; unsafe schemes and remote GoToR actions are refused or left alone.
+
+## Reading and in-place saving (0.24.0)
+
+The reading view renders with the bundled pdf.js: two-up facing pages (cover alone, then
+2–3, 4–5), fit width and fit page, 25–1600% zoom with 512 px tiles from 300%, and a dark
+chrome that never inverts page colours unless **Invert page** is pressed. Right-to-left
+Arabic and Hebrew render through pdf.js. Vertical CJK, colour emoji, some soft masks and
+unusual shadings depend on pdf.js and can differ from Acrobat; the bundle has no CJK
+CMaps or standard font data, so some CJK and legacy-font files can show missing glyphs.
+Those limits are stated in the view, in Settings and in [reading.md](reading.md).
+
+Save edits in place appends changed objects and a new xref/trailer after the original
+bytes; a cross-reference stream forces the copy-all fallback but keeps the same prefix
+guarantee. The writer refuses encrypted PDFs. Redaction stays copy-only on purpose, since
+an incremental prefix would keep the unredacted bytes recoverable. Merge gives each
+source file a top-level bookmark with its own bookmarks nested under it. Split and
+extract rewire internal links and named destinations, drop links to removed pages, keep
+form fields interactive, preserve layer defaults, attachments and applied redaction, and
+free text and stamps are drawn into page content rather than added as annotations. The
+byte numbers and window evidence are in [incremental-save.md](incremental-save.md).
 
 ## Closed as never-do
 

@@ -5,6 +5,7 @@ import {
 	PDFNumber,
 	PDFString,
 	StandardFonts,
+	rgb,
 } from "pdf-lib";
 import { PdfOpError, loadPdf } from "./ops";
 import { openPdfDocument } from "./pdfjs";
@@ -233,10 +234,6 @@ function pdfDate(date: Date): string {
 	)}${pad(date.getUTCMinutes())}${pad(date.getUTCSeconds())}Z`;
 }
 
-function escapePdfText(text: string): string {
-	return text.replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
-}
-
 export type PlacementPosition =
 	| "top-left"
 	| "top-center"
@@ -399,7 +396,11 @@ export interface TextBoxOptions {
 	fontSize?: number;
 }
 
-/** A free text box (FreeText annotation) with a generated appearance stream. */
+/**
+ * A free text box painted into the page content stream. It is not left as a
+ * /FreeText annotation, so Obsidian, Acrobat and Preview show the same text even
+ * when annotations are hidden.
+ */
 export async function addTextBox(
 	bytes: Uint8Array,
 	page: number,
@@ -427,37 +428,16 @@ export async function addTextBox(
 	);
 	const [red, green, blue] = ANNOTATION_COLORS[color].rgb;
 	const leading = size * 1.25;
-	const content = ["q", "BT", `/Helv ${size} Tf`, `${red} ${green} ${blue} rg`]
-		.concat(
-			lines.map(
-				(line, index) =>
-					`1 0 0 1 4 ${(box.height - 6 - size - index * leading).toFixed(2)} Tm (${escapePdfText(line)}) Tj`,
-			),
-		)
-		.concat(["ET", "Q"])
-		.join("\n");
-
-	const appearance = doc.context.stream(content, {
-		Type: "XObject",
-		Subtype: "Form",
-		BBox: [0, 0, box.width, box.height],
-		Resources: { Font: { Helv: font.ref } },
+	const target = doc.getPage(page - 1);
+	lines.forEach((line, index) => {
+		target.drawText(line, {
+			x: box.x + 4,
+			y: box.y + box.height - 6 - size - index * leading,
+			size,
+			font,
+			color: rgb(red, green, blue),
+		});
 	});
-	const appearanceRef = doc.context.register(appearance);
-
-	const dict = doc.context.obj({
-		Type: PDFName.of("Annot"),
-		Subtype: PDFName.of("FreeText"),
-		Rect: [box.x, box.y, box.x + box.width, box.y + box.height],
-		Contents: PDFString.of(text),
-		C: [red, green, blue],
-		DA: PDFString.of(`/Helv ${size} Tf ${red} ${green} ${blue} rg`),
-		F: 4,
-		T: PDFString.of("PDFBat"),
-		M: PDFString.of(pdfDate(new Date())),
-		AP: { N: appearanceRef },
-	});
-	doc.getPage(page - 1).node.addAnnot(doc.context.register(dict));
 	return doc.save();
 }
 
@@ -471,7 +451,10 @@ export interface StampAnnotationOptions {
 	opacity?: number;
 }
 
-/** A real Stamp annotation (Approved, Draft, ...) with a generated appearance. */
+/**
+ * A stamp (Approved, Draft, ...) painted into the page content stream, box and
+ * text together. It is not left as a /Stamp annotation, so every viewer shows it.
+ */
 export async function addStampAnnotation(
 	bytes: Uint8Array,
 	options: StampAnnotationOptions,
@@ -519,65 +502,39 @@ export async function addStampAnnotation(
 	const total = lines.length * leading;
 	const startY = options.box.height / 2 + total / 2 - size * 0.85;
 	const inset = 5;
-	const content = [
-		"q",
-		...(opacity < 1 ? ["/GS0 gs"] : []),
-		`${red} ${green} ${blue} RG`,
-		"1.5 w",
-		`2 2 ${Math.max(1, options.box.width - 4).toFixed(2)} ${Math.max(1, options.box.height - 4).toFixed(2)} re S`,
-		"0.5 w",
-		`${inset} ${inset} ${Math.max(1, options.box.width - inset * 2).toFixed(2)} ${Math.max(1, options.box.height - inset * 2).toFixed(2)} re S`,
-		"BT",
-		`/HelvBold ${size} Tf`,
-		`${red} ${green} ${blue} rg`,
-		...lines.map((line, index) => {
-			const x = Math.max(4, (options.box.width - font.widthOfTextAtSize(line, size)) / 2);
-			const y = startY - index * leading;
-			return `1 0 0 1 ${x.toFixed(2)} ${y.toFixed(2)} Tm (${escapePdfText(line)}) Tj`;
-		}),
-		"ET",
-		"Q",
-	].join("\n");
+	const colorValue = rgb(red, green, blue);
+	const target = doc.getPage(options.page - 1);
 
-	const appearance = doc.context.stream(content, {
-		Type: "XObject",
-		Subtype: "Form",
-		BBox: [0, 0, options.box.width, options.box.height],
-		Resources: {
-			Font: { HelvBold: font.ref },
-			...(opacity < 1
-				? {
-						ExtGState: {
-							GS0: doc.context.register(
-								doc.context.obj({ Type: "ExtGState", ca: opacity, CA: opacity }),
-							),
-						},
-					}
-				: {}),
-		},
+	target.drawRectangle({
+		x: options.box.x + 2,
+		y: options.box.y + 2,
+		width: Math.max(1, options.box.width - 4),
+		height: Math.max(1, options.box.height - 4),
+		borderColor: colorValue,
+		borderWidth: 1.5,
+		borderOpacity: opacity,
 	});
-	const appearanceRef = doc.context.register(appearance);
+	target.drawRectangle({
+		x: options.box.x + inset,
+		y: options.box.y + inset,
+		width: Math.max(1, options.box.width - inset * 2),
+		height: Math.max(1, options.box.height - inset * 2),
+		borderColor: colorValue,
+		borderWidth: 0.5,
+		borderOpacity: opacity,
+	});
 
-	const preset = STAMP_ANNOTATION_PRESETS[options.preset];
-	const dict = doc.context.obj({
-		Type: PDFName.of("Annot"),
-		Subtype: PDFName.of("Stamp"),
-		...(preset.name ? { Name: PDFName.of(preset.name) } : {}),
-		Rect: [
-			options.box.x,
-			options.box.y,
-			options.box.x + options.box.width,
-			options.box.y + options.box.height,
-		],
-		Contents: PDFString.of(text),
-		C: [red, green, blue],
-		CA: opacity,
-		F: 4,
-		T: PDFString.of("PDFBat"),
-		M: PDFString.of(pdfDate(new Date())),
-		AP: { N: appearanceRef },
+	lines.forEach((line, index) => {
+		const x = Math.max(4, (options.box.width - font.widthOfTextAtSize(line, size)) / 2);
+		target.drawText(line, {
+			x: options.box.x + x,
+			y: options.box.y + startY - index * leading,
+			size,
+			font,
+			color: colorValue,
+			opacity,
+		});
 	});
-	doc.getPage(options.page - 1).node.addAnnot(doc.context.register(dict));
 	return doc.save();
 }
 
