@@ -3,6 +3,36 @@
 All notable changes to PDFBat. Every entry is a released version; the detailed
 capability contract lives in [docs/plan.md](docs/plan.md).
 
+## 0.30.0
+
+Visible signatures, attachments, measurement and text-only comparison, after fixing five
+visible defects.
+
+- **Area redaction geometry.** Preview and saved boxes use the same PDF page space at
+  1280 px and 390 px. The visual rig drags over a known word, saves and reopens it.
+- **Stamp footer.** Cancel and Add sit below the scrolling body on a phone.
+- **Links coordinates.** All four labelled values are visible at 390 px.
+- **Remove watermark and Remove background.** New commands in the panel, file menu,
+  ribbon and palette remove only PDFBat-marked content streams.
+- **Form list padding.** The last field clears the footer at 390 px.
+- **FDF round trip.** Export and import ran through the visible controls: 777 was saved,
+  exported, replaced with 1, then restored from the FDF.
+- **Visible signature fields.** `pdfbat-sign-visible` signs a signature field by typing,
+  drawing or placing a PNG. The mark is baked into the page and the field value is set.
+  It is visible only: no certificate, no `/ByteRange`, no cryptographic `/Contents`, no
+  trust chain.
+- **Attachments panel.** List, add from the vault, extract to the vault and delete using
+  the EmbeddedFiles name tree.
+- **Measurement.** Distance, perimeter and area in mm, cm, in, pt, ft or m, with a
+  points-per-unit scale, a real result and an annotation in the comments list.
+- **Text-only comparison.** Side-by-side page text, added and removed lines, and changed,
+  added and removed page lists. No image diff.
+- **Acrobat parity audit.** 180 actions: 84 Yes, 40 Partial and 56 No.
+- **Visual proof.** Obsidian 1.15.1 under Xvfb, 1280x800 desktop and 390x844 phone, light
+  and dark; screenshots in `docs/screenshots/0.30.0/visual/`.
+- Pure and deterministic: no AI, no network request while loading and no PDF JavaScript
+  execution.
+
 ## 0.29.0
 
 Comment threads, annotation and form interchange, safe field calculations and solid

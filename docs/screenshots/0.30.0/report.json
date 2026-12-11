@@ -1,0 +1,69 @@
+{
+  "version": "0.30.0",
+  "date": "2026-12-11",
+  "app": "Obsidian 1.15.1",
+  "display": "Xvfb",
+  "viewports": [
+    { "width": 1280, "height": 800, "emulatedMobile": false, "screenshots": 39 },
+    { "width": 390, "height": 844, "emulatedMobile": true, "screenshots": 39 }
+  ],
+  "themes": ["light", "dark"],
+  "screenshots": 78,
+  "directory": "docs/screenshots/0.30.0/visual",
+  "console": { "errors": 0, "warnings": 0 },
+  "facts": {
+    "areaRedaction": {
+      "word": "REDACT",
+      "previewAndSavedBoxAligned": true,
+      "desktopSavedFile": "area-known-word - redacted (5).pdf",
+      "phoneSavedFile": "area-known-word - redacted (4).pdf"
+    },
+    "stampFooter": "Cancel and Add sit below the scrolling body at 390.",
+    "linksCoordinates": "Left, bottom, width and height are visible at 390.",
+    "formFieldList": "The last field clears the footer at 390.",
+    "fdf": {
+      "exportedAmount": 777,
+      "importedAmount": 777,
+      "importedFile": "fdf-demo - filled (1) - imported FDF.pdf"
+    },
+    "visibleSignature": {
+      "field": "Approval",
+      "value": "Ada Lovelace",
+      "signedPage": true,
+      "fieldReadsSigned": true,
+      "certificate": false
+    },
+    "attachments": {
+      "added": "attachments-demo - attachments.pdf",
+      "extracted": ["attachment-note.txt", "attachment-note (1).txt"],
+      "deleted": "attachments-demo - attachments - attachments.pdf",
+      "embeddedFilesAfterDelete": 0
+    },
+    "measurement": {
+      "kind": "Distance",
+      "desktop": "35.23 mm",
+      "phone": "34.98 mm",
+      "commentsEntry": true
+    },
+    "compare": {
+      "mode": "text only",
+      "secondPdf": "compare-b.pdf",
+      "changedPages": [1, 2, 3],
+      "addedPages": [],
+      "removedPages": []
+    },
+    "removal": {
+      "watermarkApplied": "stamp-demo - watermark.pdf",
+      "watermarkRemoved": "stamp-demo - watermark - no-watermark.pdf",
+      "backgroundApplied": "stamp-demo - stamped.pdf",
+      "backgroundRemoved": "stamp-demo - stamped - no-background.pdf",
+      "originalTextPreserved": true
+    }
+  },
+  "commands": {
+    "removeWatermark": true,
+    "removeBackground": true,
+    "measure": true,
+    "signVisible": true
+  }
+}

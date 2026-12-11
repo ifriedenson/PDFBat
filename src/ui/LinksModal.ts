@@ -121,11 +121,11 @@ export class LinksModal extends Modal {
 				}`,
 				cls: "pdfbat-file-name",
 			});
-			text.createSpan({
-				text: `${Math.round(link.rect.width)} × ${Math.round(link.rect.height)} pt at ${Math.round(
-					link.rect.x,
-				)}, ${Math.round(link.rect.y)}`,
-				cls: "pdfbat-file-detail",
+			text.createDiv({
+				text: `Left ${Math.round(link.rect.x)} · Bottom ${Math.round(
+					link.rect.y,
+				)} · Width ${Math.round(link.rect.width)} · Height ${Math.round(link.rect.height)} pt`,
+				cls: "pdfbat-file-detail pdfbat-link-coordinates",
 			});
 
 			const controls = row.createDiv({ cls: "pdfbat-grid-fields" });

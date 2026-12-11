@@ -1,4 +1,14 @@
-import { PDFArray, PDFImage, PDFPage, StandardFonts, degrees, rgb } from "pdf-lib";
+import {
+	PDFArray,
+	PDFImage,
+	PDFName,
+	PDFPage,
+	PDFRef,
+	PDFStream,
+	StandardFonts,
+	degrees,
+	rgb,
+} from "pdf-lib";
 import { PdfOpError, loadPdf } from "./ops";
 import { assertStandardFontText } from "./text";
 
@@ -330,6 +340,33 @@ function drawImagePlacement(
 	});
 }
 
+const LAYER_KEY = PDFName.of("PDFBatLayer");
+
+function contentRefs(page: PDFPage): PDFRef[] {
+	const contents = page.node.Contents();
+	if (!(contents instanceof PDFArray)) return [];
+	return contents.asArray().filter((entry): entry is PDFRef => entry instanceof PDFRef);
+}
+
+/**
+ * Mark only the content streams that this stamp added. The original page
+ * streams are in `before` and are never marked.
+ */
+function markNewContentStreams(
+	doc: Awaited<ReturnType<typeof loadPdf>>,
+	page: PDFPage,
+	before: Set<string>,
+	layer: "Watermark" | "Background",
+): void {
+	for (const ref of contentRefs(page)) {
+		if (before.has(ref.toString())) continue;
+		const stream = doc.context.lookup(ref);
+		if (stream instanceof PDFStream) {
+			stream.dict.set(LAYER_KEY, PDFName.of(layer));
+		}
+	}
+}
+
 /** Move the content stream just written to the front, so it paints behind the page. */
 function moveLastContentStreamToFront(page: PDFPage): void {
 	const contents = page.node.Contents();
@@ -432,6 +469,7 @@ export async function stampPages(bytes: Uint8Array, options: StampOptions): Prom
 
 		// Backgrounds must be painted before text and foreground images. pdf-lib
 		// appends every draw, so the new stream is moved to the front afterwards.
+		const beforeBackground = new Set(contentRefs(page).map((ref) => ref.toString()));
 		let hasBackground = false;
 		for (const background of backgroundColors) {
 			const [red, green, blue] = background.color;
@@ -451,8 +489,12 @@ export async function stampPages(bytes: Uint8Array, options: StampOptions): Prom
 			drawImagePlacement(page, embeddedImages[imageIndex], image, pageWidth, pageHeight, rotation, options.margin);
 			hasBackground = true;
 		}
-		if (hasBackground) moveLastContentStreamToFront(page);
+		if (hasBackground) {
+			moveLastContentStreamToFront(page);
+			markNewContentStreams(doc, page, beforeBackground, "Background");
+		}
 
+		const beforeForeground = new Set(contentRefs(page).map((ref) => ref.toString()));
 		for (const line of lines) {
 			const text = renderTemplate(line.template, printed, pageCount, date);
 			if (text.trim().length === 0) continue;
@@ -528,6 +570,7 @@ export async function stampPages(bytes: Uint8Array, options: StampOptions): Prom
 				visualY -= Math.round(captionSize * 1.25);
 			}
 		}
+		markNewContentStreams(doc, page, beforeForeground, "Watermark");
 	}
 
 	return doc.save();

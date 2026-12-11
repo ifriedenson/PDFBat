@@ -125,7 +125,7 @@ import { exportAsHtml, exportAsMarkdown, exportAsText } from "./pdf/export-docum
 import { PdfAOptions, convertToPdfA2b } from "./pdf/pdfa";
 import { ImposeOptions, imposePdf, setPageBoxes } from "./pdf/imposition";
 import { CleanupOptions, cleanupPdf, inspectCleanup } from "./pdf/cleanup";
-import { comparePdfs } from "./pdf/compare";
+import { compareTexts } from "./pdf/compare";
 import { analyzeScan, cleanupScan, ScanCleanupOptions } from "./pdf/scan-cleanup";
 import {
 	SignatureFieldOptions,
@@ -149,6 +149,7 @@ import { PdfMetadata, readPdfMetadata, writePdfMetadata } from "./pdf/metadata";
 import { reducePdfSize } from "./pdf/compress";
 import { RedactionOptions, RedactionTarget, redactText } from "./pdf/redact";
 import { AreaRedactionTarget, redactArea } from "./pdf/area-redact";
+import { removeBackground, removeWatermark } from "./pdf/unstamp";
 import { replacePages } from "./pdf/replace-pages";
 import { ProtectOptions, protectPdf, readProtection } from "./pdf/encrypt";
 import {
@@ -214,6 +215,8 @@ import { ImposeModal } from "./ui/ImposeModal";
 import { CleanupModal } from "./ui/CleanupModal";
 import { PageBoxInsetValues, PageBoxesModal } from "./ui/PageBoxesModal";
 import { CompareModal } from "./ui/CompareModal";
+import { MeasureModal } from "./ui/MeasureModal";
+import { VisibleSignatureModal } from "./ui/VisibleSignatureModal";
 import { ScanCleanupModal } from "./ui/ScanCleanupModal";
 import { SignatureFieldModal } from "./ui/SignatureFieldModal";
 import { SignDigitalModal, SignDigitalValues } from "./ui/SignDigitalModal";
@@ -560,6 +563,11 @@ export default class PdfBatPlugin extends Plugin {
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.addSignatureField(file)),
 		});
 		this.addCommand({
+			id: "pdfbat-sign-visible",
+			name: "Sign a signature field visibly",
+			callback: () => void this.withPdf(this.activePdf(), (file) => this.signVisibly(file)),
+		});
+		this.addCommand({
 			id: "pdfbat-sign-digital",
 			name: "Sign with a certificate",
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.signDigitally(file)),
@@ -623,6 +631,21 @@ export default class PdfBatPlugin extends Plugin {
 			id: "pdfbat-attachments",
 			name: "Manage attachments",
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.manageAttachments(file)),
+		});
+		this.addCommand({
+			id: "pdfbat-measure",
+			name: "Measure distance, perimeter or area",
+			callback: () => void this.withPdf(this.activePdf(), (file) => this.measure(file)),
+		});
+		this.addCommand({
+			id: "pdfbat-remove-watermark",
+			name: "Remove watermark",
+			callback: () => void this.withPdf(this.activePdf(), (file) => this.removeStampLayer(file, "watermark")),
+		});
+		this.addCommand({
+			id: "pdfbat-remove-background",
+			name: "Remove background",
+			callback: () => void this.withPdf(this.activePdf(), (file) => this.removeStampLayer(file, "background")),
 		});
 		this.addCommand({
 			id: "pdfbat-properties",
@@ -752,6 +775,10 @@ export default class PdfBatPlugin extends Plugin {
 					["Edit page labels\u2026", () => void this.editPageLabels(file)],
 					["Edit bookmarks\u2026", () => void this.editBookmarks(file)],
 					["Manage attachments\u2026", () => void this.manageAttachments(file)],
+					["Measure distance, perimeter or area\u2026", () => void this.measure(file)],
+					["Remove watermark\u2026", () => void this.removeStampLayer(file, "watermark")],
+					["Remove background\u2026", () => void this.removeStampLayer(file, "background")],
+					["Sign a signature field visibly\u2026", () => void this.signVisibly(file)],
 					["Draw on a page\u2026", () => void this.drawOnPage(file)],
 					["Edit text in place\u2026", () => void this.editText(file)],
 					["Duplicate, layer and restyle annotations\u2026", () => void this.openAnnotationTools(file)],
@@ -2589,6 +2616,9 @@ export default class PdfBatPlugin extends Plugin {
 			case "signature-field":
 				void this.addSignatureField(file);
 				break;
+			case "sign-visible":
+				void this.signVisibly(file);
+				break;
 			case "sign-digital":
 				void this.signDigitally(file);
 				break;
@@ -2651,6 +2681,15 @@ export default class PdfBatPlugin extends Plugin {
 				break;
 			case "attachments":
 				void this.manageAttachments(file);
+				break;
+			case "measure":
+				void this.measure(file);
+				break;
+			case "remove-watermark":
+				void this.removeStampLayer(file, "watermark");
+				break;
+			case "remove-background":
+				void this.removeStampLayer(file, "background");
 				break;
 			case "properties":
 				void this.editProperties(file);
@@ -3007,9 +3046,7 @@ export default class PdfBatPlugin extends Plugin {
 				primaryName: file.name,
 				pdfs: this.pdfFiles().filter((candidate) => candidate.path !== file.path),
 				onCompare: (second) =>
-					this.bytes(second).then((secondBytes) =>
-						comparePdfs(bytes, secondBytes, { createCanvas: this.canvasFactory }),
-					),
+					this.bytes(second).then((secondBytes) => compareTexts(bytes, secondBytes)),
 				onExport: (markdown) => void this.writeTextReport(file, "comparison", markdown),
 			}).open();
 		} catch (error) {
@@ -3059,6 +3096,85 @@ export default class PdfBatPlugin extends Plugin {
 			const speckles = result.pages.reduce((sum, page) => sum + page.speckles, 0);
 			new Notice(
 				`PDFBat: created ${saved.name} (${rotated} rotated, ${cropped} cropped, ${speckles} speckles removed)`,
+			);
+			await this.open(saved);
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async signVisibly(file: TFile): Promise<void> {
+		try {
+			const bytes = await this.bytes(file);
+			const fields = await listSignatureFields(bytes);
+			if (fields.length === 0) {
+				new Notice("PDFBat: this PDF has no signature fields. Add a signature field first.");
+				return;
+			}
+			new VisibleSignatureModal(this.app, {
+				fileName: file.name,
+				bytes,
+				onSubmit: (output, record) =>
+					void this.saveVisibleSignature(file, output, record.fieldName, record.mode),
+			}).open();
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async saveVisibleSignature(
+		file: TFile,
+		bytes: Uint8Array,
+		fieldName: string,
+		mode: string,
+	): Promise<void> {
+		try {
+			const saved = await this.saveEdit(file, "visible-signature", bytes);
+			new Notice(
+				`PDFBat: signed ${fieldName} with a visible ${mode} signature in ${saved.name}. This is not a certificate or a trust chain.`,
+				10000,
+			);
+			await this.open(saved);
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async measure(file: TFile): Promise<void> {
+		try {
+			const bytes = await this.bytes(file);
+			const pageCount = await countPages(bytes);
+			new MeasureModal(this.app, {
+				fileName: file.name,
+				pageCount,
+				bytes,
+				onSubmit: (result) => void this.saveMeasurement(file, result.bytes, result.label),
+			}).open();
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async saveMeasurement(file: TFile, bytes: Uint8Array, label: string): Promise<void> {
+		try {
+			const saved = await this.saveEdit(file, "measurement", bytes);
+			new Notice(`PDFBat: added ${label} to ${saved.name}.`);
+			await this.open(saved);
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async removeStampLayer(file: TFile, layer: "watermark" | "background"): Promise<void> {
+		try {
+			const bytes = await this.bytes(file);
+			const result =
+				layer === "watermark" ? await removeWatermark(bytes) : await removeBackground(bytes);
+			const saved = await this.saveEdit(file, `no-${layer}`, result.bytes);
+			new Notice(
+				`PDFBat: removed the PDFBat ${layer} from ${result.pages.length} page${
+					result.pages.length === 1 ? "" : "s"
+				} in ${saved.name}. Other page content was left alone.`,
 			);
 			await this.open(saved);
 		} catch (error) {

@@ -45,23 +45,25 @@ export class AreaRedactModal extends Modal {
 		this.modalEl.addClass("pdfbat-modal");
 		this.modalEl.addClass("pdfbat-modal-wide");
 		this.modalEl.addClass("pdfbat-ink-modal");
+		this.modalEl.addClass("pdfbat-modal-scroll");
 		this.titleEl.setText("Redact an area or picture");
 
-		this.contentEl.createEl("p", {
+		const body = this.contentEl.createDiv({ cls: "pdfbat-modal-body" });
+		body.createEl("p", {
 			text: `${this.options.fileName}: drag a box over the text or picture to remove. The glyphs, painted paths and image objects under the box are removed from the page content, then a black box is drawn. A partly covered image is removed whole, and a text run is removed whole. The original file is never changed.`,
 			cls: "pdfbat-description",
 		});
 
-		this.warningEl = this.contentEl.createDiv({ cls: "pdfbat-note" });
+		this.warningEl = body.createDiv({ cls: "pdfbat-note" });
 		this.warningEl.setAttribute("role", "status");
 
-		const stage = this.contentEl.createDiv({ cls: "pdfbat-ink-stage" });
+		const stage = body.createDiv({ cls: "pdfbat-ink-stage" });
 		this.pageEl = stage.createEl("canvas", { cls: "pdfbat-ink-page" });
 		this.overlayEl = stage.createEl("canvas", { cls: "pdfbat-ink-overlay" });
 		this.overlayEl.setAttribute("aria-label", "Drag a redaction box");
 		this.overlayEl.setAttribute("role", "img");
 
-		const nav = this.contentEl.createDiv({ cls: "pdfbat-ink-nav" });
+		const nav = body.createDiv({ cls: "pdfbat-ink-nav" });
 		const previous = nav.createEl("button", {
 			text: "Previous page",
 			cls: "pdfbat-button",
@@ -76,7 +78,7 @@ export class AreaRedactModal extends Modal {
 		});
 		next.onclick = () => void this.changePage(1);
 
-		this.listEl = this.contentEl.createDiv({ cls: "pdfbat-muted" });
+		this.listEl = body.createDiv({ cls: "pdfbat-muted" });
 
 		const footer = this.contentEl.createDiv({ cls: "pdfbat-footer" });
 		const undo = footer.createEl("button", {
@@ -125,8 +127,9 @@ export class AreaRedactModal extends Modal {
 
 		const page = await this.pdf.getPage(this.page);
 		const base = page.getViewport({ scale: 1 });
-		const available = Math.max(260, Math.min(680, (window.innerWidth || 900) - 120));
-		const scale = Math.max(0.2, Math.min(2, available / base.width));
+		const availableWidth = Math.max(260, Math.min(680, (window.innerWidth || 900) - 120));
+		const availableHeight = Math.max(240, (document.documentElement.clientHeight || 800) - 340);
+		const scale = Math.max(0.2, Math.min(2, availableWidth / base.width, availableHeight / base.height));
 		const display = page.getViewport({ scale });
 		this.viewport = display as unknown as typeof this.viewport;
 

@@ -176,7 +176,7 @@ describe("panel actions", () => {
 			"Markup",
 		]);
 		const actions = PANEL_ACTION_GROUPS.flatMap((group) => group.actions);
-		expect(actions).toHaveLength(65);
+		expect(actions).toHaveLength(69);
 		expect(new Set(actions.map((action) => action.id)).size).toBe(actions.length);
 		for (const action of actions) {
 			expect(action.label.trim().length).toBeGreaterThan(0);
@@ -210,6 +210,7 @@ describe("panel actions", () => {
 				"ocr",
 				"scan-cleanup",
 				"signature-field",
+				"sign-visible",
 				"sign-digital",
 				"verify-signatures",
 			],
@@ -224,6 +225,8 @@ describe("panel actions", () => {
 				"watermark",
 				"image-watermark",
 				"color-background",
+				"remove-watermark",
+				"remove-background",
 				"metadata",
 				"compress",
 			],
@@ -236,7 +239,16 @@ describe("panel actions", () => {
 				"attachments",
 				"properties",
 			],
-			["ink", "text-edit", "comment-threads", "comments", "annotation-tools", "form-builder", "links"],
+			[
+				"ink",
+				"text-edit",
+				"measure",
+				"comment-threads",
+				"comments",
+				"annotation-tools",
+				"form-builder",
+				"links",
+			],
 		]);
 	});
 });

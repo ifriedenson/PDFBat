@@ -2,7 +2,12 @@ import { createHash } from "node:crypto";
 import { createCanvas } from "@napi-rs/canvas";
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 import { describe, expect, it } from "vitest";
-import { comparisonMarkdown, comparePdfs } from "../src/pdf/compare";
+import {
+	comparisonMarkdown,
+	comparePdfs,
+	compareTexts,
+	textComparisonMarkdown,
+} from "../src/pdf/compare";
 import { protectPdf } from "../src/pdf/encrypt";
 import { CanvasLike } from "../src/pdf/page-images";
 
@@ -56,6 +61,66 @@ async function twoPageOther(): Promise<Uint8Array> {
 	}
 	return doc.save();
 }
+
+describe("text-only PDF comparison", () => {
+	it("keeps both page texts and reports only text statuses", async () => {
+		const a = await fixture("a");
+		const b = await fixture("b");
+		const beforeA = sha256(a);
+		const beforeB = sha256(b);
+		const report = await compareTexts(a, b);
+		expect(report.pageCountA).toBe(3);
+		expect(report.pageCountB).toBe(3);
+		expect(report.summary).toEqual({ changed: 3, onlyA: 0, onlyB: 0 });
+		expect(report.changedPages).toEqual([1, 2, 3]);
+		expect(report.pages[0]?.before).toContain("Alpha original");
+		expect(report.pages[0]?.after).toContain("Alpha changed");
+		expect(report.pages[0]).not.toHaveProperty("changedPixels");
+		expect(report.pages[0]?.textChanges).toContainEqual({
+			kind: "removed",
+			text: "Alpha original",
+		});
+		expect(report.pages[0]?.textChanges).toContainEqual({
+			kind: "added",
+			text: "Alpha changed",
+		});
+		expect(sha256(a)).toBe(beforeA);
+		expect(sha256(b)).toBe(beforeB);
+	});
+
+	it("lists added and removed pages without rendering a page", async () => {
+		const report = await compareTexts(await fixture("a"), await twoPageOther());
+		expect(report.summary).toEqual({ changed: 2, onlyA: 1, onlyB: 0 });
+		expect(report.changedPages).toEqual([1, 2]);
+		expect(report.removedPages).toEqual([3]);
+		expect(report.addedPages).toEqual([]);
+		expect(report.pages[2]?.status).toBe("only-in-a");
+		expect(report.pages[2]?.after).toBe("");
+	});
+
+	it("writes both sides and short page lists to the report", async () => {
+		const report = await compareTexts(await fixture("a"), await fixture("b"));
+		const markdown = textComparisonMarkdown("before.pdf", "after.pdf", report);
+		expect(markdown).toContain("## Changed pages");
+		expect(markdown).toContain("- Page 1");
+		expect(markdown).toContain("### First PDF");
+		expect(markdown).toContain("### Second PDF");
+		expect(markdown).toContain("Alpha original");
+		expect(markdown).toContain("Alpha changed");
+		expect(markdown).toContain("## Added pages");
+		expect(markdown).toContain("## Removed pages");
+		expect(markdown.toLowerCase()).not.toContain("pixel");
+		expect(markdown).not.toMatch(/\d{4}-\d{2}-\d{2}T/);
+	});
+
+	it("says two copies of the same PDF have identical text", async () => {
+		const a = await fixture("a");
+		const report = await compareTexts(a, a);
+		expect(report.identical).toBe(true);
+		expect(report.summary).toEqual({ changed: 0, onlyA: 0, onlyB: 0 });
+		expect(report.pages.every((page) => page.status === "identical")).toBe(true);
+	});
+});
 
 describe("PDF comparison", () => {
 	it("reports text changes, pixel changes and a moved page", async () => {

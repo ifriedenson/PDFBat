@@ -36,6 +36,7 @@ export type PanelActionId =
 	| "ocr"
 	| "scan-cleanup"
 	| "signature-field"
+	| "sign-visible"
 	| "sign-digital"
 	| "verify-signatures"
 	| "form-fill"
@@ -49,6 +50,9 @@ export type PanelActionId =
 	| "watermark"
 	| "image-watermark"
 	| "color-background"
+	| "remove-watermark"
+	| "remove-background"
+	| "measure"
 	| "metadata"
 	| "compress"
 	| "redact"
@@ -137,7 +141,8 @@ export const PANEL_ACTION_GROUPS: PanelActionGroup[] = [
 			{ id: "compare", label: "Compare two PDFs", description: "Text, pixels and moved pages, with a report" },
 			{ id: "ocr", label: "OCR a scan", description: "Write a real searchable text layer over a scan" },
 			{ id: "scan-cleanup", label: "Clean up a scan", description: "Deskew, despeckle, crop and fix orientation" },
-			{ id: "signature-field", label: "Add signature field", description: "Place an empty digital-signature field" },
+			{ id: "signature-field", label: "Add signature field", description: "Place an empty signature field" },
+			{ id: "sign-visible", label: "Sign visibly", description: "Type, draw or place a PNG in a signature field; no certificate" },
 			{ id: "sign-digital", label: "Sign digitally", description: "Sign with a key and certificate from the vault" },
 			{ id: "verify-signatures", label: "Verify signatures", description: "Check integrity and read the signer certificate" },
 		],
@@ -155,6 +160,8 @@ export const PANEL_ACTION_GROUPS: PanelActionGroup[] = [
 			{ id: "watermark", label: "Stamp or watermark", description: "Add a stamp or watermark" },
 			{ id: "image-watermark", label: "Image watermark", description: "Tile or place a picture as a watermark or background" },
 			{ id: "color-background", label: "Solid background", description: "Paint one colour behind every selected page" },
+			{ id: "remove-watermark", label: "Remove watermark", description: "Remove only a watermark that PDFBat added" },
+			{ id: "remove-background", label: "Remove background", description: "Remove only a page background that PDFBat added" },
 			{ id: "metadata", label: "Edit metadata", description: "Change the document's title and author" },
 			{ id: "compress", label: "Reduce size", description: "Re-encode images and drop unused objects" },
 		],
@@ -176,6 +183,7 @@ export const PANEL_ACTION_GROUPS: PanelActionGroup[] = [
 		actions: [
 			{ id: "ink", label: "Draw on a page", description: "Pen, highlighter, shapes and an eraser" },
 			{ id: "text-edit", label: "Edit text in place", description: "Rewrite one line where the font allows it" },
+			{ id: "measure", label: "Measure", description: "Distance, perimeter and area with a unit scale" },
 			{ id: "comment-threads", label: "Comment threads", description: "Reply to comments and set open, resolved or rejected" },
 			{ id: "comments", label: "Browse comments", description: "Every PDF's comments, filtered and exported" },
 			{ id: "annotation-tools", label: "Annotation tools", description: "Duplicate, layer and restyle annotations" },

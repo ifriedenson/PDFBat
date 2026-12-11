@@ -107,6 +107,114 @@ export function diffLines(before: string[], after: string[]): TextChange[] {
 	return changes;
 }
 
+export interface TextComparisonPage {
+	/** 1-based page number in the longer of the two documents. */
+	page: number;
+	status: "identical" | "text-changed" | "only-in-a" | "only-in-b";
+	/** Text of this page in the first PDF, in reading order. */
+	before: string;
+	/** Text of this page in the second PDF, in reading order. */
+	after: string;
+	textChanges: TextChange[];
+}
+
+export interface TextComparisonReport {
+	pageCountA: number;
+	pageCountB: number;
+	pages: TextComparisonPage[];
+	/** 1-based pages with text changes. */
+	changedPages: number[];
+	/** 1-based pages that exist only in the first PDF. */
+	removedPages: number[];
+	/** 1-based pages that exist only in the second PDF. */
+	addedPages: number[];
+	identical: boolean;
+	summary: {
+		changed: number;
+		onlyA: number;
+		onlyB: number;
+	};
+}
+
+/**
+ * Text-only comparison. No page is rendered and no pixel is read. Every page
+ * carries both texts so a caller can show them side by side.
+ */
+export async function compareTexts(
+	a: Uint8Array,
+	b: Uint8Array,
+): Promise<TextComparisonReport> {
+	const [textA, textB] = await Promise.all([extractPdfText(a), extractPdfText(b)]);
+	const pageCountA = textA.pageCount;
+	const pageCountB = textB.pageCount;
+	if (pageCountA === 0 || pageCountB === 0) {
+		throw new PdfOpError("Both PDFs need at least one page to compare.");
+	}
+
+	const linesA = Array.from({ length: pageCountA }, (_, i) => pageLines(textA.pages[i]?.text ?? ""));
+	const linesB = Array.from({ length: pageCountB }, (_, i) => pageLines(textB.pages[i]?.text ?? ""));
+	const pageCount = Math.max(pageCountA, pageCountB);
+	const pages: TextComparisonPage[] = [];
+	const changedPages: number[] = [];
+	const removedPages: number[] = [];
+	const addedPages: number[] = [];
+
+	for (let index = 0; index < pageCount; index++) {
+		const page = index + 1;
+		if (index >= pageCountA) {
+			const after = linesB[index].join("\n");
+			addedPages.push(page);
+			pages.push({
+				page,
+				status: "only-in-b",
+				before: "",
+				after,
+				textChanges: linesB[index].map((text) => ({ kind: "added", text })),
+			});
+			continue;
+		}
+		if (index >= pageCountB) {
+			const before = linesA[index].join("\n");
+			removedPages.push(page);
+			pages.push({
+				page,
+				status: "only-in-a",
+				before,
+				after: "",
+				textChanges: linesA[index].map((text) => ({ kind: "removed", text })),
+			});
+			continue;
+		}
+		const textChanges = diffLines(linesA[index], linesB[index]);
+		const status = textChanges.length > 0 ? "text-changed" : "identical";
+		if (status === "text-changed") changedPages.push(page);
+		pages.push({
+			page,
+			status,
+			before: linesA[index].join("\n"),
+			after: linesB[index].join("\n"),
+			textChanges,
+		});
+	}
+
+	const identical =
+		pageCountA === pageCountB && pages.every((page) => page.status === "identical");
+	return {
+		pageCountA,
+		pageCountB,
+		pages,
+		changedPages,
+		removedPages,
+		addedPages,
+		identical,
+		summary: {
+			changed: changedPages.length,
+			onlyA: removedPages.length,
+			onlyB: addedPages.length,
+		},
+	};
+}
+
 async function renderPages(
 	bytes: Uint8Array,
 	deps: CompareDeps,
@@ -327,6 +435,79 @@ const STATUS_LABELS: Record<PageComparison["status"], string> = {
 };
 
 /** A plain Markdown report suitable for a vault note. No timestamp is invented. */
+/** A text-only Markdown report with both sides and the changed page lists. */
+export function textComparisonMarkdown(
+	aName: string,
+	bName: string,
+	report: TextComparisonReport,
+): string {
+	const pageList = (pages: number[]): string =>
+		pages.length > 0 ? pages.map((page) => `- Page ${page}`).join("\n") : "- None";
+	const lines: string[] = [
+		`# PDF comparison: ${aName} vs ${bName}`,
+		"",
+		`- First: **${aName}** (${report.pageCountA} page${report.pageCountA === 1 ? "" : "s"})`,
+		`- Second: **${bName}** (${report.pageCountB} page${report.pageCountB === 1 ? "" : "s"})`,
+		"",
+		"## Summary",
+		"",
+		`- Text changed: ${report.summary.changed}`,
+		`- Only in the first PDF: ${report.summary.onlyA}`,
+		`- Only in the second PDF: ${report.summary.onlyB}`,
+		"",
+		"## Changed pages",
+		"",
+		pageList(report.changedPages),
+		"",
+		"## Added pages",
+		"",
+		pageList(report.addedPages),
+		"",
+		"## Removed pages",
+		"",
+		pageList(report.removedPages),
+		"",
+		"## Pages",
+		"",
+	];
+
+	for (const page of report.pages) {
+		if (page.status === "identical") continue;
+		lines.push(
+			`### Page ${page.page} — ${
+				page.status === "text-changed"
+					? "text changed"
+					: page.status === "only-in-a"
+						? "only in the first PDF"
+						: "only in the second PDF"
+			}`,
+			"",
+			"#### First PDF",
+			"",
+			page.before.length > 0 ? page.before : "(no text)",
+			"",
+			"#### Second PDF",
+			"",
+			page.after.length > 0 ? page.after : "(no page or no text)",
+			"",
+		);
+		if (page.textChanges.length > 0) {
+			lines.push("Added lines:", "");
+			for (const change of page.textChanges.filter((entry) => entry.kind === "added")) {
+				lines.push(`- ${change.text}`);
+			}
+			lines.push("", "Removed lines:", "");
+			for (const change of page.textChanges.filter((entry) => entry.kind === "removed")) {
+				lines.push(`- ${change.text}`);
+			}
+			lines.push("");
+		}
+	}
+
+	if (report.identical) lines.push("The two PDFs have the same text on every page.", "");
+	return lines.join("\n");
+}
+
 export function comparisonMarkdown(
 	aName: string,
 	bName: string,

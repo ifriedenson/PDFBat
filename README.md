@@ -508,6 +508,7 @@ file menu.
 - **Make a scan searchable (OCR)**
 - **Clean up a scan**
 - **Add a signature field**
+- **Sign a signature field visibly**
 - **Sign with a certificate**
 - **Verify digital signatures**
 - **Turn a PDF into MCQ Tracker questions**
@@ -521,6 +522,9 @@ file menu.
 - **Edit page labels**
 - **Edit bookmarks**
 - **Manage attachments**
+- **Measure distance, perimeter or area**
+- **Remove watermark**
+- **Remove background**
 - **Document properties and initial view**
 - **Draw on a page**
 - **Edit text in place**

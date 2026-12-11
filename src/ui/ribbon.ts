@@ -28,6 +28,7 @@ export const RIBBON_GROUPS: RibbonGroup[] = [
 		items: [
 			{ commandId: "pdfbat-find", label: "Find in PDF", target: "find" },
 			{ commandId: "pdfbat-annotate", label: "Highlight or annotate text", target: "annotate" },
+			{ commandId: "pdfbat-measure", label: "Measure distance, perimeter or area", target: "measure" },
 			{
 				commandId: "pdfbat-to-questions",
 				label: "Turn a PDF into MCQ Tracker questions",
@@ -111,6 +112,7 @@ export const RIBBON_GROUPS: RibbonGroup[] = [
 			{ commandId: "pdfbat-ocr", label: "Make a scan searchable", target: "ocr" },
 			{ commandId: "pdfbat-scan-cleanup", label: "Clean up a scan", target: "scan-cleanup" },
 			{ commandId: "pdfbat-signature-field", label: "Add a signature field", target: "signature-field" },
+			{ commandId: "pdfbat-sign-visible", label: "Sign a signature field visibly", target: "sign-visible" },
 			{ commandId: "pdfbat-sign-digital", label: "Sign with a certificate", target: "sign-digital" },
 			{ commandId: "pdfbat-verify-signatures", label: "Verify digital signatures", target: "verify-signatures" },
 		],
@@ -127,6 +129,8 @@ export const RIBBON_GROUPS: RibbonGroup[] = [
 			{ commandId: "pdfbat-sign", label: "Sign a PDF", target: "sign" },
 			{ commandId: "pdfbat-image-watermark", label: "Add an image watermark or background", target: "image-watermark" },
 			{ commandId: "pdfbat-color-background", label: "Add a solid colour page background", target: "color-background" },
+			{ commandId: "pdfbat-remove-watermark", label: "Remove watermark", target: "remove-watermark" },
+			{ commandId: "pdfbat-remove-background", label: "Remove background", target: "remove-background" },
 			{ commandId: "pdfbat-compress", label: "Reduce PDF size", target: "compress" },
 			{ commandId: "pdfbat-metadata", label: "Edit document metadata", target: "metadata" },
 			{ commandId: "pdfbat-properties", label: "Document properties and view", target: "properties" },

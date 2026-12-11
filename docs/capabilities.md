@@ -33,9 +33,10 @@ with all layers visible and loses text, links, forms, annotations and metadata. 
 and portfolio previews are listed, never rendered or parsed; only embedded non-PDF file
 streams are extracted. Page-picker thumbnails cover the first 60 pages.
 
-Comparison, scanning and signature constraints (0.20.0): comparison is page-level — line
-text diffs, a 72 dpi image diff with a 0.05% noise floor, and moved-page matching by
-text or identical image — not a word-coordinate diff. OCR is desktop-only, offline and
+Comparison, scanning and signature constraints (0.20.0): comparison is text-only since
+0.30.0. It compares page text in reading order, shows both pages side by side, marks
+added and removed lines, and lists changed, added and removed pages. It does no image
+diff, no moved-page matching and no word-coordinate diff. OCR is desktop-only, offline and
 optional: the 14 MB add-on is installed in `ocr/` by the one-click release installer or
 a vault zip; the text layer is invisible Helvetica,
 so only six WinAnsi Latin languages are written and other scripts are skipped and
@@ -145,6 +146,26 @@ each edit. Other scripts are skipped and never executed as JavaScript.
 **Solid colour background** (`pdfbat-color-background`) paints one colour behind the
 selected pages, with opacity. An image background still works.
 
+## Visible signatures, measurement and removable marks (0.30.0)
+
+**Visible signatures** (`pdfbat-sign-visible`) sign an existing `/FT /Sig` field by
+typing a name, drawing with a mouse or finger, or placing a PNG. The mark is drawn into
+the page content inside the field rectangle and the field gets a signature value. This is
+a visible signature only. PDFBat writes no certificate, no `/ByteRange`, no
+cryptographic `/Contents` and no trust chain, so the mark does not prove who signed. That
+sentence appears in the dialog and in these docs.
+
+**Measurement** (`pdfbat-measure`) measures distance, perimeter or area on a rendered
+page. The user picks millimetres, centimetres, inches, points, feet or metres and sets
+how many PDF points make one unit. The dialog shows the real length or area, and Save
+writes a `/Line`, `/PolyLine` or `/Polygon` annotation with a `/Measure` scale. The
+annotation appears in the comments list like any other comment. No JavaScript is used.
+
+**Remove watermark** and **Remove background** (`pdfbat-remove-watermark`,
+`pdfbat-remove-background`) remove only content streams that PDFBat marked when it added
+the layer. Original page content, comments and other objects stay. They cannot identify
+or remove a watermark made by another program.
+
 ## Redaction, replacement and image watermarks (0.28.0)
 
 **Area and image redaction** (`pdfbat-redact-area`) draws a rectangle on a rendered page
@@ -172,12 +193,12 @@ so text and pictures stay on top.
 custom CropBox, BleedBox, TrimBox or ArtBox are scaled and moved together. Rotation, other
 pages and the source bytes are unchanged. Text is not reflowed or edited.
 
-The menu audit in [acrobat-parity.md](acrobat-parity.md) covers 178 ordinary-PDF actions
+The menu audit in [acrobat-parity.md](acrobat-parity.md) covers 180 ordinary-PDF actions
 across File, Edit, View, Document, Comments, Forms and Tools. Every row gives a yes, no or
-partial answer and a plan of add now, later or cannot, with the reason. The 0.29.0 counts
-are 79 yes, 41 partial and 58 no. The audit names the remaining gaps instead of hiding
+partial answer and a plan of add now, later or cannot, with the reason. The 0.30.0 counts
+are 84 yes, 40 partial and 56 no. The audit names the remaining gaps instead of hiding
 them: comment search and print summaries, form auto-detection, accessibility tagging,
-measurement, full print production and pixel-level editing inside one image. Office
+full print production and pixel-level editing inside one image. Office
 conversion, cloud review, AI, PDF JavaScript, XFA layout, 3D/multimedia playback and
 certificate trust chains remain deliberate refusals.
 
