@@ -1,13 +1,15 @@
 #!/usr/bin/env node
 /**
- * Builds the 0.25.0 rendering fixtures. Development only: `npm run check` does
- * not run it, and the generated PDFs are committed.
+ * Builds the 0.25.0 and 0.26.0 rendering fixtures. Development only:
+ * `npm run check` does not run it, and the generated PDFs are committed.
  *
- * Inputs are two open fonts, downloaded once into /tmp/fonts:
+ * Inputs are four open fonts, downloaded once into /tmp/fonts:
  *   NotoSansJP-Regular.ttf  (Noto Sans JP, SIL Open Font License 1.1)
  *   Twemoji.Mozilla.ttf     (Twemoji Mozilla COLR build, CC-BY 4.0)
- * The Japanese font is subset with vhea/vmtx kept; the emoji font with COLR and
- * CPAL kept. Both subsets are 3-6 KB and live inside the fixtures.
+ *   cbdt-subset.ttf         (Noto Color Emoji CBDT/CBLC subset, OFL 1.1)
+ *   sbix-subset.ttf         (Noto Color Emoji sbix subset, OFL 1.1)
+ * The Japanese font is subset with vhea/vmtx kept; the emoji fonts with their
+ * colour tables kept. Every subset is 3-11 KB and lives inside the fixtures.
  *
  * Usage: node scripts/make-025-fixtures.mjs
  */
@@ -16,6 +18,8 @@ import { createHash } from "node:crypto";
 
 const JP_FONT = "/tmp/fonts/jp-vertical.ttf";
 const EMOJI_FONT = "/tmp/fonts/twemoji-subset.ttf";
+const CBDT_FONT = "/tmp/fonts/cbdt-subset.ttf";
+const SBIX_FONT = "/tmp/fonts/sbix-subset.ttf";
 
 function pdf(objects) {
 	// objects: array of {dict, stream?: Buffer}. Object numbers are index + 1.
@@ -151,7 +155,7 @@ end
 	]);
 }
 
-function buildEmoji(fontBytes, pairs) {
+function buildEmoji(fontBytes, pairs, baseFont = "PDFBatEmoji") {
 	const gid = charToGid(pairs);
 	const codes = ["😀", "🎉", "🌈"].map((char) => gid[char]);
 	const content = `BT /F1 72 Tf 1 0 0 1 24 30 Tm ${hexString(codes)} Tj ET\n`;
@@ -163,13 +167,13 @@ function buildEmoji(fontBytes, pairs) {
 			null,
 		),
 		stream("", content),
-		stream("/Type /Font /Subtype /Type0 /BaseFont /PDFBatEmoji /Encoding /Identity-H /DescendantFonts [6 0 R] /ToUnicode 9 0 R", null),
+		stream(`/Type /Font /Subtype /Type0 /BaseFont /${baseFont} /Encoding /Identity-H /DescendantFonts [6 0 R] /ToUnicode 9 0 R`, null),
 		stream(
-			"/Type /Font /Subtype /CIDFontType2 /BaseFont /PDFBatEmoji /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor 7 0 R /CIDToGIDMap /Identity /DW 1000",
+			`/Type /Font /Subtype /CIDFontType2 /BaseFont /${baseFont} /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor 7 0 R /CIDToGIDMap /Identity /DW 1000`,
 			null,
 		),
 		stream(
-			"/Type /FontDescriptor /FontName /PDFBatEmoji /Flags 4 /FontBBox [0 -250 1000 900] /ItalicAngle 0 /Ascent 800 /Descent -200 /CapHeight 700 /StemV 80 /FontFile2 8 0 R",
+			`/Type /FontDescriptor /FontName /${baseFont} /Flags 4 /FontBBox [0 -250 1000 900] /ItalicAngle 0 /Ascent 800 /Descent -200 /CapHeight 700 /StemV 80 /FontFile2 8 0 R`,
 			null,
 		),
 		stream(`/Length1 ${fontBytes.length}`, fontBytes),
@@ -238,6 +242,80 @@ q 0 0 300 100 re W n /Sh1 sh Q
 			"/FunctionType 2 /Domain [0 1] /C0 [1 0 0] /C1 [0 0 1] /N 1",
 			null,
 		),
+	]);
+}
+
+function buildTransferMask() {
+	const content = `1 1 1 rg 0 0 100 100 re f
+q /GS1 gs 1 0 0 rg 0 0 100 100 re f Q
+`;
+	// Type 4 PostScript transfer function: 1 - x. The soft-mask form is black
+	// on the left and white on the right; the transfer makes the red fill opaque
+	// on the left and clear on the right. pdf.js evaluates the function without
+	// eval or a script element.
+	return pdf([
+		stream("/Type /Catalog /Pages 2 0 R", null),
+		stream("/Type /Pages /Kids [3 0 R] /Count 1", null),
+		stream(
+			"/Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << /ExtGState << /GS1 7 0 R >> >> /Contents 4 0 R",
+			null,
+		),
+		stream("", content),
+		stream(
+			"/Type /XObject /Subtype /Form /BBox [0 0 100 100] /Group << /Type /Group /S /Transparency /CS /DeviceRGB /I true >> /Resources << >>",
+			"0 g 0 0 50 100 re f\n1 g 50 0 50 100 re f\n",
+		),
+		stream("/FunctionType 4 /Domain [0 1] /Range [0 1]", "{ 1 exch sub }\n"),
+		stream("/Type /ExtGState /SMask << /G 5 0 R /S /Luminosity /TR 6 0 R >>", null),
+	]);
+}
+
+function buildNestedBlend() {
+	const content = `0 1 1 rg 0 0 300 100 re f
+/GS1 gs /FmOuter Do
+`;
+	// Outer group: red fill, then a green form blended with Screen. The group
+	// itself is painted with Multiply onto cyan, so the inner area is green and
+	// the rest is black. This exercises a blend inside a nested group, not a
+	// single fill on the page.
+	return pdf([
+		stream("/Type /Catalog /Pages 2 0 R", null),
+		stream("/Type /Pages /Kids [3 0 R] /Count 1", null),
+		stream(
+			"/Type /Page /Parent 2 0 R /MediaBox [0 0 300 100] /Resources << /XObject << /FmOuter 5 0 R /FmInner 6 0 R >> /ExtGState << /GS1 7 0 R /GS2 8 0 R >> >> /Contents 4 0 R",
+			null,
+		),
+		stream("", content),
+		stream(
+			"/Type /XObject /Subtype /Form /BBox [0 0 300 100] /Group << /Type /Group /S /Transparency /CS /DeviceRGB /I true >> /Resources << /XObject << /FmInner 6 0 R >> /ExtGState << /GS2 8 0 R >> >>",
+			"1 0 0 rg 50 10 200 80 re f\n/GS2 gs /FmInner Do\n",
+		),
+		stream(
+			"/Type /XObject /Subtype /Form /BBox [0 0 300 100] /Group << /Type /Group /S /Transparency /CS /DeviceRGB /I true >> /Resources << >>",
+			"0 1 0 rg 100 30 100 40 re f\n",
+		),
+		stream("/Type /ExtGState /BM /Multiply /CA 1 /ca 1", null),
+		stream("/Type /ExtGState /BM /Screen /CA 1 /ca 1", null),
+	]);
+}
+
+function buildOverprint() {
+	const content = `1 1 1 rg 0 0 300 100 re f
+1 0 0 rg 20 20 140 60 re f
+/GS1 gs 1 1 0 0 k 100 20 140 60 re f
+`;
+	// Overprint is a separation-preview setting. Screen viewers, including
+	// pdf.js, paint the top object normally; this fixture proves the settings
+	// parse without breaking the page, not that overprint preview is simulated.
+	return pdf([
+		stream("/Type /Catalog /Pages 2 0 R", null),
+		stream("/Type /Pages /Kids [3 0 R] /Count 1", null),
+		stream(
+			"/Type /Page /Parent 2 0 R /MediaBox [0 0 300 100] /Resources << /ExtGState << /GS1 5 0 R >> >> /Contents 4 0 R",
+			null,
+		),
+		stream("", content),
+		stream("/Type /ExtGState /OP true /op true /OPM 1 /CA 1 /ca 1", null),
 	]);
 }
 
@@ -327,11 +405,18 @@ const emojiPairs = [
 
 const jpFont = readFileSync(JP_FONT);
 const emojiFont = readFileSync(EMOJI_FONT);
+const cbdtFont = readFileSync(CBDT_FONT);
+const sbixFont = readFileSync(SBIX_FONT);
 mkdirSync("tests/fixtures", { recursive: true });
 const outputs = {
 	"tests/fixtures/vertical-cjk.pdf": buildVertical(jpFont, jpPairs),
 	"tests/fixtures/colour-emoji.pdf": buildEmoji(emojiFont, emojiPairs),
+	"tests/fixtures/cbdt-emoji.pdf": buildEmoji(cbdtFont, emojiPairs, "PDFBatCBDT"),
+	"tests/fixtures/sbix-emoji.pdf": buildEmoji(sbixFont, emojiPairs, "PDFBatSBIX"),
 	"tests/fixtures/soft-mask.pdf": buildSoftMask(),
+	"tests/fixtures/transfer-mask.pdf": buildTransferMask(),
+	"tests/fixtures/nested-blend.pdf": buildNestedBlend(),
+	"tests/fixtures/overprint.pdf": buildOverprint(),
 	"tests/fixtures/xfa-form.pdf": buildXfa(),
 	"tests/fixtures/cmap-declared.pdf": buildCmapDeclared(jpFont, jpPairs),
 };

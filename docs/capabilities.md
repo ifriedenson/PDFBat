@@ -77,8 +77,8 @@ signature fields, and renaming cannot move a field between dotted groups. Links 
 The reading view renders with the bundled pdf.js: two-up facing pages (cover alone, then
 2–3, 4–5), fit width and fit page, 25–1600% zoom with 512 px tiles from 300%, and a dark
 chrome that never inverts page colours unless **Invert page** is pressed. Right-to-left
-Arabic and Hebrew render through pdf.js. The 0.25.0 work closes vertical CJK, colour
-glyphs, and the checked soft-mask, blend and shading cases; they are described in the
+Arabic and Hebrew render through pdf.js. The 0.26.0 work closes bitmap colour fonts and
+the checked soft-mask, transfer-function and nested-blend cases; they are described in the
 next section. Those limits are stated in the view's **Limits** button, in Settings and in
 [reading.md](reading.md).
 
@@ -92,7 +92,7 @@ form fields interactive, preserve layer defaults, attachments and applied redact
 free text and stamps are drawn into page content rather than added as annotations. The
 byte numbers and window evidence are in [incremental-save.md](incremental-save.md).
 
-## Rendering and XFA (0.25.0)
+## Rendering and XFA (0.26.0)
 
 Vertical CJK now uses pdf.js's vertical writing mode: the glyphs stay upright, each cell
 advances by the embedded font's `vmtx` metrics, and columns run right to left. A real
@@ -100,16 +100,20 @@ Noto Sans JP subset with `/Identity-V` is the fixture; the tests read a 36 × 10
 box, check the right-hand column first, and find ink in each of the three cells. A font
 without vertical metrics falls back to a full em advance.
 
-Colour emoji and other COLR/CPAL glyphs draw in colour when the PDF embeds that font,
-which Chromium-based Obsidian can paint. The build keeps COLR/CPAL through pdf.js's font
-rebuild and treats a COLR base glyph as present even when its outline is empty. The
-fixture embeds Twemoji with COLR/CPAL and three empty base glyphs. Bitmap-only colour
-fonts (CBDT/CBLC or sbix) are not supported, a font that stores only outlines has no
-colour to paint, and PDFBat does not synthesise a colour table.
+COLR/CPAL, CBDT/CBLC and sbix colour fonts draw in colour when the PDF embeds them,
+which Chromium-based Obsidian can paint. The build keeps those tables through pdf.js's
+font rebuild, treats a colour base glyph as present even when its outline is empty, and
+skips the fake empty `glyf` table that pdf.js would otherwise add to a bitmap-only font.
+The fixtures cover Twemoji COLR/CPAL with empty base glyphs, Noto Color Emoji CBDT/CBLC
+with no outline tables at all, and the same three emoji in sbix. A font that stores only
+outlines has no colour to paint, and PDFBat does not synthesise a colour table.
 
-A soft mask over an image, a multiply transparency group and an axial shading are
-checked against computed reference pixels on one fixture. Unusual PostScript functions,
-overprint settings and device-specific colour can still differ from Acrobat.
+Soft masks over an image, a multiply transparency group and an axial shading are checked
+against computed reference pixels. A Type 4 PostScript transfer function on a luminosity
+mask and a Screen blend nested inside a Multiply group are also checked. Overprint
+settings parse and ordinary viewing paints the top object, as Acrobat does outside
+Overprint Preview; that preview mode is not simulated, and device-specific ICC colour can
+still differ.
 
 The optional font data pack installs pdf.js's CMaps and standard-14 font programs into
 the plugin's `fonts` folder with one click and a pinned SHA-256. pdf.js reads them through

@@ -6,7 +6,7 @@ import {
 	PDFRawStream,
 	PDFStream,
 	decodePDFRawStream,
-} from "pdf-lib";
+} from "@cantoo/pdf-lib";
 import { PdfOpError } from "./ops";
 
 /**
@@ -179,7 +179,13 @@ function xfaVersion(xml: string): string | null {
 export async function readXfaForm(bytes: Uint8Array): Promise<XfaReport> {
 	let doc: PDFDocument;
 	try {
-		doc = await PDFDocument.load(bytes, { updateMetadata: false, throwOnInvalidObject: false });
+		// This reader never saves the document. Keep the XFA packets so the
+		// loader does not strip them and log a warning for a read-only view.
+		doc = await PDFDocument.load(bytes, {
+			updateMetadata: false,
+			throwOnInvalidObject: false,
+			preserveXFA: true,
+		});
 	} catch (error) {
 		const message = error instanceof Error ? error.message : String(error);
 		throw new PdfOpError(`Could not read this PDF (${message}).`);

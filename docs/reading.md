@@ -23,10 +23,10 @@ pdf.js on a dark chrome around the page; the page itself stays white unless you 
 
 Tests: `tests/reader-layout.test.ts` (facing pairs, fit scales, zoom clamp, tile coverage
 and visibility), `tests/reader-text.test.ts` (Arabic text extraction, rotated text,
-stated limits) and `tests/reader-rendering.test.ts` (vertical CJK, colour font, soft-mask
-reference pixels).
+stated limits) and `tests/reader-rendering.test.ts` (vertical CJK, COLR/CPAL, CBDT/CBLC
+and sbix fonts, and soft-mask and blend reference pixels).
 
-## What is closed in 0.25.0
+## What is closed in 0.26.0
 
 **Vertical CJK (tategaki).** Japanese and Chinese written top to bottom use pdf.js's
 vertical writing mode. Glyphs stay upright, the advance for each cell comes from the
@@ -37,22 +37,27 @@ checks that the right-hand column is read first, and checks that each cell has i
 the run advances downwards. A font with no vertical metrics falls back to a full em
 advance.
 
-**Colour emoji and COLR/CPAL glyphs.** A PDF that embeds a COLR/CPAL font draws that
-glyph in colour, so emoji are not blank boxes or monochrome. pdf.js rebuilds every
-embedded font; the build keeps the COLR and CPAL tables and treats a COLR base glyph as
-present even when its `glyf` outline is empty. The fixture
-`tests/fixtures/colour-emoji.pdf` embeds a Twemoji Mozilla subset with COLR/CPAL and three
-emoji whose base glyphs have no outline. The unit test proves the emoji text, the colour
-tables and the empty base glyphs; the rig shows 78,019 saturated pixels at 1280 and 7,752
-at 390. Bitmap-only colour fonts (CBDT/CBLC or sbix) are not supported, and a font that
-stores only outlines cannot gain colour.
+**Colour fonts: COLR/CPAL, CBDT/CBLC and sbix.** A PDF that embeds one of these colour
+fonts draws its glyphs in colour, so emoji are not blank boxes or monochrome. pdf.js
+rebuilds every embedded font; the build keeps COLR/CPAL, CBDT/CBLC and sbix, treats a
+colour base glyph as present when its `glyf` outline is empty, and does not add a fake
+empty `glyf` table that would make Chromium reject a bitmap-only font. Three fixtures
+cover the formats: `colour-emoji.pdf` (Twemoji COLR/CPAL with empty base glyphs),
+`cbdt-emoji.pdf` (Noto Color Emoji CBDT/CBLC with no outline tables at all) and
+`sbix-emoji.pdf` (the same three emoji in sbix). The unit tests prove the text, the
+colour tables and the empty or absent outlines; the rig measures saturated pixels at
+1280 and 390. A font that stores only outlines cannot gain colour.
 
-**Soft masks, transparency groups and shadings (checked cases).** The fixture
-`tests/fixtures/soft-mask.pdf` puts a soft mask over an image, a multiply blend group
-over a fill, and an axial shading on one page. The render matches the computed reference:
-white then red through the mask, yellow × blue = black, and a red–blue shading with a
-(127, 0, 127) midpoint. Unusual PostScript functions, overprint settings and
-device-specific colour can still differ from Acrobat.
+**Soft masks, transparency groups and shadings (checked cases).** `soft-mask.pdf` puts a
+soft mask over an image, a multiply blend group over a fill, and an axial shading on one
+page; it matches white then red through the mask, yellow × blue = black, and a red–blue
+shading with a (127, 0, 127) midpoint. `transfer-mask.pdf` applies a Type 4 PostScript
+transfer function (`{ 1 exch sub }`) to a luminosity mask: the red fill is opaque on the
+left and clear on the right. `nested-blend.pdf` paints a Screen blend inside a Multiply
+transparency group: the inner area is green and the rest is black. Overprint settings are
+parsed and ordinary screen viewing paints the top object, as Acrobat does outside
+Overprint Preview; the preview mode itself is not simulated. Device-specific ICC colour
+can still differ from Acrobat.
 
 ## What needs the font data pack
 
@@ -76,22 +81,23 @@ reported. The vault-zip fallback is offline, and Remove deletes only `fonts/`.
 - **PDF JavaScript** is never run. A font that depends on a script to paint Type3 glyphs
   stays undrawn.
 - **3D scenes** are listed but not drawn.
-- Unusual shadings, PostScript functions and overprint settings can differ from Acrobat.
-  A font with only outline glyphs has no colour to paint, and bitmap-only colour fonts
-  (CBDT/CBLC or sbix) are not drawn in colour.
+- Overprint Preview is not simulated. Ordinary viewing paints the top object, as Acrobat
+  does outside that mode; a separation proof can differ. A font with only outline glyphs
+  has no colour to paint.
 
 PDFBat makes no claim beyond what pdf.js draws. If a page looks wrong here, open the
 same file in Acrobat or Preview to compare; PDFBat does not modify the file by reading it.
 
 ## Window checks
 
-On 2026-12-11 with Obsidian under Xvfb:
+On 2026-12-11 with Obsidian 1.15.1 under Xvfb:
 
-- 1280×800, desktop flag: vertical Japanese page, colour emoji page (78,019 saturated
-  pixels), soft-mask page and the XFA form (4 fields, 1 preview page) were opened and
-  screenshotted, with no console errors.
-- 390×800, mobile flag: the same four files (colour emoji 7,752 saturated pixels) were
-  opened and screenshotted, with no console errors.
+- 1280×800, desktop flag: vertical Japanese, COLR/CPAL (78,019 saturated pixels),
+  CBDT/CBLC (88,342), sbix (88,396), soft mask, Type 4 transfer mask, nested blend,
+  overprint and the XFA form (4 fields, 1 preview page) were opened and screenshotted.
+  The console had no errors and no warnings.
+- 390×800, mobile flag: the same files (COLR/CPAL 7,752 saturated pixels; CBDT/CBLC and
+  sbix 8,899 each) were opened and screenshotted, with no console errors or warnings.
 
-Screenshots are in `.render-rig/shots/rel025/` in the development rig, not in the
+Screenshots are in `.render-rig/shots/rel026/` in the development rig, not in the
 released plugin.

@@ -1,12 +1,13 @@
 # PDFBat
 
 Acrobat-style PDF tools inside Obsidian, so the vault is the only place you need to be.
-Version 0.25.0 closes the rendering limits 0.24.0 named: vertical Japanese and Chinese
-tategaki, colour emoji and COLR/CPAL glyphs, and the checked soft-mask, blend-group and
-shading cases. It adds a one-click **font data pack** (pdf.js CMaps and standard-14 font
-programs, verified by SHA-256 and read from the plugin folder) and a read-only **Read XFA
-form data** command, and it shows the remaining limits in the reader's **Limits** button
-and in Settings. Version 0.24.0 saves edits in place with an incremental update (original bytes stay a prefix), adds a two-up reading view with tiled deep zoom and a dark chrome, nests bookmarks by source file when merging, keeps links, forms, layers and attachments through split and extract, and draws free text and stamps into page content. Version 0.23.2 updates `node-forge` to 1.4.4 for a security advisory; signatures are
+Version 0.26.0 draws bitmap-only colour fonts (CBDT/CBLC and sbix) in colour and closes
+the checked transparency edge cases: a Type 4 PostScript transfer function on a
+luminosity soft mask and a Screen blend nested inside a Multiply group. It keeps 0.25.0's
+vertical Japanese and Chinese tategaki, COLR/CPAL colour, one-click **font data pack**
+(pdf.js CMaps and standard-14 font programs, verified by SHA-256 and read from the plugin
+folder) and read-only **Read XFA form data** command, and it shows the remaining limits
+in the reader's **Limits** button and in Settings. Version 0.24.0 saves edits in place with an incremental update (original bytes stay a prefix), adds a two-up reading view with tiled deep zoom and a dark chrome, nests bookmarks by source file when merging, keeps links, forms, layers and attachments through split and extract, and draws free text and stamps into page content. Version 0.23.2 updates `node-forge` to 1.4.4 for a security advisory; signatures are
 byte-identical to 0.23.1. Version 0.23.1 fixes a cross-plugin regression: PDFBat's bundled pdf.js 4.2 worker was
 left on `globalThis`, so Obsidian's own PDF viewer (pdf.js 5.3.34) failed with
 “The API version \"5.3.34\" does not match the Worker version \"4.2.67\"”. The worker is
@@ -54,19 +55,19 @@ command can be bound in Obsidian's Hotkeys settings. It collects no telemetry; i
 network request is the OCR add-on download you explicitly click. See
 [Privacy](#privacy) and [CHANGELOG.md](CHANGELOG.md).
 
-## Rendering and XFA (0.25.0)
+## Rendering and XFA (0.26.0)
 
 - **Vertical CJK** - Japanese and Chinese written top to bottom render in pdf.js's
   vertical writing mode: upright glyphs, the font's own vertical advance for each cell,
   and columns that run right to left. A real Noto Sans JP fixture with `vhea`/`vmtx` and
   `/Identity-V` is in the tests.
-- **Colour emoji and COLR/CPAL glyphs** - a PDF that embeds a COLR/CPAL font draws it in
-  colour in Obsidian (Chromium), including emoji whose base glyph has no outline. Bitmap
-  colour fonts (CBDT/CBLC or sbix) are not supported, and a font that stores only
-  outlines still has no colour.
-- **Soft masks, blend groups and shadings** - the checked fixture matches its computed
-  reference pixels. Unusual PostScript functions and overprint settings can still differ
-  from Acrobat.
+- **Colour fonts** - COLR/CPAL, CBDT/CBLC and sbix fonts draw in colour in Obsidian
+  (Chromium), including glyphs whose base outline is empty. A font that stores only
+  outlines still has no colour, and PDFBat does not synthesise one.
+- **Soft masks, blend groups and shadings** - the checked fixtures match their computed
+  reference pixels, including a Type 4 PostScript transfer function and a Screen blend
+  nested inside a Multiply group. Overprint preview is not simulated; ordinary viewing
+  paints the top object, as Acrobat does outside Overprint Preview.
 - **Font data pack** - Settings → PDFBat → **Install font data** downloads a 1.5 MB zip
   from PDFBat's own release after the click, verifies the pinned SHA-256, and unpacks 186
   CMap and standard-14 font files into the plugin's `fonts` folder. pdf.js reads them
@@ -515,7 +516,8 @@ These are the honest limits of what ships today; the reasons are in
   non-embedded standard 14 font or a CJK CMap can show missing glyphs until you click
   **Install font data** in Settings; the pack is 1.5 MB, pinned by SHA-256 and read
   locally. A font that stores only outlines still has no colour, and PDFBat does not
-  synthesise a colour table.
+  synthesise a colour table. Overprint preview is not simulated; ordinary viewing shows
+  the top object.
 - **A scan needs the optional OCR add-on** (rows 25, 27). The community plugin cannot
   bundle the 14 MB engine and language files, so install it once from PDFBat's settings
   or the missing-files dialog. Until then a scan gets a plain message and Find, text

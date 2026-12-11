@@ -186,7 +186,7 @@ export interface ReaderLimitItem {
 }
 
 /**
- * Honest limits of the 0.25.0 renderer. The reading view (Limits button),
+ * Honest limits of the 0.26.0 renderer. The reading view (Limits button),
  * Settings and docs/reading.md all show this same list, so the UI can never
  * claim more than pdf.js and the installed font data deliver.
  */
@@ -206,13 +206,13 @@ export const READER_LIMIT_ITEMS: ReadonlyArray<ReaderLimitItem> = [
 		status: "works",
 		title: "Colour emoji and colour glyph families",
 		detail:
-			"A COLR/CPAL colour font draws in colour when the PDF embeds that font, including emoji whose base glyph has no outline. Bitmap-only colour fonts (CBDT/CBLC or sbix) are not supported, and a font that stores only outlines cannot gain colour.",
+			"COLR/CPAL, CBDT/CBLC and sbix colour fonts draw in colour when the PDF embeds that font, including emoji whose base glyph has no outline. A font that stores only outlines cannot gain colour.",
 	},
 	{
 		status: "works",
 		title: "Soft masks, transparency groups and shadings",
 		detail:
-			"pdf.js composites a soft mask over an image, a multiply blend group and an axial shading. Unusual PostScript functions or overprint settings can still differ from Acrobat.",
+			"pdf.js composites Alpha and Luminosity soft masks, including a Type 4 PostScript transfer function, and nested Multiply/Screen groups in the checked fixtures. Overprint preview is not simulated: ordinary viewing paints the top object, as Acrobat does outside Overprint Preview. Device-specific ICC colour can still differ.",
 	},
 	{
 		status: "pack",

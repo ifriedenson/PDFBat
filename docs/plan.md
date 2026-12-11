@@ -543,8 +543,10 @@ is proved on bytes.
 Known gaps that must not be described as working:
 
 - XFA forms can be read but not filled or saved (row 17); only classic AcroForm fields are written.
-- Bitmap-only colour fonts (CBDT/CBLC or sbix) are not drawn in colour. The 0.25.0 fix
-  covers COLR/CPAL fonts, including COLR base glyphs with no outline.
+- Overprint Preview is not simulated; ordinary screen viewing paints the top object, as
+  Acrobat does outside Overprint Preview. Device-specific ICC colour can still differ.
+  Bitmap-only colour fonts (CBDT/CBLC and sbix) and COLR/CPAL, including base glyphs with
+  no outline, are drawn in colour in 0.26.0.
 - Date fields are written as ISO `YYYY-MM-DD` strings; the field's own format action
   decides how a viewer displays them.
 - Values that the standard PDF fonts cannot encode (for example Cyrillic, Greek or CJK

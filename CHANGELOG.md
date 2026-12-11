@@ -3,6 +3,34 @@
 All notable changes to PDFBat. Every entry is a released version; the detailed
 capability contract lives in [docs/plan.md](docs/plan.md).
 
+## 0.26.0
+
+Bitmap colour fonts and the remaining checked transparency cases.
+
+- **Bitmap-only colour fonts.** pdf.js's font rebuild dropped CBDT/CBLC and sbix, and a
+  bitmap-only font has no `glyf`/`loca`, which made pdf.js 4.2 throw or add an empty
+  `glyf` that Chromium rejected. The build keeps the bitmap tables, skips outline
+  sanitising for those fonts, and treats every bitmap glyph as present. Three fixtures
+  cover COLR/CPAL, CBDT/CBLC and sbix; the rig measured 88,342 and 88,396 saturated pixels
+  at 1280 for the two bitmap formats, and 8,899 at 390.
+- **Transparency edge cases.** A Type 4 PostScript transfer function on a luminosity soft
+  mask now has a fixture and a computed-reference test, as does a Screen blend nested
+  inside a Multiply transparency group. Overprint settings parse; ordinary viewing paints
+  the top object, as Acrobat does outside Overprint Preview, and that preview mode is not
+  simulated.
+- **Limits updated.** The reader's **Limits** button, Settings, README and docs now list
+  COLR/CPAL, CBDT/CBLC and sbix as drawing in colour, and name overprint preview as the
+  remaining difference instead of bitmap fonts.
+- **XFA read stays read-only.** The XFA reader now loads with XFA packets preserved, so
+  pdf-lib does not strip them while opening a view that never saves. Filling, changing
+  and saving XFA still need Adobe's layout engine and remain refused.
+- OCR behaviour is unchanged from 0.23.7; in-place saving is unchanged from 0.24.0. The
+  font pack is unchanged and still points at its 0.25.0 asset with the same pinned hash.
+- Tests: 532 tests in 62 files. Full suite green. `main.js` is 3,661,051 bytes
+  (SHA-256 `57aa5f214815d58ee48dc4074024fce65bf78f49150b2f8faa3d3368c2a181e1`).
+- Real-window checks at 1280 (desktop flag) and 390 (mobile flag) cover every fixture and
+  the Limits and XFA dialogs, with no console errors or warnings.
+
 ## 0.25.0
 
 Rendering limits closed, font data installed on demand, XFA made readable.

@@ -36,16 +36,63 @@ const PDFJS_PRIVATE_GLUE =
 const PDFJS_WORKER_GLOBAL_GLUE = "var __webpack_exports__ = globalThis.pdfjsWorker = {};";
 
 // pdf.js rebuilds every embedded TrueType font and keeps only the tables in
-// VALID_TABLES. COLR and CPAL are not on that list, so a colour font loses its
-// colour before Chromium can paint it. Keep both tables in the rebuilt font.
-// A COLR base glyph usually has an empty `glyf` entry: all of its ink is in the
-// COLR layers. pdf.js marks such a glyph missing and drops its character
-// mapping, so the emoji disappears before Chromium sees it. Treat a COLR base
-// glyph as present even when its outline is empty; Chromium paints the layers.
+// VALID_TABLES. COLR, CPAL, CBDT, CBLC and sbix are not on that list, so a
+// colour font loses its colour before Chromium can paint it. Keep them in the
+// rebuilt font.
+//
+// A COLR base glyph or a bitmap glyph usually has an empty `glyf` entry: all of
+// its ink is in the colour table. pdf.js marks such a glyph missing and drops
+// its character mapping, so the emoji disappears before Chromium sees it. A
+// bitmap-only font has no `glyf`/`loca` at all, and pdf.js 4.2 throws on that
+// shape. Skip outline sanitising for a bitmap font, keep its bitmap tables and
+// treat every glyph as present; Chromium paints the bitmap.
 const PDFJS_VALID_TABLES =
 	'const VALID_TABLES = ["OS/2", "cmap", "head", "hhea", "hmtx", "maxp", "name", "post", "loca", "glyf", "fpgm", "prep", "cvt ", "CFF "];';
 const PDFJS_VALID_TABLES_WITH_COLOUR =
-	'const VALID_TABLES = ["OS/2", "cmap", "head", "hhea", "hmtx", "maxp", "name", "post", "loca", "glyf", "fpgm", "prep", "cvt ", "CFF ", "COLR", "CPAL"];';
+	'const VALID_TABLES = ["OS/2", "cmap", "head", "hhea", "hmtx", "maxp", "name", "post", "loca", "glyf", "fpgm", "prep", "cvt ", "CFF ", "COLR", "CPAL", "CBDT", "CBLC", "sbix"];';
+const PDFJS_IS_TRUETYPE =
+	'    const isTrueType = !tables["CFF "];';
+const PDFJS_IS_TRUETYPE_WITH_BITMAP =
+	'    const isTrueType = !tables["CFF "];\n    const isBitmapFont = Boolean(tables.CBDT || tables.CBLC || tables.sbix);';
+const PDFJS_REQUIRED_LOCA =
+	"      if (!tables.loca) {\n        throw new FormatError('Required \"loca\" table is not found');\n      }";
+const PDFJS_REQUIRED_LOCA_WITH_BITMAP = `      if (!tables.loca) {
+        if (!isBitmapFont) {
+          throw new FormatError('Required "loca" table is not found');
+        }
+      }`;
+const PDFJS_RECOVER_GLYF = `      if (!tables.glyf) {
+        warn('Required "glyf" table is not found -- trying to recover.');
+        tables.glyf = {
+          tag: "glyf",
+          data: new Uint8Array(0)
+        };
+      }`;
+const PDFJS_RECOVER_GLYF_WITH_BITMAP = `      if (!tables.glyf) {
+        if (!isBitmapFont) {
+          warn('Required "glyf" table is not found -- trying to recover.');
+          tables.glyf = {
+            tag: "glyf",
+            data: new Uint8Array(0)
+          };
+        }
+      }`;
+const PDFJS_SCALE_FACTORS =
+	"    if (properties.scaleFactors?.length === numGlyphs && isTrueType) {";
+const PDFJS_SCALE_FACTORS_WITH_BITMAP =
+	"    if (properties.scaleFactors?.length === numGlyphs && isTrueType && !isBitmapFont) {";
+const PDFJS_GLYPH_COUNT =
+	"    let numGlyphsOut = numGlyphs + 1;\n    let dupFirstEntry = true;";
+const PDFJS_GLYPH_COUNT_WITH_BITMAP =
+	"    let dupFirstEntry = !isBitmapFont;\n    let numGlyphsOut = numGlyphs + (dupFirstEntry ? 1 : 0);";
+const PDFJS_SANITIZE_HEAD =
+	"    sanitizeHead(tables.head, numGlyphs, isTrueType ? tables.loca.length : 0);";
+const PDFJS_SANITIZE_HEAD_WITH_BITMAP =
+	"    sanitizeHead(tables.head, numGlyphs, isTrueType ? (tables.loca?.length ?? 0) : 0);";
+const PDFJS_SANITIZE_GLYPHS =
+	"    if (isTrueType) {\n      const isGlyphLocationsLong = int16(tables.head.data[50], tables.head.data[51]);";
+const PDFJS_SANITIZE_GLYPHS_WITH_BITMAP =
+	"    if (isTrueType && !isBitmapFont) {\n      const isGlyphLocationsLong = int16(tables.head.data[50], tables.head.data[51]);";
 const PDFJS_HAS_GLYPH =
 	"    function hasGlyph(glyphId) {\n      return !missingGlyphs[glyphId];\n    }";
 const PDFJS_HAS_GLYPH_WITH_COLR = `    const colrBaseGlyphs = new Set();
@@ -59,7 +106,7 @@ const PDFJS_HAS_GLYPH_WITH_COLR = `    const colrBaseGlyphs = new Set();
       }
     }
     function hasGlyph(glyphId) {
-      return !missingGlyphs[glyphId] || colrBaseGlyphs.has(glyphId);
+      return isBitmapFont || !missingGlyphs[glyphId] || colrBaseGlyphs.has(glyphId);
     }`;
 
 // tesseract.js imports regenerator-runtime for its side effect, and that module
@@ -106,15 +153,34 @@ const patchPdfjs = {
 					`${path.basename(args.path)} no longer contains the expected worker global assignment; review the pdf.js upgrade.`,
 				);
 			}
-			if (!source.includes(PDFJS_VALID_TABLES) || !source.includes(PDFJS_HAS_GLYPH)) {
-				throw new Error(
-					`${path.basename(args.path)} no longer contains the expected font table or glyph checks; review the pdf.js upgrade.`,
-				);
+			for (const sourceText of [
+				PDFJS_VALID_TABLES,
+				PDFJS_HAS_GLYPH,
+				PDFJS_IS_TRUETYPE,
+				PDFJS_REQUIRED_LOCA,
+				PDFJS_RECOVER_GLYF,
+				PDFJS_SCALE_FACTORS,
+				PDFJS_GLYPH_COUNT,
+				PDFJS_SANITIZE_HEAD,
+				PDFJS_SANITIZE_GLYPHS,
+			]) {
+				if (!source.includes(sourceText)) {
+					throw new Error(
+						`${path.basename(args.path)} no longer contains the expected font code; review the pdf.js upgrade.`,
+					);
+				}
 			}
 			return {
 				contents: source
 					.replace(PDFJS_WORKER_GLOBAL_GLUE, "var __webpack_exports__ = {};")
 					.replace(PDFJS_VALID_TABLES, PDFJS_VALID_TABLES_WITH_COLOUR)
+					.replace(PDFJS_IS_TRUETYPE, PDFJS_IS_TRUETYPE_WITH_BITMAP)
+					.replace(PDFJS_REQUIRED_LOCA, PDFJS_REQUIRED_LOCA_WITH_BITMAP)
+					.replace(PDFJS_RECOVER_GLYF, PDFJS_RECOVER_GLYF_WITH_BITMAP)
+					.replace(PDFJS_SCALE_FACTORS, PDFJS_SCALE_FACTORS_WITH_BITMAP)
+					.replace(PDFJS_GLYPH_COUNT, PDFJS_GLYPH_COUNT_WITH_BITMAP)
+					.replace(PDFJS_SANITIZE_HEAD, PDFJS_SANITIZE_HEAD_WITH_BITMAP)
+					.replace(PDFJS_SANITIZE_GLYPHS, PDFJS_SANITIZE_GLYPHS_WITH_BITMAP)
 					.replace(PDFJS_HAS_GLYPH, PDFJS_HAS_GLYPH_WITH_COLR),
 				loader: "js",
 				resolveDir: path.dirname(args.path),

@@ -62,6 +62,30 @@ function at(render: Render, x: number, y: number, pageHeight: number): number[] 
 	return [render.pixels[offset]!, render.pixels[offset + 1]!, render.pixels[offset + 2]!];
 }
 
+async function embeddedFontTables(fixture: string): Promise<{
+	bytes: Buffer;
+	data: Uint8Array;
+	tables: Map<string, { offset: number; length: number }>;
+}> {
+	const bytes = readFileSync(`tests/fixtures/${fixture}`);
+	const doc = await PDFDocument.load(bytes);
+	const font = doc.context.lookup(PDFRef.of(5)) as PDFDict;
+	const descendants = doc.context.lookup(font.get(PDFName.of("DescendantFonts")) as PDFRef) as PDFArray;
+	const cidFont = doc.context.lookup(descendants.get(0) as PDFRef) as PDFDict;
+	const descriptor = doc.context.lookup(cidFont.get(PDFName.of("FontDescriptor")) as PDFRef) as PDFDict;
+	const fontFile = doc.context.lookup(descriptor.get(PDFName.of("FontFile2")) as PDFRef) as PDFRawStream;
+	const data = fontFile.contents;
+	const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+	const tables = new Map<string, { offset: number; length: number }>();
+	const tableCount = view.getUint16(4);
+	for (let index = 0; index < tableCount; index += 1) {
+		const offset = 12 + index * 16;
+		const tag = String.fromCharCode(data[offset]!, data[offset + 1]!, data[offset + 2]!, data[offset + 3]!);
+		tables.set(tag, { offset: view.getUint32(offset + 8), length: view.getUint32(offset + 12) });
+	}
+	return { bytes, data, tables };
+}
+
 afterEach(() => setFontPackReader(null));
 
 describe("vertical CJK", () => {
@@ -151,22 +175,8 @@ describe("colour emoji", () => {
 		// glyph missing and drops its mapping; the build keeps COLR/CPAL and treats
 		// a COLR base glyph as present. This fixture uses that real shape: the three
 		// emoji glyphs have no outline, and the content draws their CIDs.
-		const bytes = readFileSync("tests/fixtures/colour-emoji.pdf");
-		const doc = await PDFDocument.load(bytes);
-		const font = doc.context.lookup(PDFRef.of(5)) as PDFDict;
-		const descendants = doc.context.lookup(font.get(PDFName.of("DescendantFonts")) as PDFRef) as PDFArray;
-		const cidFont = doc.context.lookup(descendants.get(0) as PDFRef) as PDFDict;
-		const descriptor = doc.context.lookup(cidFont.get(PDFName.of("FontDescriptor")) as PDFRef) as PDFDict;
-		const fontFile = doc.context.lookup(descriptor.get(PDFName.of("FontFile2")) as PDFRef) as PDFRawStream;
-		const data = fontFile.contents;
+		const { bytes, data, tables } = await embeddedFontTables("colour-emoji.pdf");
 		const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
-		const tables = new Map<string, { offset: number; length: number }>();
-		const tableCount = view.getUint16(4);
-		for (let index = 0; index < tableCount; index += 1) {
-			const offset = 12 + index * 16;
-			const tag = String.fromCharCode(data[offset]!, data[offset + 1]!, data[offset + 2]!, data[offset + 3]!);
-			tables.set(tag, { offset: view.getUint32(offset + 8), length: view.getUint32(offset + 12) });
-		}
 		const colr = tables.get("COLR")!;
 		const baseCount = view.getUint16(colr.offset + 2);
 		const baseOffset = view.getUint32(colr.offset + 4);
@@ -184,9 +194,72 @@ describe("colour emoji", () => {
 		// The content stream draws CIDs 3, 2, 1, the three COLR base glyphs.
 		expect(bytes.includes(Buffer.from("<000300020001>"))).toBe(true);
 	});
+
+	it("keeps CBDT/CBLC bitmap glyphs without a glyf outline", async () => {
+		const { bytes, tables } = await embeddedFontTables("cbdt-emoji.pdf");
+		expect(tables.get("CBDT")?.length).toBeGreaterThan(0);
+		expect(tables.get("CBLC")?.length).toBeGreaterThan(0);
+		// Noto Color Emoji's bitmap-only build has no outline tables at all.
+		expect(tables.has("glyf")).toBe(false);
+		expect(tables.has("loca")).toBe(false);
+		expect(bytes.includes(Buffer.from("<000300020001>"))).toBe(true);
+	});
+
+	it("keeps sbix bitmap glyphs", async () => {
+		const { bytes, tables } = await embeddedFontTables("sbix-emoji.pdf");
+		expect(tables.get("sbix")?.length).toBeGreaterThan(0);
+		expect(bytes.includes(Buffer.from("<000300020001>"))).toBe(true);
+	});
 });
 
 describe("soft masks, blend groups and shadings", () => {
+	it("applies a Type 4 PostScript transfer function to a luminosity mask", async () => {
+		const pdf = await open("transfer-mask.pdf");
+		try {
+			const image = await render(pdf, 1, 4);
+			const pixel = (x: number, y: number) => at(image, x, y, 100);
+			// The form is black on the left and white on the right. { 1 exch sub }
+			// inverts it, so the red fill is opaque on the left and clear on the right.
+			const left = pixel(25, 50);
+			expect(left[0]).toBeGreaterThan(240);
+			expect(left[1]).toBeLessThan(10);
+			expect(left[2]).toBeLessThan(10);
+			expect(pixel(75, 50)).toEqual([255, 255, 255]);
+		} finally {
+			await pdf.destroy();
+		}
+	});
+
+	it("applies a Screen blend inside a nested Multiply group", async () => {
+		const pdf = await open("nested-blend.pdf");
+		try {
+			const image = await render(pdf, 1, 2);
+			const pixel = (x: number, y: number) => at(image, x, y, 100);
+			// Cyan backdrop × red group = black. Inside the group, green over red
+			// with Screen = yellow; the group's Multiply with cyan = green.
+			expect(pixel(75, 50)).toEqual([0, 0, 0]);
+			expect(pixel(150, 50)).toEqual([0, 255, 0]);
+		} finally {
+			await pdf.destroy();
+		}
+	});
+
+	it("parses overprint settings and paints the top object normally", async () => {
+		const pdf = await open("overprint.pdf");
+		try {
+			const image = await render(pdf, 1, 2);
+			// Overprint preview is a separation mode that screen viewers do not
+			// simulate. The overlap is the blue top object, and the settings must not
+			// break the rest of the page.
+			const overlap = at(image, 150, 50, 100);
+			expect(overlap[2]!).toBeGreaterThan(120);
+			expect(overlap[2]!).toBeGreaterThan(overlap[0]! + 80);
+			expect(overlap[2]!).toBeGreaterThan(overlap[1]! + 60);
+		} finally {
+			await pdf.destroy();
+		}
+	});
+
 	it("matches the computed reference colours", async () => {
 		const pdf = await open("soft-mask.pdf");
 		try {
