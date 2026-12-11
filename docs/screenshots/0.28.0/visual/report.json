@@ -1,0 +1,183 @@
+{
+  "version": "0.28.0",
+  "vault": ".render-rig/job1-028/vault",
+  "passes": [
+    {
+      "tag": "1280",
+      "viewport": "1280x800",
+      "isMobile": false,
+      "result": ".render-rig/job1-028/result-1280.json"
+    },
+    {
+      "tag": "390",
+      "viewport": "390x844",
+      "isMobile": true,
+      "result": ".render-rig/job1-028/result-390.json"
+    }
+  ],
+  "screenshots": [
+    "1280-01-open-pdf-dark.png",
+    "1280-01-open-pdf.png",
+    "1280-02-area-open-dark.png",
+    "1280-02-area-open.png",
+    "1280-03-area-page1-two-boxes.png",
+    "1280-04-area-page2-two-boxes.png",
+    "1280-05-area-page2-after-undo.png",
+    "1280-06-area-page2-after-clear.png",
+    "1280-07-area-before-apply.png",
+    "1280-08-area-applied.png",
+    "1280-09-redacted-reopened-dark.png",
+    "1280-09-redacted-reopened.png",
+    "1280-10-replace-open.png",
+    "1280-11-replace-filled.png",
+    "1280-12-replaced-reader.png",
+    "1280-13-replaced-links-dark.png",
+    "1280-13-replaced-links.png",
+    "1280-14-replaced-follow-destination.png",
+    "1280-15-image-watermark-open.png",
+    "1280-16-image-watermark-tile-background-dark.png",
+    "1280-16-image-watermark-tile-background.png",
+    "1280-17-watermark-result-dark.png",
+    "1280-17-watermark-result.png",
+    "1280-18-limits.png",
+    "1280-19-resize-picker.png",
+    "1280-20-resize-dialog.png",
+    "1280-21-metadata-dialog.png",
+    "390-01-open-pdf-dark.png",
+    "390-01-open-pdf.png",
+    "390-02-area-open-dark.png",
+    "390-02-area-open.png",
+    "390-03-area-page1-two-boxes.png",
+    "390-04-area-page2-two-boxes.png",
+    "390-05-area-page2-after-undo.png",
+    "390-06-area-page2-after-clear.png",
+    "390-07-area-before-apply.png",
+    "390-08-area-applied.png",
+    "390-09-redacted-reopened-dark.png",
+    "390-09-redacted-reopened.png",
+    "390-10-replace-open.png",
+    "390-11-replace-filled.png",
+    "390-12-replaced-reader.png",
+    "390-13-replaced-links-dark.png",
+    "390-13-replaced-links.png",
+    "390-14-replaced-follow-destination.png",
+    "390-15-image-watermark-open.png",
+    "390-16-image-watermark-tile-background-dark.png",
+    "390-16-image-watermark-tile-background.png",
+    "390-17-watermark-result-dark.png",
+    "390-17-watermark-result.png",
+    "390-18-limits.png",
+    "390-19-resize-picker.png",
+    "390-20-resize-dialog.png",
+    "390-21-metadata-dialog.png"
+  ],
+  "console": {
+    "errors": [],
+    "warnings": []
+  },
+  "results": {
+    "redacted": "review-target - redacted.pdf (2 pages; removed 5 text runs on pages 1 and 2)",
+    "replaced": "replace-target - replaced pages 2-3 with 1 page from replace-source.pdf (3 pages; page 2 SOURCE-A, page 3 TARGET-4; link and named destination repaired to page 3)",
+    "stamped": "replace-target - stamped image.pdf (4 pages; tiled image behind all page content)"
+  },
+  "lookedAt": [
+    "1280-01-open-pdf-dark.png",
+    "1280-01-open-pdf.png",
+    "1280-02-area-open-dark.png",
+    "1280-02-area-open.png",
+    "1280-03-area-page1-two-boxes.png",
+    "1280-04-area-page2-two-boxes.png",
+    "1280-05-area-page2-after-undo.png",
+    "1280-06-area-page2-after-clear.png",
+    "1280-07-area-before-apply.png",
+    "1280-08-area-applied.png",
+    "1280-09-redacted-reopened-dark.png",
+    "1280-09-redacted-reopened.png",
+    "1280-10-replace-open.png",
+    "1280-11-replace-filled.png",
+    "1280-12-replaced-reader.png",
+    "1280-13-replaced-links-dark.png",
+    "1280-13-replaced-links.png",
+    "1280-14-replaced-follow-destination.png",
+    "1280-15-image-watermark-open.png",
+    "1280-16-image-watermark-tile-background-dark.png",
+    "1280-16-image-watermark-tile-background.png",
+    "1280-17-watermark-result-dark.png",
+    "1280-17-watermark-result.png",
+    "1280-18-limits.png",
+    "1280-19-resize-picker.png",
+    "1280-20-resize-dialog.png",
+    "1280-21-metadata-dialog.png",
+    "390-01-open-pdf-dark.png",
+    "390-01-open-pdf.png",
+    "390-02-area-open-dark.png",
+    "390-02-area-open.png",
+    "390-03-area-page1-two-boxes.png",
+    "390-04-area-page2-two-boxes.png",
+    "390-05-area-page2-after-undo.png",
+    "390-06-area-page2-after-clear.png",
+    "390-07-area-before-apply.png",
+    "390-08-area-applied.png",
+    "390-09-redacted-reopened-dark.png",
+    "390-09-redacted-reopened.png",
+    "390-10-replace-open.png",
+    "390-11-replace-filled.png",
+    "390-12-replaced-reader.png",
+    "390-13-replaced-links-dark.png",
+    "390-13-replaced-links.png",
+    "390-14-replaced-follow-destination.png",
+    "390-15-image-watermark-open.png",
+    "390-16-image-watermark-tile-background-dark.png",
+    "390-16-image-watermark-tile-background.png",
+    "390-17-watermark-result-dark.png",
+    "390-17-watermark-result.png",
+    "390-18-limits.png",
+    "390-19-resize-picker.png",
+    "390-20-resize-dialog.png",
+    "390-21-metadata-dialog.png"
+  ],
+  "issues": [
+    {
+      "severity": "high",
+      "screen": "Area redaction editor and saved result",
+      "files": [
+        "1280-03-area-page1-two-boxes.png",
+        "1280-09-redacted-reopened.png",
+        "390-03-area-page1-two-boxes.png",
+        "390-09-redacted-reopened.png"
+      ],
+      "detail": "The preview canvas and the drag overlay do not share their geometry. In the editor the boxes sit over the title and a lower line; after saving, the black boxes and removed text are shifted down. The overlay is 758x678 CSS pixels in the 1280 pass while the page canvas is 758x? tall, because the overlay is not inside a .pdfbat-ink-stage wrapper. Drag coordinates therefore map to a different part of the page. This is a functional placement bug, not only cosmetic."
+    },
+    {
+      "severity": "medium",
+      "screen": "Image watermark or page background dialog",
+      "files": [
+        "1280-16-image-watermark-tile-background.png",
+        "390-16-image-watermark-tile-background.png"
+      ],
+      "detail": "The sticky Cancel / Add buttons are placed above the scrolling body. On the 390 pass, after scrolling to the tile and background controls, the buttons cover the Tile gap field and its label. The top of the form is hidden under the action bar at both widths."
+    },
+    {
+      "severity": "medium",
+      "screen": "Links dialog at phone width",
+      "files": [
+        "390-13-replaced-links.png"
+      ],
+      "detail": "The existing-link row keeps a two-column layout. The rectangle detail on the left is compressed to roughly 70 px and clips the word Page and the coordinates. The link target itself is readable."
+    },
+    {
+      "severity": "blocker",
+      "screen": "Remove an applied watermark or background",
+      "files": [
+        "1280-17-watermark-result.png",
+        "390-17-watermark-result.png"
+      ],
+      "detail": "PDFBat 0.28.0 has no command that removes an image watermark or background once it is written. Re-running the dialog on the stamped copy adds another image. The only way to remove it is to start again from the original, so the requested remove step could not be done."
+    }
+  ],
+  "limitations": [
+    "Obsidian 1.15.1, Xvfb :99, 1280x800 and 390x844 emulated phone width. A 390 px window is not a physical phone.",
+    "The reader has no clickable-link navigation. The repaired target was confirmed in the Links dialog, then reached with the reader page buttons."
+  ],
+  "consoleResult": "No console.error, uncaught exception or warning in the final 1280 or 390 runs."
+}

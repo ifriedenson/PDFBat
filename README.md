@@ -1,11 +1,13 @@
 # PDFBat
 
 Acrobat-style PDF tools inside Obsidian, so the vault is the only place you need to be.
-Version 0.28.0 adds **area and image redaction**, **replace pages** with link, field,
-destination and page-label repair, and **image watermarks and page backgrounds** with
-opacity, scale, rotation and tiling. The Acrobat menu audit in
-[docs/acrobat-parity.md](docs/acrobat-parity.md) now has 178 actions, 73 yes, 41 partial
-and 64 no. Version 0.27.0 added **Resize pages**, covered Type 0 sampled, Type 2
+Version 0.29.0 adds **comment threads** with replies and status, **XFDF and FDF
+interchange** for annotations and form values, **form reset and safe field
+calculations**, and a **solid colour page background**. The Acrobat menu audit in
+[docs/acrobat-parity.md](docs/acrobat-parity.md) now has 178 actions, 79 yes, 41 partial
+and 58 no. Version 0.28.0 added **area and image redaction**, **replace pages** with
+link, field, destination and page-label repair, and **image watermarks and page
+backgrounds** with opacity, scale, rotation and tiling. Version 0.27.0 added **Resize pages**, covered Type 0 sampled, Type 2
 exponential and Type 4 PostScript transfer functions, all 16 blend modes, deeper
 transparency nesting and clipping inside a mask. Version 0.26.0 draws bitmap-only colour
 fonts (CBDT/CBLC and sbix) in colour and closes the checked transparency edge cases: a
@@ -61,6 +63,20 @@ home**, plus **a grouped ribbon menu and a status bar that shows the open PDF**.
 command can be bound in Obsidian's Hotkeys settings. It collects no telemetry; its only
 network request is the OCR add-on download you explicitly click. See
 [Privacy](#privacy) and [CHANGELOG.md](CHANGELOG.md).
+
+## Comments, interchange and calculations (0.29.0)
+
+- **Comment threads** - `pdfbat-comment-threads` lists every annotation, shows replies
+  with author and date, sets open, resolved or rejected, and jumps to the page. The
+  reader has a **Comments** button.
+- **XFDF and FDF** - export and import annotations and form values. XFDF keeps reply
+  links and review state; FDF covers form values. `pdfbat-export-xfdf`,
+  `pdfbat-import-xfdf`, `pdfbat-export-fdf` and `pdfbat-import-fdf`.
+- **Form reset and calculations** - `pdfbat-form-reset` restores `/DV` defaults. SUM,
+  AVG, PRD, MIN, MAX and safe field arithmetic run on load and after each edit. Unknown
+  scripts are skipped; PDFBat never runs PDF JavaScript.
+- **Solid colour background** - `pdfbat-color-background` paints one colour behind every
+  selected page, with opacity.
 
 ## Redaction, replacement and image watermarks (0.28.0)
 
@@ -458,12 +474,19 @@ file menu.
 - **Flatten annotations**
 - **Fill form fields**
 - **Flatten form fields**
+- **Reset form fields to defaults**
+- **Export annotations and form data to XFDF**
+- **Import annotations and form data from XFDF**
+- **Export form data to FDF**
+- **Import form data from FDF**
+- **Open comment threads**
 - **Read XFA form data**
 - **Add page numbers**
 - **Add header or footer**
 - **Add a date stamp**
 - **Add a stamp, watermark or signature**
 - **Add an image watermark or page background**
+- **Add a solid colour page background**
 - **Extract text to a Markdown note**
 - **Export pages as images**
 - **Create a PDF from a Markdown note**

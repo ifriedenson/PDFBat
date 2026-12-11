@@ -353,14 +353,18 @@ function chooseOption(name: string, value: string, options: string[], editable: 
 	}
 }
 
-function applyValues(doc: PDFDocument, values: FormValues): number {
+function applyValues(
+	doc: PDFDocument,
+	values: FormValues,
+	options: { fillReadOnly?: boolean } = {},
+): number {
 	const form = doc.getForm();
 	let changed = 0;
 
 	for (const field of form.getFields()) {
 		const name = field.getName();
 		if (!Object.prototype.hasOwnProperty.call(values, name)) continue;
-		if (field.isReadOnly()) continue;
+		if (field.isReadOnly() && options.fillReadOnly !== true) continue;
 		const value = values[name];
 
 		try {
@@ -412,12 +416,16 @@ function applyValues(doc: PDFDocument, values: FormValues): number {
 }
 
 /** Fill the form fields and return a new PDF. The input bytes are never modified. */
-export async function fillForm(bytes: Uint8Array, values: FormValues): Promise<Uint8Array> {
+export async function fillForm(
+	bytes: Uint8Array,
+	values: FormValues,
+	options: { fillReadOnly?: boolean } = {},
+): Promise<Uint8Array> {
 	const doc = await openForm(bytes);
 	if (doc.getForm().getFields().length === 0) {
 		throw new PdfOpError("This PDF has no form fields to fill.");
 	}
-	applyValues(doc, values);
+	applyValues(doc, values, options);
 	return doc.save();
 }
 

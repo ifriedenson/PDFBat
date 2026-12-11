@@ -3,6 +3,37 @@
 All notable changes to PDFBat. Every entry is a released version; the detailed
 capability contract lives in [docs/plan.md](docs/plan.md).
 
+## 0.29.0
+
+Comment threads, annotation and form interchange, safe field calculations and solid
+colour backgrounds.
+
+- **Comment threads.** `pdfbat-comment-threads` lists every annotation, shows replies
+  with author and date, sets open, resolved or rejected, and jumps to the page. Replies
+  use `/IRT` and `/RT /Reply`; status uses `/State` and `/StateModel`. The reader has a
+  **Comments** button.
+- **XFDF interchange.** `pdfbat-export-xfdf` and `pdfbat-import-xfdf` write and read all
+  annotations and form values together, including reply links and review state.
+- **FDF interchange.** `pdfbat-export-fdf` and `pdfbat-import-fdf` write and read form
+  values only.
+- **Form reset and calculations.** `pdfbat-form-reset` restores `/DV` defaults for text,
+  checkbox, radio, dropdown and list box. AFSimple_Calculate SUM, AVG, PRD, MIN, MAX and
+  safe field arithmetic run on load and after every edit. Unknown scripts are skipped;
+  PDFBat never executes PDF JavaScript.
+- **Solid colour background.** `pdfbat-color-background` paints one colour behind the
+  selected pages, with opacity. Image watermarks and backgrounds still work.
+- **Every new tool is in the PDF panel, the file menu, the grouped ribbon and the command
+  palette.** The panel has 65 actions and the plugin registers 77 commands.
+- **Acrobat parity audit.** `docs/acrobat-parity.md` now has 79 Yes, 41 Partial and 58 No
+  out of 178 ordinary-PDF actions. No add-now row remains.
+- **Visual proof.** All screenshots come from Obsidian 1.15.1 under Xvfb, at 1280x800
+  desktop and 390x844 phone, in dark and light themes. The standard is
+  `docs/visual-rig.md`.
+- **Pure and deterministic.** No AI layer, no PDF JavaScript execution, no network
+  service and no new renderer.
+- Tests: 579 tests in 72 files, including XFDF and FDF round trips, comment replies and
+  status, form default reset, safe calculations and the solid background.
+
 ## 0.28.0
 
 Area and image redaction, replace pages, and image watermarks and backgrounds.

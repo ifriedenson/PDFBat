@@ -1,6 +1,9 @@
 import { App, Modal } from "obsidian";
 import { FormFieldInfo, isEditableField, validateFieldValue } from "../pdf/forms";
+import { FormCalculation, calculateFormValues } from "../pdf/form-calc";
 import { createLabeledCheckbox, createLabeledInput, createLabeledSelect } from "./controls";
+
+export type FormDataFormat = "fdf" | "xfdf";
 
 export type FormAction = "fill" | "flatten";
 
@@ -8,7 +11,12 @@ export interface FormModalOptions {
 	fileName: string;
 	pageCount: number;
 	fields: FormFieldInfo[];
+	/** Safe calculations read from the form. They run on open and after every edit. */
+	calculations?: FormCalculation[];
 	onSubmit: (action: FormAction, values: Record<string, string>) => void;
+	onReset: () => void;
+	onImport: (format: FormDataFormat) => void;
+	onExport: (format: FormDataFormat) => void;
 }
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -37,18 +45,22 @@ export class FormModal extends Modal {
 	private fillButton?: HTMLButtonElement;
 	private summaryEl!: HTMLElement;
 	private errorEl!: HTMLElement;
+	private calculatedEls = new Map<string, HTMLElement>();
+	private calculatedInputs = new Map<string, (value: string) => void>();
+	private calculatedTargets: Set<string>;
 
 	constructor(app: App, options: FormModalOptions) {
 		super(app);
 		this.options = options;
-		for (const field of options.fields) {
-			this.values[field.name] = field.value;
-			this.initial[field.name] = field.value;
-		}
+		for (const field of options.fields) this.values[field.name] = field.value;
+		this.values = calculateFormValues(options.calculations ?? [], this.values);
+		this.initial = { ...this.values };
+		this.calculatedTargets = new Set((options.calculations ?? []).map((entry) => entry.target));
 	}
 
 	override onOpen(): void {
 		this.modalEl.addClass("pdfbat-modal");
+		this.modalEl.addClass("pdfbat-form-modal");
 		this.titleEl.setText("Fill form fields");
 
 		const editable = this.editableFields();
@@ -56,12 +68,13 @@ export class FormModal extends Modal {
 		this.contentEl.createEl("p", {
 			text: `${this.options.fileName}: ${this.options.fields.length} field${
 				this.options.fields.length === 1 ? "" : "s"
-			}, ${editable.length} editable${required > 0 ? `, ${required} required` : ""}. A new copy is written next to the original.`,
+			}, ${editable.length} editable${required > 0 ? `, ${required} required` : ""}. A new copy is written.`,
 			cls: "pdfbat-description",
 		});
 
 		const body = this.contentEl.createDiv({ cls: "pdfbat-form-body" });
 		for (const field of this.options.fields) this.renderField(body, field);
+		this.syncCalculated();
 
 		this.errorEl = this.contentEl.createEl("p", { text: "", cls: "pdfbat-error" });
 		this.errorEl.setAttribute("role", "alert");
@@ -69,12 +82,35 @@ export class FormModal extends Modal {
 		this.summaryEl = this.contentEl.createEl("p", { text: "", cls: "pdfbat-muted" });
 		this.summaryEl.setAttribute("aria-live", "polite");
 
-		const footer = this.contentEl.createDiv({ cls: "pdfbat-footer" });
-		const cancel = footer.createEl("button", { text: "Cancel", cls: "pdfbat-button" });
+		const footer = this.contentEl.createDiv({ cls: "pdfbat-footer pdfbat-form-footer" });
+		const secondary = footer.createDiv({ cls: "pdfbat-form-footer-row" });
+		const cancel = secondary.createEl("button", { text: "Cancel", cls: "pdfbat-button" });
 		cancel.type = "button";
 		cancel.onclick = () => this.close();
 
-		const flatten = footer.createEl("button", {
+		const dataFormat = createLabeledSelect(secondary, {
+			label: "Data format",
+			choices: [
+				{ value: "xfdf", label: "XFDF" },
+				{ value: "fdf", label: "FDF" },
+			],
+			value: "xfdf",
+		});
+		const importData = secondary.createEl("button", { text: "Import data", cls: "pdfbat-button" });
+		importData.type = "button";
+		importData.onclick = () => this.options.onImport(dataFormat.value as FormDataFormat);
+		const exportData = secondary.createEl("button", { text: "Export data", cls: "pdfbat-button" });
+		exportData.type = "button";
+		exportData.onclick = () => this.options.onExport(dataFormat.value as FormDataFormat);
+		const reset = secondary.createEl("button", { text: "Reset to defaults", cls: "pdfbat-button" });
+		reset.type = "button";
+		reset.onclick = () => {
+			this.options.onReset();
+			this.close();
+		};
+
+		const primary = footer.createDiv({ cls: "pdfbat-form-footer-row" });
+		const flatten = primary.createEl("button", {
 			text: "Save flattened copy",
 			cls: "pdfbat-button",
 		});
@@ -85,7 +121,7 @@ export class FormModal extends Modal {
 		);
 		flatten.onclick = () => this.submit("flatten");
 
-		this.fillButton = footer.createEl("button", {
+		this.fillButton = primary.createEl("button", {
 			text: "Save filled copy",
 			cls: "pdfbat-button mod-cta",
 		});
@@ -124,12 +160,13 @@ export class FormModal extends Modal {
 		if (!isEditableField(field)) {
 			const row = parent.createDiv({ cls: "pdfbat-readonly-row" });
 			row.createSpan({ cls: "pdfbat-readonly-label", text: field.label });
-			row.createSpan({
+			const value = row.createSpan({
 				cls: "pdfbat-readonly-note",
-				text: field.readOnly
-					? `${TYPE_LABELS[field.kind]} - read-only`
-					: `${TYPE_LABELS[field.kind]} - not fillable here`,
+				text:
+					(field.value || "(empty)") +
+					(field.readOnly ? ` - ${TYPE_LABELS[field.kind]}, read-only` : " - not fillable here"),
 			});
+			if (this.calculatedTargets.has(field.name)) this.calculatedEls.set(field.name, value);
 			return;
 		}
 
@@ -145,8 +182,13 @@ export class FormModal extends Modal {
 			});
 			input.onchange = () => {
 				this.values[field.name] = input.checked ? "on" : "off";
-				this.updateSummary();
+				this.changed();
 			};
+			if (this.calculatedTargets.has(field.name)) {
+				this.calculatedInputs.set(field.name, (value) => {
+					input.checked = value === "on";
+				});
+			}
 			return;
 		}
 
@@ -167,8 +209,13 @@ export class FormModal extends Modal {
 			});
 			select.onchange = () => {
 				this.values[field.name] = select.value;
-				this.updateSummary();
+				this.changed();
 			};
+			if (this.calculatedTargets.has(field.name)) {
+				this.calculatedInputs.set(field.name, (value) => {
+					select.value = value;
+				});
+			}
 			return;
 		}
 
@@ -181,8 +228,13 @@ export class FormModal extends Modal {
 			});
 			input.oninput = () => {
 				this.values[field.name] = input.value;
-				this.updateSummary();
+				this.changed();
 			};
+			if (this.calculatedTargets.has(field.name)) {
+				this.calculatedInputs.set(field.name, (value) => {
+					input.value = value;
+				});
+			}
 			return;
 		}
 
@@ -200,8 +252,13 @@ export class FormModal extends Modal {
 			});
 			input.oninput = () => {
 				this.values[field.name] = input.value;
-				this.updateSummary();
+				this.changed();
 			};
+			if (this.calculatedTargets.has(field.name)) {
+				this.calculatedInputs.set(field.name, (value) => {
+					input.value = value;
+				});
+			}
 			return;
 		}
 
@@ -214,8 +271,13 @@ export class FormModal extends Modal {
 			input.inputMode = "decimal";
 			input.oninput = () => {
 				this.values[field.name] = input.value;
-				this.updateSummary();
+				this.changed();
 			};
+			if (this.calculatedTargets.has(field.name)) {
+				this.calculatedInputs.set(field.name, (value) => {
+					input.value = value;
+				});
+			}
 			return;
 		}
 
@@ -227,8 +289,13 @@ export class FormModal extends Modal {
 		if (field.maxLength > 0) input.maxLength = field.maxLength;
 		input.oninput = () => {
 			this.values[field.name] = input.value;
-			this.updateSummary();
+			this.changed();
 		};
+		if (this.calculatedTargets.has(field.name)) {
+			this.calculatedInputs.set(field.name, (value) => {
+				input.value = value;
+			});
+		}
 	}
 
 	private renderRadioGroup(parent: HTMLElement, field: FormFieldInfo, hint: string): void {
@@ -254,11 +321,24 @@ export class FormModal extends Modal {
 			input.onchange = () => {
 				if (input.checked) {
 					this.values[field.name] = choice.value;
-					this.updateSummary();
+					this.changed();
 				}
 			};
 		});
 		if (hint) fieldset.createDiv({ cls: "pdfbat-field-hint", text: hint });
+	}
+
+	private changed(): void {
+		this.values = calculateFormValues(this.options.calculations ?? [], this.values);
+		this.syncCalculated();
+		this.updateSummary();
+	}
+
+	private syncCalculated(): void {
+		for (const [name, element] of this.calculatedEls) {
+			element.setText(this.values[name] || "(empty)");
+		}
+		for (const [name, set] of this.calculatedInputs) set(this.values[name] ?? "");
 	}
 
 	private submit(action: FormAction): void {

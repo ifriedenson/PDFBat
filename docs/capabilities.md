@@ -125,6 +125,26 @@ local factories. With the pack installed, a standard-14 font or a CJK CMap no lo
 shows the missing-font warning; without it, the 0.24.0 behaviour is unchanged. The pack
 adds no code to `main.js` and no network request at load.
 
+## Comment and form interchange (0.29.0)
+
+**Comment threads** (`pdfbat-comment-threads`) reads every annotation, groups replies by
+`/IRT`, and shows author, date and open, resolved or rejected state. A reply is written
+with `/RT /Reply`; status is written to `/State` and `/StateModel`. The reader's
+**Comments** button jumps to a thread's page.
+
+**XFDF and FDF** (`pdfbat-export-xfdf`, `pdfbat-import-xfdf`, `pdfbat-export-fdf`,
+`pdfbat-import-fdf`) exchange annotations and form values. XFDF carries annotations,
+form values, reply links and review state; FDF carries form values. Nothing is executed
+while a file is parsed.
+
+**Form reset and calculations** (`pdfbat-form-reset`, `src/pdf/form-calc.ts`) restores
+`/DV` defaults for text, checkbox, radio, dropdown and list box. The safe calculation
+subset runs SUM, AVG, PRD, MIN, MAX, parentheses and field arithmetic on load and after
+each edit. Other scripts are skipped and never executed as JavaScript.
+
+**Solid colour background** (`pdfbat-color-background`) paints one colour behind the
+selected pages, with opacity. An image background still works.
+
 ## Redaction, replacement and image watermarks (0.28.0)
 
 **Area and image redaction** (`pdfbat-redact-area`) draws a rectangle on a rendered page
@@ -154,9 +174,9 @@ pages and the source bytes are unchanged. Text is not reflowed or edited.
 
 The menu audit in [acrobat-parity.md](acrobat-parity.md) covers 178 ordinary-PDF actions
 across File, Edit, View, Document, Comments, Forms and Tools. Every row gives a yes, no or
-partial answer and a plan of add now, later or cannot, with the reason. The 0.28.0 counts
-are 73 yes, 41 partial and 64 no. The audit names the remaining gaps instead of hiding
-them: comment threads and XFDF, form data import/export, accessibility tagging,
+partial answer and a plan of add now, later or cannot, with the reason. The 0.29.0 counts
+are 79 yes, 41 partial and 58 no. The audit names the remaining gaps instead of hiding
+them: comment search and print summaries, form auto-detection, accessibility tagging,
 measurement, full print production and pixel-level editing inside one image. Office
 conversion, cloud review, AI, PDF JavaScript, XFA layout, 3D/multimedia playback and
 certificate trust chains remain deliberate refusals.

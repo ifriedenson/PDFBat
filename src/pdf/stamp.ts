@@ -53,9 +53,18 @@ export interface StampImage {
 	gap?: number;
 }
 
+export interface StampColorBackground {
+	/** RGB, each channel 0 to 1. */
+	color: [number, number, number];
+	/** 0 to 1. Defaults to 1. */
+	opacity?: number;
+}
+
 export interface StampOptions {
 	lines?: StampLine[];
 	images?: StampImage[];
+	/** Solid colours painted behind the page content, in order. */
+	backgroundColors?: StampColorBackground[];
 	/** 0-based page indices; empty is an error. */
 	pages: number[];
 	fontSize: number;
@@ -360,8 +369,9 @@ export async function stampPages(bytes: Uint8Array, options: StampOptions): Prom
 
 	const lines = (options.lines ?? []).filter((line) => line.template.trim().length > 0);
 	const images = options.images ?? [];
-	if (lines.length === 0 && images.length === 0) {
-		throw new PdfOpError("Add some text or an image to stamp.");
+	const backgroundColors = options.backgroundColors ?? [];
+	if (lines.length === 0 && images.length === 0 && backgroundColors.length === 0) {
+		throw new PdfOpError("Add some text, an image or a background colour to stamp.");
 	}
 
 	checkNumber(options.fontSize, "Font size", 6, 72);
@@ -377,6 +387,17 @@ export async function stampPages(bytes: Uint8Array, options: StampOptions): Prom
 		}
 		checkAngle(line.angle, "The text angle");
 		checkOpacity(line.opacity, "The text opacity");
+	}
+
+	for (const background of backgroundColors) {
+		if (
+			!Array.isArray(background.color) ||
+			background.color.length !== 3 ||
+			background.color.some((channel) => !Number.isFinite(channel) || channel < 0 || channel > 1)
+		) {
+			throw new PdfOpError("The background colour must be three RGB values between 0 and 1.");
+		}
+		checkOpacity(background.opacity, "The background opacity");
 	}
 
 	for (const image of images) {
@@ -412,6 +433,18 @@ export async function stampPages(bytes: Uint8Array, options: StampOptions): Prom
 		// Backgrounds must be painted before text and foreground images. pdf-lib
 		// appends every draw, so the new stream is moved to the front afterwards.
 		let hasBackground = false;
+		for (const background of backgroundColors) {
+			const [red, green, blue] = background.color;
+			page.drawRectangle({
+				x: 0,
+				y: 0,
+				width: pageWidth,
+				height: pageHeight,
+				color: rgb(red, green, blue),
+				opacity: background.opacity ?? 1,
+			});
+			hasBackground = true;
+		}
 		for (let imageIndex = 0; imageIndex < images.length; imageIndex++) {
 			const image = images[imageIndex];
 			if (!image.background) continue;

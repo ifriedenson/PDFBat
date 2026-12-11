@@ -40,6 +40,8 @@ const XML_NAMESPACES = new Set([
 	"http://purl.org/dc/elements/1.1/",
 	"http://ns.adobe.com/xap/1.0/",
 	"http://ns.adobe.com/pdf/1.3/",
+	// XFDF's XML namespace identifier, not a network location.
+	"http://ns.adobe.com/xfdf/",
 ]);
 
 const NETWORK_APIS: Array<[string, RegExp]> = [
@@ -245,7 +247,7 @@ describe("Obsidian community-plugin packaging", () => {
 		const section = nextHeading >= 0 ? after.slice(0, nextHeading) : after;
 		const listed = [...section.matchAll(/^- \*\*(.+?)\*\*/gm)].map((match) => match[1]!);
 
-		expect(registered).toHaveLength(70);
+		expect(registered).toHaveLength(77);
 		expect(listed).toEqual(registered);
 	});
 });

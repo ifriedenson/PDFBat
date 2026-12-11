@@ -37,6 +37,8 @@ export interface StampPanelOptions {
 	/** Geometry of the first page, used for the placement preview. */
 	geometry: PageGeometry;
 	kind?: StampKind;
+	/** Start the image-watermark panel with a solid colour background enabled. */
+	solidBackground?: boolean;
 	templates?: StampPanelTemplates;
 	/** Last typed signature, kept in plugin data so it can be reused. */
 	savedSignature?: SavedSignature;
@@ -59,6 +61,13 @@ interface TextLineState {
 
 const PREVIEW_HEIGHT = 240;
 
+function hexToRgb(hex: string): [number, number, number] | null {
+	const match = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
+	if (!match) return null;
+	const value = Number.parseInt(match[1], 16);
+	return [((value >> 16) & 255) / 255, ((value >> 8) & 255) / 255, (value & 255) / 255];
+}
+
 /**
  * One panel for text stamps, page numbers, date lines, image stamps,
  * watermarks and visual signatures, with an approximate live preview.
@@ -68,6 +77,7 @@ export class StampPanelModal extends Modal {
 	private kind: StampKind;
 
 	private bodyEl!: HTMLElement;
+	private solidSection: HTMLElement | null = null;
 	private previewEl!: HTMLElement;
 	private confirmButton?: HTMLButtonElement;
 	private error = "";
@@ -99,6 +109,9 @@ export class StampPanelModal extends Modal {
 	private imageTile = false;
 	private imageBackground = false;
 	private imageGap = 24;
+	private solidBackground = false;
+	private solidColor = "#fff2b2";
+	private solidOpacity = 1;
 
 	private signatureMode: "typed" | "image" = "typed";
 	private signatureName = "";
@@ -118,6 +131,7 @@ export class StampPanelModal extends Modal {
 		super(app);
 		this.options = options;
 		this.kind = options.kind ?? "text";
+		this.solidBackground = options.solidBackground === true;
 		this.rangeTo = options.pageCount;
 
 		if (this.kind === "signature") {
@@ -148,7 +162,11 @@ export class StampPanelModal extends Modal {
 
 	override onOpen(): void {
 		this.modalEl.addClass("pdfbat-modal");
+		this.modalEl.addClass("pdfbat-modal-scroll");
 		this.titleEl.setText("Stamp, watermark or signature");
+
+		this.bodyEl = this.contentEl.createDiv({ cls: "pdfbat-modal-body pdfbat-form-body" });
+		this.render();
 
 		const footer = this.contentEl.createDiv({ cls: "pdfbat-footer" });
 		const cancel = footer.createEl("button", { text: "Cancel", cls: "pdfbat-button" });
@@ -161,9 +179,21 @@ export class StampPanelModal extends Modal {
 		});
 		this.confirmButton.type = "button";
 		this.confirmButton.onclick = () => this.submit();
+		this.updateConfirm();
+		if (this.solidBackground) {
+			window.requestAnimationFrame(() => this.revealSolid());
+		}
+	}
 
-		this.bodyEl = this.contentEl.createDiv({ cls: "pdfbat-form-body" });
-		this.render();
+	/** A solid-colour command opens on the colour controls, not above them. */
+	private revealSolid(): void {
+		if (!this.solidSection) return;
+		const top =
+			this.solidSection.getBoundingClientRect().top -
+			this.bodyEl.getBoundingClientRect().top +
+			this.bodyEl.scrollTop -
+			8;
+		this.bodyEl.scrollTop = Math.max(0, top);
 	}
 
 	override onClose(): void {
@@ -173,6 +203,10 @@ export class StampPanelModal extends Modal {
 
 	private render(): void {
 		this.bodyEl.empty();
+		this.bodyEl.toggleClass(
+			"pdfbat-solid-only",
+			this.kind === "image-watermark" && this.solidBackground && this.imageBytes === null,
+		);
 
 		createLabeledSelect(this.bodyEl, {
 			label: "Stamp type",
@@ -409,7 +443,9 @@ export class StampPanelModal extends Modal {
 	}
 
 	private renderImageWatermarkKind(): void {
-		const section = this.bodyEl.createDiv({ cls: "pdfbat-stamp-section" });
+		const section = this.bodyEl.createDiv({
+			cls: "pdfbat-stamp-section pdfbat-image-section",
+		});
 		section.createEl("h3", { cls: "pdfbat-order-heading", text: "Image watermark or background" });
 		section.createEl("p", {
 			text: "A PNG or JPEG drawn over the page as a watermark, or behind the page content as a background. Tiling repeats it across the page. The image is embedded in a new copy; the original is never changed.",
@@ -418,6 +454,52 @@ export class StampPanelModal extends Modal {
 
 		this.renderImagePicker(section);
 
+		const solid = section.createDiv({ cls: "pdfbat-stamp-section" });
+		this.solidSection = solid;
+		solid.createEl("h3", { cls: "pdfbat-order-heading", text: "Solid colour background" });
+		solid.createEl("p", {
+			text: "Fill every selected page with one colour behind the page content. This works with or without an image.",
+			cls: "pdfbat-muted",
+		});
+		createLabeledCheckbox(solid, {
+			label: "Add a solid colour background",
+			checked: this.solidBackground,
+			hint: "The colour paints first, so text and pictures stay on top",
+		}).onchange = (event) => {
+			this.solidBackground = (event.target as HTMLInputElement).checked;
+			this.render();
+		};
+
+		const solidGrid = solid.createDiv({ cls: "pdfbat-grid-fields" });
+		const solidColor = createLabeledInput(solidGrid, {
+			label: "Background colour",
+			value: this.solidColor,
+			placeholder: "#fff2b2",
+			hint: "Six-digit hex RGB, for example #fff2b2",
+		});
+		solidColor.disabled = !this.solidBackground;
+		solidColor.oninput = () => {
+			this.solidColor = solidColor.value;
+			this.refreshPreview();
+			this.updateConfirm();
+		};
+
+		const solidOpacity = createLabeledInput(solidGrid, {
+			label: "Background opacity (0 to 1)",
+			type: "number",
+			value: this.solidOpacity,
+			min: 0,
+			max: 1,
+			step: 0.05,
+		});
+		solidOpacity.disabled = !this.solidBackground;
+		solidOpacity.oninput = () => {
+			this.solidOpacity = Math.min(1, Math.max(0, Number(solidOpacity.value) || 0));
+			this.refreshPreview();
+		};
+
+		// Solid colour alone needs no image controls; they return as soon as an image is picked.
+		if (this.imageBytes !== null || !this.solidBackground) {
 		const grid = section.createDiv({ cls: "pdfbat-grid-fields" });
 		const width = createLabeledInput(grid, {
 			label: "Scale (width in pt)",
@@ -491,14 +573,15 @@ export class StampPanelModal extends Modal {
 			this.imageTile = (event.target as HTMLInputElement).checked;
 			this.refreshPreview();
 		};
-		createLabeledCheckbox(toggles, {
-			label: "Draw behind page content (background)",
-			checked: this.imageBackground,
-			hint: "The image paints first, so text and pictures stay on top",
-		}).onchange = (event) => {
-			this.imageBackground = (event.target as HTMLInputElement).checked;
-			this.refreshPreview();
-		};
+			createLabeledCheckbox(toggles, {
+				label: "Draw behind page content (background)",
+				checked: this.imageBackground,
+				hint: "The image paints first, so text and pictures stay on top",
+			}).onchange = (event) => {
+				this.imageBackground = (event.target as HTMLInputElement).checked;
+				this.refreshPreview();
+			};
+		}
 	}
 
 	private renderTypedSignature(section: HTMLElement): void {
@@ -847,6 +930,15 @@ export class StampPanelModal extends Modal {
 		frame.setAttribute("role", "img");
 		frame.setAttribute("aria-label", "Placement preview");
 
+		if (this.kind === "image-watermark" && this.solidBackground) {
+			const rgb = hexToRgb(this.solidColor);
+			const fill = frame.createDiv({ cls: "pdfbat-preview-fill" });
+			fill.style.background = rgb
+				? `rgb(${rgb.map((channel) => Math.round(channel * 255)).join(",")})`
+				: this.solidColor;
+			fill.style.opacity = String(this.solidOpacity);
+		}
+
 					const place = (box: StampBox, node: HTMLElement) => {
 				node.style.left = `${(box.x + box.width / 2) * scale}px`;
 			node.style.top = `${(visual.height - (box.y + box.height / 2)) * scale}px`;
@@ -935,7 +1027,7 @@ export class StampPanelModal extends Modal {
 						image.style.left = `${x * scale}px`;
 						image.style.top = `${(visual.height - y - height) * scale}px`;
 						image.style.transform = `rotate(${-this.imageAngle}deg)`;
-						image.style.zIndex = this.imageBackground ? "0" : "2";
+						image.addClass(this.imageBackground ? "pdfbat-preview-behind" : "pdfbat-preview-front");
 						frame.appendChild(image);
 					}
 				}
@@ -957,12 +1049,13 @@ export class StampPanelModal extends Modal {
 			image.style.width = `${box.width * scale}px`;
 			image.style.height = `${box.height * scale}px`;
 			image.style.opacity = String(this.imageOpacity);
-			image.style.zIndex = this.imageBackground ? "0" : "2";
+			image.addClass(this.imageBackground ? "pdfbat-preview-behind" : "pdfbat-preview-front");
 			place(box, image);
 			return;
 		}
 
 		if (!this.imageUrl) {
+			if (this.kind === "image-watermark" && this.solidBackground) return;
 			frame.createDiv({ cls: "pdfbat-preview-empty", text: "Choose an image to see it here" });
 			return;
 		}
@@ -1029,7 +1122,9 @@ export class StampPanelModal extends Modal {
 			return this.lines.some((line) => line.template.trim().length > 0);
 		}
 		if (this.kind === "watermark") return this.watermarkText.trim().length > 0;
-		if (this.kind === "image-watermark") return this.imageBytes !== null;
+		if (this.kind === "image-watermark") {
+			return this.imageBytes !== null || (this.solidBackground && hexToRgb(this.solidColor) !== null);
+		}
 		if (this.kind === "signature" && this.signatureMode === "typed") {
 			return this.signatureName.trim().length > 0;
 		}
@@ -1049,12 +1144,19 @@ export class StampPanelModal extends Modal {
 			return;
 		}
 
+		if (this.kind === "image-watermark" && this.solidBackground && hexToRgb(this.solidColor) === null) {
+			this.error = "Use a six-digit hex colour for the background, for example #fff2b2.";
+			this.render();
+			return;
+		}
+
 		if (!this.canSubmit()) {
 			this.error =
-				this.kind === "image" ||
-				this.kind === "image-watermark" ||
-				(this.kind === "signature" && this.signatureMode === "image")
-					? "Choose an image first."
+				this.kind === "image-watermark"
+					? "Choose an image or turn on a solid colour background first."
+					: this.kind === "image" ||
+						(this.kind === "signature" && this.signatureMode === "image")
+						? "Choose an image first."
 					: this.kind === "signature"
 						? "Type the name to sign first."
 						: "Add some text first.";
@@ -1107,22 +1209,30 @@ export class StampPanelModal extends Modal {
 			});
 		} else if (this.kind === "image-watermark") {
 			const image = this.imageBytes;
-			if (!image) return;
+			const background = this.solidBackground ? hexToRgb(this.solidColor) : null;
+			if (!image && !background) return;
 			this.options.onSubmit({
 				...base,
-				images: [
-					{
-						bytes: image,
-						type: this.imageType,
-						width: this.imageWidth,
-						position: this.imagePosition,
-						opacity: this.imageOpacity,
-						angle: this.imageAngle,
-						tile: this.imageTile,
-						background: this.imageBackground,
-						gap: this.imageGap,
-					},
-				],
+				...(background
+					? { backgroundColors: [{ color: background, opacity: this.solidOpacity }] }
+					: {}),
+				...(image
+					? {
+							images: [
+								{
+									bytes: image,
+									type: this.imageType,
+									width: this.imageWidth,
+									position: this.imagePosition,
+									opacity: this.imageOpacity,
+									angle: this.imageAngle,
+									tile: this.imageTile,
+									background: this.imageBackground,
+									gap: this.imageGap,
+								},
+							],
+						}
+						: {}),
 			});
 		} else {
 			const image = this.imageBytes;

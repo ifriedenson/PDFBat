@@ -22,6 +22,8 @@ export interface ReaderModalOptions {
 	bytes: Uint8Array;
 	/** 1-based page to show first. */
 	page?: number;
+	/** Open the comment thread list for this file. */
+	onComments?: () => void;
 }
 
 interface TileState {
@@ -154,6 +156,10 @@ export class ReaderModal extends Modal {
 		});
 		this.invertButton.setAttribute("aria-pressed", "false");
 		this.invertButton.setAttribute("title", "Invert the page colours (off by default)");
+
+		if (this.options.onComments) {
+			this.button(bar, "Comments", "Show comment threads", this.options.onComments);
+		}
 
 		this.button(bar, "Limits", "Show the rendering limits", () => {
 			new ReaderLimitsModal(this.app).open();

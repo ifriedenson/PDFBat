@@ -39,9 +39,16 @@ export type PanelActionId =
 	| "sign-digital"
 	| "verify-signatures"
 	| "form-fill"
+	| "form-reset"
+	| "export-xfdf"
+	| "import-xfdf"
+	| "export-fdf"
+	| "import-fdf"
+	| "comment-threads"
 	| "sign"
 	| "watermark"
 	| "image-watermark"
+	| "color-background"
 	| "metadata"
 	| "compress"
 	| "redact"
@@ -138,10 +145,16 @@ export const PANEL_ACTION_GROUPS: PanelActionGroup[] = [
 	{
 		title: "Finish",
 					actions: [
-			{ id: "form-fill", label: "Fill form", description: "Fill AcroForm fields" },
+			{ id: "form-fill", label: "Fill form", description: "Fill AcroForm fields with live calculations" },
+			{ id: "form-reset", label: "Reset form", description: "Restore every field to its default value" },
+			{ id: "export-xfdf", label: "Export XFDF", description: "Write annotations and form values as XFDF" },
+			{ id: "import-xfdf", label: "Import XFDF", description: "Read annotations and form values from XFDF" },
+			{ id: "export-fdf", label: "Export FDF", description: "Write form values as FDF" },
+			{ id: "import-fdf", label: "Import FDF", description: "Read form values from FDF" },
 			{ id: "sign", label: "Sign", description: "Add a typed or image signature" },
 			{ id: "watermark", label: "Stamp or watermark", description: "Add a stamp or watermark" },
 			{ id: "image-watermark", label: "Image watermark", description: "Tile or place a picture as a watermark or background" },
+			{ id: "color-background", label: "Solid background", description: "Paint one colour behind every selected page" },
 			{ id: "metadata", label: "Edit metadata", description: "Change the document's title and author" },
 			{ id: "compress", label: "Reduce size", description: "Re-encode images and drop unused objects" },
 		],
@@ -163,6 +176,7 @@ export const PANEL_ACTION_GROUPS: PanelActionGroup[] = [
 		actions: [
 			{ id: "ink", label: "Draw on a page", description: "Pen, highlighter, shapes and an eraser" },
 			{ id: "text-edit", label: "Edit text in place", description: "Rewrite one line where the font allows it" },
+			{ id: "comment-threads", label: "Comment threads", description: "Reply to comments and set open, resolved or rejected" },
 			{ id: "comments", label: "Browse comments", description: "Every PDF's comments, filtered and exported" },
 			{ id: "annotation-tools", label: "Annotation tools", description: "Duplicate, layer and restyle annotations" },
 			{ id: "form-builder", label: "Form fields", description: "Create fields and rename or reorder them" },

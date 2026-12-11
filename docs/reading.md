@@ -18,6 +18,8 @@ pdf.js on a dark chrome around the page; the page itself stays white unless you 
   inverted unless **Invert page** is pressed; that button is off by default.
 - Arrow keys page through spreads, `+` and `-` zoom, `0` fits the page, and Escape
   closes the view.
+- **Comments** opens the comment thread list for this PDF. A thread's **Jump to page**
+  moves the reader to that page.
 - **Limits** opens the same list as Settings → PDFBat → Rendering limits. It is the
   contract below in the place where the reading happens.
 
@@ -25,6 +27,23 @@ Tests: `tests/reader-layout.test.ts` (facing pairs, fit scales, zoom clamp, tile
 and visibility), `tests/reader-text.test.ts` (Arabic text extraction, rotated text,
 stated limits) and `tests/reader-rendering.test.ts` (vertical CJK, COLR/CPAL, CBDT/CBLC
 and sbix fonts, plus every checked soft-mask, transfer, blend and clipping case).
+
+## What is closed in 0.29.0
+
+**Comment threads.** `pdfbat-comment-threads` reads annotations and replies, shows author
+and date, and sets open, resolved or rejected. Replies use `/IRT` and `/RT /Reply`;
+status uses `/State` and `/StateModel`. The reader has a **Comments** button.
+
+**Annotation and form interchange.** XFDF export and import covers annotations and form
+values, including reply links and review state. FDF covers form values. Nothing from the
+file is executed.
+
+**Form reset and calculations.** `/DV` defaults are restored for every field type.
+SUM, AVG, PRD, MIN, MAX and safe field arithmetic run on load and after each edit. Other
+scripts are skipped.
+
+**Solid colour background.** `pdfbat-color-background` paints one colour behind the
+selected pages, with opacity.
 
 ## What is closed in 0.28.0
 

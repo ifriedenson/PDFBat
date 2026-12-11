@@ -20,6 +20,11 @@ import {
 	flattenForm as flattenFormPdf,
 	readFormFields,
 } from "./pdf/forms";
+import { readFormCalculations } from "./pdf/form-calc";
+import { resetForm } from "./pdf/form-reset";
+import { exportFdf, importFdf } from "./pdf/fdf";
+import { exportXfdf, importXfdf } from "./pdf/xfdf";
+import { readCommentThreads } from "./pdf/comment-threads";
 import { StampOptions, pageGeometry, stampPages, todayISO } from "./pdf/stamp";
 import { cropPages } from "./pdf/crop";
 import {
@@ -79,7 +84,8 @@ import { DocumentActionsModal } from "./ui/DocumentActionsModal";
 import { LayersModal } from "./ui/LayersModal";
 import { PortfolioModal } from "./ui/PortfolioModal";
 import { SplitModal, SplitValues } from "./ui/SplitModal";
-import { FormAction, FormModal } from "./ui/FormModal";
+import { FormAction, FormDataFormat, FormModal } from "./ui/FormModal";
+import { CommentThreadsModal } from "./ui/CommentThreadsModal";
 import {
 	SavedSignature,
 	StampKind,
@@ -376,6 +382,36 @@ export default class PdfBatPlugin extends Plugin {
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.flattenFormFields(file)),
 		});
 		this.addCommand({
+			id: "pdfbat-form-reset",
+			name: "Reset form fields to defaults",
+			callback: () => void this.withPdf(this.activePdf(), (file) => this.resetFormFields(file)),
+		});
+		this.addCommand({
+			id: "pdfbat-export-xfdf",
+			name: "Export annotations and form data to XFDF",
+			callback: () => void this.withPdf(this.activePdf(), (file) => this.exportXfdfFile(file)),
+		});
+		this.addCommand({
+			id: "pdfbat-import-xfdf",
+			name: "Import annotations and form data from XFDF",
+			callback: () => void this.withPdf(this.activePdf(), (file) => this.importXfdfFile(file)),
+		});
+		this.addCommand({
+			id: "pdfbat-export-fdf",
+			name: "Export form data to FDF",
+			callback: () => void this.withPdf(this.activePdf(), (file) => this.exportFdfFile(file)),
+		});
+		this.addCommand({
+			id: "pdfbat-import-fdf",
+			name: "Import form data from FDF",
+			callback: () => void this.withPdf(this.activePdf(), (file) => this.importFdfFile(file)),
+		});
+		this.addCommand({
+			id: "pdfbat-comment-threads",
+			name: "Open comment threads",
+			callback: () => void this.withPdf(this.activePdf(), (file) => this.openCommentThreads(file)),
+		});
+		this.addCommand({
 			id: "pdfbat-xfa",
 			name: "Read XFA form data",
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.readXfa(file)),
@@ -407,6 +443,14 @@ export default class PdfBatPlugin extends Plugin {
 			callback: () =>
 				void this.withPdf(this.activePdf(), (file) =>
 					this.openStampPanel(file, { kind: "image-watermark" }),
+				),
+		});
+		this.addCommand({
+			id: "pdfbat-color-background",
+			name: "Add a solid colour page background",
+			callback: () =>
+				void this.withPdf(this.activePdf(), (file) =>
+					this.openStampPanel(file, { kind: "image-watermark", solidBackground: true }),
 				),
 		});
 		this.addCommand({
@@ -674,6 +718,11 @@ export default class PdfBatPlugin extends Plugin {
 				const contentItems: [string, () => void][] = [
 					["Fill form fields\u2026", () => void this.fillFormFields(file)],
 					["Flatten form fields", () => void this.flattenFormFields(file)],
+					["Reset form fields to defaults", () => void this.resetFormFields(file)],
+					["Export annotations and form data to XFDF\u2026", () => void this.exportXfdfFile(file)],
+					["Import annotations and form data from XFDF\u2026", () => void this.importXfdfFile(file)],
+					["Export form data to FDF\u2026", () => void this.exportFdfFile(file)],
+					["Import form data from FDF\u2026", () => void this.importFdfFile(file)],
 					["Add page numbers\u2026", () => void this.pageNumbers(file)],
 					["Add header or footer\u2026", () => void this.headerFooter(file)],
 					["Add a date stamp\u2026", () => void this.dateStamp(file)],
@@ -681,6 +730,7 @@ export default class PdfBatPlugin extends Plugin {
 						() => void this.openStampPanel(file, { kind: "image" }),
 					],
 					["Add an image watermark or background\u2026", () => void this.openStampPanel(file, { kind: "image-watermark" })],
+					["Add a solid colour page background\u2026", () => void this.openStampPanel(file, { kind: "image-watermark", solidBackground: true })],
 					["Sign a PDF\u2026", () => void this.openStampPanel(file, { kind: "signature" })],
 					["Highlight or annotate\u2026", () => void this.annotate(file)],
 					["Extract outline to a note\u2026", () => void this.extractOutline(file)],
@@ -706,6 +756,7 @@ export default class PdfBatPlugin extends Plugin {
 					["Edit text in place\u2026", () => void this.editText(file)],
 					["Duplicate, layer and restyle annotations\u2026", () => void this.openAnnotationTools(file)],
 					["Create and arrange form fields\u2026", () => void this.openFormBuilder(file)],
+					["Open comment threads\u2026", () => void this.openCommentThreads(file)],
 					["Add or edit links\u2026", () => void this.openLinks(file)],
 				];
 				for (const [title, onClick] of pageItems) {
@@ -807,14 +858,19 @@ export default class PdfBatPlugin extends Plugin {
 		return source;
 	}
 
-	async openReader(file: TFile | null = this.activePdf()): Promise<void> {
+	async openReader(file: TFile | null = this.activePdf(), page = 1): Promise<void> {
 		if (!file) {
 			new Notice("PDFBat: open a PDF first.");
 			return;
 		}
 		try {
 			const bytes = new Uint8Array(await this.app.vault.readBinary(file));
-			new ReaderModal(this.app, { file, bytes }).open();
+			new ReaderModal(this.app, {
+				file,
+				bytes,
+				page,
+				onComments: () => void this.openCommentThreads(file),
+			}).open();
 		} catch (error) {
 			this.fail(error);
 		}
@@ -1767,11 +1823,19 @@ export default class PdfBatPlugin extends Plugin {
 				return;
 			}
 			const pageCount = await countPages(bytes);
+			const calculations = await readFormCalculations(bytes, {
+				includeReadOnly: true,
+				ignoreUnsupported: true,
+			}).catch(() => []);
 			new FormModal(this.app, {
 				fileName: file.name,
 				pageCount,
 				fields,
+				calculations,
 				onSubmit: (action, values) => void this.submitForm(file, bytes, action, values),
+				onReset: () => void this.resetFormFields(file),
+				onImport: (format) => void this.importFormData(file, format),
+				onExport: (format) => void this.exportFormData(file, format),
 			}).open();
 		} catch (error) {
 			this.fail(error);
@@ -1788,12 +1852,125 @@ export default class PdfBatPlugin extends Plugin {
 			const output =
 				action === "flatten"
 					? await flattenFormPdf(bytes, values)
-					: await fillFormPdf(bytes, values);
+					: await fillFormPdf(bytes, values, { fillReadOnly: true });
 			const label = action === "flatten" ? "flattened" : "filled";
 			const saved = await this.saveEdit(
 			file, label, output);
 			new Notice(`PDFBat: created ${saved.name}`);
 			await this.open(saved);
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async resetFormFields(file: TFile): Promise<void> {
+		try {
+			const bytes = await this.bytes(file);
+			const output = await resetForm(bytes);
+			const saved = await this.saveEdit(file, "reset form", output);
+			new Notice(`PDFBat: reset the form fields to their defaults in ${saved.name}`);
+			await this.open(saved);
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async exportXfdfFile(file: TFile): Promise<void> {
+		try {
+			const xml = await exportXfdf(await this.bytes(file));
+			const saved = await this.saveTextNextTo(
+				this.folderOf(file),
+				file.basename,
+				"annotations and form data",
+				"xfdf",
+				xml,
+			);
+			new Notice(`PDFBat: wrote ${saved.name}`);
+			await this.open(saved);
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async exportFdfFile(file: TFile): Promise<void> {
+		try {
+			const fdf = await exportFdf(await this.bytes(file));
+			const saved = await this.saveTextNextTo(
+				this.folderOf(file),
+				file.basename,
+				"form data",
+				"fdf",
+				fdf,
+			);
+			new Notice(`PDFBat: wrote ${saved.name}`);
+			await this.open(saved);
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async importXfdfFile(file: TFile): Promise<void> {
+		await this.importFormData(file, "xfdf");
+	}
+
+	private async importFdfFile(file: TFile): Promise<void> {
+		await this.importFormData(file, "fdf");
+	}
+
+	private async importFormData(file: TFile, format: FormDataFormat): Promise<void> {
+		const files = this.textFiles([format]);
+		if (files.length === 0) {
+			new Notice(`PDFBat: there are no .${format} files in this vault.`);
+			return;
+		}
+		new FilePickerModal(this.app, {
+			title: format === "xfdf" ? "Import XFDF data" : "Import FDF data",
+			description: `Pick the .${format} file. A new PDF copy is written; the source PDF and the data file are never changed.`,
+			files,
+			multi: false,
+			confirmLabel: "Import",
+			onSubmit: (chosen) => void this.runImportFormData(file, chosen[0], format),
+		}).open();
+	}
+
+	private async runImportFormData(
+		file: TFile,
+		dataFile: TFile | undefined,
+		format: FormDataFormat,
+	): Promise<void> {
+		if (!dataFile) return;
+		try {
+			const bytes = await this.bytes(file);
+			const text = await this.app.vault.read(dataFile);
+			const output =
+				format === "xfdf" ? await importXfdf(bytes, text) : await importFdf(bytes, text);
+			const saved = await this.saveEdit(file, `imported ${format.toUpperCase()}`, output);
+			new Notice(`PDFBat: imported ${dataFile.name} into ${saved.name}`);
+			await this.open(saved);
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async exportFormData(file: TFile, format: FormDataFormat): Promise<void> {
+		if (format === "xfdf") await this.exportXfdfFile(file);
+		else await this.exportFdfFile(file);
+	}
+
+	private async openCommentThreads(file: TFile): Promise<void> {
+		try {
+			const bytes = await this.bytes(file);
+			const threads = await readCommentThreads(bytes);
+			const modal = new CommentThreadsModal(this.app, {
+				fileName: file.name,
+				bytes,
+				onJump: (page) => void this.openReader(file, page),
+				onPersist: async (next, label) => {
+					await this.saveEdit(file, label, next);
+				},
+			});
+			modal.open();
+			if (threads.length === 0) new Notice("PDFBat: this PDF has no comments yet.");
 		} catch (error) {
 			this.fail(error);
 		}
@@ -1824,7 +2001,11 @@ export default class PdfBatPlugin extends Plugin {
 
 	private async openStampPanel(
 		file: TFile,
-		preset: { kind?: StampKind; templates?: StampPanelTemplates } = {},
+		preset: {
+			kind?: StampKind;
+			templates?: StampPanelTemplates;
+			solidBackground?: boolean;
+		} = {},
 	): Promise<void> {
 		try {
 			const bytes = await this.bytes(file);
@@ -1839,6 +2020,7 @@ export default class PdfBatPlugin extends Plugin {
 				pageCount,
 				geometry,
 				kind: preset.kind,
+				solidBackground: preset.solidBackground,
 				templates: preset.templates,
 				savedSignature:
 					preset.kind === "signature" ? (this.savedSignature ?? undefined) : undefined,
@@ -2416,6 +2598,24 @@ export default class PdfBatPlugin extends Plugin {
 			case "form-fill":
 				void this.fillFormFields(file);
 				break;
+			case "form-reset":
+				void this.resetFormFields(file);
+				break;
+			case "export-xfdf":
+				void this.exportXfdfFile(file);
+				break;
+			case "import-xfdf":
+				void this.importXfdfFile(file);
+				break;
+			case "export-fdf":
+				void this.exportFdfFile(file);
+				break;
+			case "import-fdf":
+				void this.importFdfFile(file);
+				break;
+			case "comment-threads":
+				void this.openCommentThreads(file);
+				break;
 			case "sign":
 				void this.openStampPanel(file, { kind: "signature" });
 				break;
@@ -2424,6 +2624,9 @@ export default class PdfBatPlugin extends Plugin {
 				break;
 			case "image-watermark":
 				void this.openStampPanel(file, { kind: "image-watermark" });
+				break;
+			case "color-background":
+				void this.openStampPanel(file, { kind: "image-watermark", solidBackground: true });
 				break;
 			case "metadata":
 				void this.editMetadata(file);

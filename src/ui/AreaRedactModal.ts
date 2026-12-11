@@ -55,8 +55,9 @@ export class AreaRedactModal extends Modal {
 		this.warningEl = this.contentEl.createDiv({ cls: "pdfbat-note" });
 		this.warningEl.setAttribute("role", "status");
 
-		this.pageEl = this.contentEl.createEl("canvas", { cls: "pdfbat-ink-page" });
-		this.overlayEl = this.contentEl.createEl("canvas", { cls: "pdfbat-ink-overlay" });
+		const stage = this.contentEl.createDiv({ cls: "pdfbat-ink-stage" });
+		this.pageEl = stage.createEl("canvas", { cls: "pdfbat-ink-page" });
+		this.overlayEl = stage.createEl("canvas", { cls: "pdfbat-ink-overlay" });
 		this.overlayEl.setAttribute("aria-label", "Drag a redaction box");
 		this.overlayEl.setAttribute("role", "img");
 
