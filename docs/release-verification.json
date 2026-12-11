@@ -1,34 +1,26 @@
 {
   "repository": "ifriedenson/PDFBat",
-  "tag": "0.29.0",
+  "tag": "0.30.0",
   "draft": false,
   "assets": [
     {
       "name": "main.js",
-      "size": 3743661
+      "size": 3766414
     },
     {
       "name": "manifest.json",
       "size": 370
     },
     {
-      "name": "pdfbat-font-assets.zip",
-      "size": 1540447
-    },
-    {
-      "name": "pdfbat-ocr-assets.zip",
-      "size": 9409590
-    },
-    {
       "name": "SHA256SUMS",
-      "size": 408
+      "size": 231
     },
     {
       "name": "styles.css",
-      "size": 25558
+      "size": 26304
     }
   ],
   "unexpectedAssets": [],
   "problems": [],
-  "runUrl": "https://github.com/ifriedenson/PDFBat/actions/runs/48721564933"
+  "runUrl": "https://github.com/ifriedenson/PDFBat/actions/runs/48741464029"
 }
