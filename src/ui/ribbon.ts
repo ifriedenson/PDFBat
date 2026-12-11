@@ -61,6 +61,11 @@ export const RIBBON_GROUPS: RibbonGroup[] = [
 				label: "Insert pages from another PDF",
 				target: "insert",
 			},
+			{
+				commandId: "pdfbat-replace-pages",
+				label: "Replace pages from another PDF",
+				target: "replace-pages",
+			},
 		],
 	},
 	{
@@ -114,10 +119,12 @@ export const RIBBON_GROUPS: RibbonGroup[] = [
 		items: [
 			{ commandId: "pdfbat-form-fill", label: "Fill form fields", target: "form-fill" },
 			{ commandId: "pdfbat-sign", label: "Sign a PDF", target: "sign" },
+			{ commandId: "pdfbat-image-watermark", label: "Add an image watermark or background", target: "image-watermark" },
 			{ commandId: "pdfbat-compress", label: "Reduce PDF size", target: "compress" },
 			{ commandId: "pdfbat-metadata", label: "Edit document metadata", target: "metadata" },
 			{ commandId: "pdfbat-properties", label: "Document properties and view", target: "properties" },
 			{ commandId: "pdfbat-redact", label: "Redact text", target: "redact" },
+			{ commandId: "pdfbat-redact-area", label: "Redact an area or picture", target: "redact-area" },
 			{ commandId: "pdfbat-protect", label: "Protect with a password", target: "protect" },
 			{ commandId: "pdfbat-page-labels", label: "Edit page labels", target: "page-labels" },
 			{ commandId: "pdfbat-outline-edit", label: "Edit bookmarks", target: "outline-edit" },

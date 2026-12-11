@@ -142,6 +142,8 @@ import { extractPdfImages } from "./pdf/extract-images";
 import { PdfMetadata, readPdfMetadata, writePdfMetadata } from "./pdf/metadata";
 import { reducePdfSize } from "./pdf/compress";
 import { RedactionOptions, RedactionTarget, redactText } from "./pdf/redact";
+import { AreaRedactionTarget, redactArea } from "./pdf/area-redact";
+import { replacePages } from "./pdf/replace-pages";
 import { ProtectOptions, protectPdf, readProtection } from "./pdf/encrypt";
 import {
 	readPageLabelRanges,
@@ -194,6 +196,8 @@ import { ExtractImagesModal, ExtractImagesValues } from "./ui/ExtractImagesModal
 import { MetadataModal } from "./ui/MetadataModal";
 import { CompressModal, CompressValues } from "./ui/CompressModal";
 import { RedactModal } from "./ui/RedactModal";
+import { AreaRedactModal } from "./ui/AreaRedactModal";
+import { ReplacePagesModal } from "./ui/ReplacePagesModal";
 import { ProtectModal } from "./ui/ProtectModal";
 import { PageLabelsModal } from "./ui/PageLabelsModal";
 import { OutlineEditorModal } from "./ui/OutlineEditorModal";
@@ -313,6 +317,11 @@ export default class PdfBatPlugin extends Plugin {
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.insert(file)),
 		});
 		this.addCommand({
+			id: "pdfbat-replace-pages",
+			name: "Replace pages from another PDF",
+			callback: () => void this.withPdf(this.activePdf(), (file) => this.replacePagesIn(file)),
+		});
+		this.addCommand({
 			id: "pdfbat-sign",
 			name: "Sign a PDF",
 			callback: () =>
@@ -391,6 +400,14 @@ export default class PdfBatPlugin extends Plugin {
 			name: "Add a stamp, watermark or signature",
 			callback: () =>
 				void this.withPdf(this.activePdf(), (file) => this.openStampPanel(file, { kind: "image" })),
+		});
+		this.addCommand({
+			id: "pdfbat-image-watermark",
+			name: "Add an image watermark or page background",
+			callback: () =>
+				void this.withPdf(this.activePdf(), (file) =>
+					this.openStampPanel(file, { kind: "image-watermark" }),
+				),
 		});
 		this.addCommand({
 			id: "pdfbat-extract-text",
@@ -539,6 +556,11 @@ export default class PdfBatPlugin extends Plugin {
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.redact(file)),
 		});
 		this.addCommand({
+			id: "pdfbat-redact-area",
+			name: "Redact an area or picture",
+			callback: () => void this.withPdf(this.activePdf(), (file) => this.redactArea(file)),
+		});
+		this.addCommand({
 			id: "pdfbat-protect",
 			name: "Protect with a password",
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.protect(file)),
@@ -645,6 +667,7 @@ export default class PdfBatPlugin extends Plugin {
 					["Rotate pages\u2026", () => void this.rotate(file)],
 					["Delete pages\u2026", () => void this.deletePagesIn(file)],
 					["Insert pages from another PDF\u2026", () => void this.insert(file)],
+					["Replace pages from another PDF\u2026", () => void this.replacePagesIn(file)],
 					["Crop pages\u2026", () => void this.crop(file)],
 					["Resize pages\u2026", () => void this.resize(file)],
 				];
@@ -657,6 +680,7 @@ export default class PdfBatPlugin extends Plugin {
 										["Add a stamp, watermark or signature\u2026",
 						() => void this.openStampPanel(file, { kind: "image" }),
 					],
+					["Add an image watermark or background\u2026", () => void this.openStampPanel(file, { kind: "image-watermark" })],
 					["Sign a PDF\u2026", () => void this.openStampPanel(file, { kind: "signature" })],
 					["Highlight or annotate\u2026", () => void this.annotate(file)],
 					["Extract outline to a note\u2026", () => void this.extractOutline(file)],
@@ -673,6 +697,7 @@ export default class PdfBatPlugin extends Plugin {
 					["Document properties and view\u2026", () => void this.editProperties(file)],
 					["Reduce file size\u2026", () => void this.reduceSize(file)],
 					["Redact text\u2026", () => void this.redact(file)],
+					["Redact an area or picture\u2026", () => void this.redactArea(file)],
 					["Protect with a password\u2026", () => void this.protect(file)],
 					["Edit page labels\u2026", () => void this.editPageLabels(file)],
 					["Edit bookmarks\u2026", () => void this.editBookmarks(file)],
@@ -1668,6 +1693,55 @@ export default class PdfBatPlugin extends Plugin {
 		}
 	}
 
+	private async replacePagesIn(file: TFile): Promise<void> {
+		const candidates = this.pdfFiles().filter((candidate) => candidate.path !== file.path);
+		if (candidates.length === 0) {
+			new Notice("PDFBat: there is no other PDF in the vault to replace pages from.");
+			return;
+		}
+		try {
+			const pageCount = await countPages(await this.bytes(file));
+			new ReplacePagesModal(this.app, {
+				fileName: file.name,
+				pageCount,
+				sourceFiles: candidates,
+				onSubmit: (source, sourcePages, start, end) =>
+					void this.runReplacePages(file, source, sourcePages, start, end),
+			}).open();
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async runReplacePages(
+		target: TFile,
+		source: TFile,
+		sourcePages: number[],
+		start: number,
+		end: number,
+	): Promise<void> {
+		try {
+			new Notice("PDFBat: replacing pages and repairing links, fields and labels\u2026", 6000);
+			const targetBytes = await this.bytes(target);
+			const sourceBytes = await this.bytes(source);
+			const result = await replacePages(targetBytes, sourceBytes, { start, end, sourcePages });
+			const saved = await this.saveEdit(
+				target,
+				`replaced pages ${start + 1}-${end + 1} with ${sourcePages.length} page${
+					sourcePages.length === 1 ? "" : "s"
+				} from ${source.basename}`,
+				result.bytes,
+			);
+			new Notice(
+				`PDFBat: replaced ${result.replaced} page${result.replaced === 1 ? "" : "s"} with ${result.inserted} from ${source.name}. Repaired ${result.linksRepaired} link${result.linksRepaired === 1 ? "" : "s"}, ${result.destinationsRepaired} destination${result.destinationsRepaired === 1 ? "" : "s"} and ${result.fieldsRebuilt} form field${result.fieldsRebuilt === 1 ? "" : "s"}; adjusted ${result.labelsAdjusted} label range${result.labelsAdjusted === 1 ? "" : "s"}. Created ${saved.name}.`,
+				12000,
+			);
+			await this.open(saved);
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
 	private async readXfa(file: TFile): Promise<void> {
 		try {
 			const bytes = await this.bytes(file);
@@ -2243,6 +2317,9 @@ export default class PdfBatPlugin extends Plugin {
 			case "insert":
 				void this.insert(file);
 				break;
+			case "replace-pages":
+				void this.replacePagesIn(file);
+				break;
 			case "delete":
 				void this.deletePagesIn(file);
 				break;
@@ -2345,6 +2422,9 @@ export default class PdfBatPlugin extends Plugin {
 			case "watermark":
 				void this.openStampPanel(file, { kind: "image" });
 				break;
+			case "image-watermark":
+				void this.openStampPanel(file, { kind: "image-watermark" });
+				break;
 			case "metadata":
 				void this.editMetadata(file);
 				break;
@@ -2353,6 +2433,9 @@ export default class PdfBatPlugin extends Plugin {
 				break;
 			case "redact":
 				void this.redact(file);
+				break;
+			case "redact-area":
+				void this.redactArea(file);
 				break;
 			case "protect":
 				void this.protect(file);
@@ -3802,6 +3885,45 @@ export default class PdfBatPlugin extends Plugin {
 				pages,
 				onSubmit: (targets, options) => void this.runRedact(file, bytes, targets, options),
 			}).open();
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async redactArea(file: TFile): Promise<void> {
+		try {
+			const bytes = await this.bytes(file);
+			const pageCount = await countPages(bytes);
+			new AreaRedactModal(this.app, {
+				fileName: file.name,
+				pageCount,
+				bytes,
+				onSubmit: (targets) => void this.runAreaRedact(file, bytes, targets),
+			}).open();
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async runAreaRedact(
+		file: TFile,
+		bytes: Uint8Array,
+		targets: AreaRedactionTarget[],
+	): Promise<void> {
+		try {
+			new Notice("PDFBat: removing text, paths and pictures in the boxes\u2026", 6000);
+			const result = await redactArea(bytes, targets);
+			const saved = await this.saveNextTo(
+				this.folderOf(file),
+				file.basename,
+				"redacted",
+				result.bytes,
+			);
+			new Notice(
+				`PDFBat: removed ${result.removedText} text run${result.removedText === 1 ? "" : "s"}, ${result.removedImages} picture${result.removedImages === 1 ? "" : "s"} and ${result.removedPaths} path${result.removedPaths === 1 ? "" : "s"} on page${result.pages.length === 1 ? "" : "s"} ${result.pages.join(", ")}. Created ${saved.name}.`,
+				12000,
+			);
+			await this.open(saved);
 		} catch (error) {
 			this.fail(error);
 		}

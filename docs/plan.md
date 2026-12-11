@@ -22,8 +22,9 @@ OCR installer described under row 53, without changing any verdict or adding a p
 row. 0.22.1 fixes the shipped bundle's pdf.js initialization and changes no verdict.
 0.23.0 adds a chosen FreeText size and real Stamp annotations, again without changing a
 verdict. 0.26.0 closes bitmap colour fonts. 0.27.0 adds Resize pages and widens the
-checked transparency fixtures. A boundary row is never described as complete in the UI or
-the README.
+checked transparency fixtures. 0.28.0 adds area and image redaction, replace pages, and
+image watermarks and backgrounds. A boundary row is never described as complete in the UI
+or the README.
 
 ## Tier 1 - Page operations
 

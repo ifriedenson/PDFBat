@@ -1,4 +1,4 @@
-import { StandardFonts, degrees, rgb } from "pdf-lib";
+import { PDFArray, PDFImage, PDFPage, StandardFonts, degrees, rgb } from "pdf-lib";
 import { PdfOpError, loadPdf } from "./ops";
 import { assertStandardFontText } from "./text";
 
@@ -45,6 +45,12 @@ export interface StampImage {
 	angle?: number;
 	/** Typed name and/or date line drawn under the image (a visual signature). */
 	caption?: StampCaption;
+	/** Repeat the image across the page as a watermark. */
+	tile?: boolean;
+	/** Draw the image behind the page content instead of over it. */
+	background?: boolean;
+	/** Gap between tiles in points. Defaults to 24. */
+	gap?: number;
 }
 
 export interface StampOptions {
@@ -260,6 +266,74 @@ export async function pageGeometry(bytes: Uint8Array): Promise<PageGeometry[]> {
 	}));
 }
 
+function drawImagePlacement(
+	page: PDFPage,
+	embedded: PDFImage,
+	image: StampImage,
+	pageWidth: number,
+	pageHeight: number,
+	rotation: number,
+	margin: number,
+): void {
+	const visual = visualSize(pageWidth, pageHeight, rotation);
+	const width = image.width;
+	const height = width * (embedded.height / embedded.width);
+	const angle = image.angle ?? 0;
+	const opacity = image.opacity ?? 1;
+
+	if (image.tile) {
+		const gap = image.gap ?? 24;
+		const stepX = width + gap;
+		const stepY = height + gap;
+		for (let y = gap; y + height <= visual.height; y += stepY) {
+			for (let x = gap; x + width <= visual.width; x += stepX) {
+				const anchor = visualToPage(pageWidth, pageHeight, rotation, x, y);
+				page.drawImage(embedded, {
+					x: anchor.x,
+					y: anchor.y,
+					width,
+					height,
+					opacity,
+					rotate: degrees(anchor.angle + angle),
+				});
+			}
+		}
+		return;
+	}
+
+	const anchor = computeAnchor({
+		pageWidth,
+		pageHeight,
+		rotation,
+		position: image.position,
+		width,
+		height,
+		margin,
+		angle,
+	});
+	page.drawImage(embedded, {
+		x: anchor.x,
+		y: anchor.y,
+		width,
+		height,
+		opacity,
+		rotate: degrees(anchor.angle),
+	});
+}
+
+/** Move the content stream just written to the front, so it paints behind the page. */
+function moveLastContentStreamToFront(page: PDFPage): void {
+	const contents = page.node.Contents();
+	if (!(contents instanceof PDFArray) || contents.size() === 0) return;
+	const last = contents.get(contents.size() - 1);
+	contents.remove(contents.size() - 1);
+	contents.insert(0, last);
+	// The next draw must create a new stream after the background, not append to it.
+	const internal = page as unknown as { contentStream?: unknown; contentStreamRef?: unknown };
+	internal.contentStream = undefined;
+	internal.contentStreamRef = undefined;
+}
+
 function normalizePages(pages: number[], pageCount: number): number[] {
 	if (!Array.isArray(pages) || pages.length === 0) {
 		throw new PdfOpError("Choose at least one page to stamp.");
@@ -312,6 +386,7 @@ export async function stampPages(bytes: Uint8Array, options: StampOptions): Prom
 		checkNumber(image.width, "Image width", 6, 2000);
 		checkAngle(image.angle, "The image angle");
 		checkOpacity(image.opacity, "The image opacity");
+		if (image.gap !== undefined) checkNumber(image.gap, "The tile gap", 0, 200);
 		if (detectImageType(image.bytes) !== image.type) {
 			throw new PdfOpError("That stamp image is not a valid PNG or JPEG file.");
 		}
@@ -320,6 +395,12 @@ export async function stampPages(bytes: Uint8Array, options: StampOptions): Prom
 	const targets = normalizePages(options.pages, pageCount);
 	const font = await doc.embedFont(FONT_CHOICES[options.font]);
 	const date = options.date ?? todayISO();
+	const embeddedImages: PDFImage[] = [];
+	for (const image of images) {
+		embeddedImages.push(
+			image.type === "png" ? await doc.embedPng(image.bytes) : await doc.embedJpg(image.bytes),
+		);
+	}
 
 	for (const [position, index] of targets.entries()) {
 		const page = doc.getPage(index);
@@ -327,6 +408,17 @@ export async function stampPages(bytes: Uint8Array, options: StampOptions): Prom
 		const rotation = page.getRotation().angle;
 		const pageWidth = page.getWidth();
 		const pageHeight = page.getHeight();
+
+		// Backgrounds must be painted before text and foreground images. pdf-lib
+		// appends every draw, so the new stream is moved to the front afterwards.
+		let hasBackground = false;
+		for (let imageIndex = 0; imageIndex < images.length; imageIndex++) {
+			const image = images[imageIndex];
+			if (!image.background) continue;
+			drawImagePlacement(page, embeddedImages[imageIndex], image, pageWidth, pageHeight, rotation, options.margin);
+			hasBackground = true;
+		}
+		if (hasBackground) moveLastContentStreamToFront(page);
 
 		for (const line of lines) {
 			const text = renderTemplate(line.template, printed, pageCount, date);
@@ -356,31 +448,15 @@ export async function stampPages(bytes: Uint8Array, options: StampOptions): Prom
 			});
 		}
 
-		for (const image of images) {
-			const embedded = image.type === "png" ? await doc.embedPng(image.bytes) : await doc.embedJpg(image.bytes);
+		for (let imageIndex = 0; imageIndex < images.length; imageIndex++) {
+			const image = images[imageIndex];
+			if (image.background) continue;
+			const embedded = embeddedImages[imageIndex];
 			const width = image.width;
 			const height = width * (embedded.height / embedded.width);
 			const angle = image.angle ?? 0;
 
-			const anchor = computeAnchor({
-				pageWidth,
-				pageHeight,
-				rotation,
-				position: image.position,
-				width,
-				height,
-				margin: options.margin,
-				angle,
-			});
-
-			page.drawImage(embedded, {
-				x: anchor.x,
-				y: anchor.y,
-				width,
-				height,
-				opacity: image.opacity ?? 1,
-				rotate: degrees(anchor.angle),
-			});
+			drawImagePlacement(page, embedded, image, pageWidth, pageHeight, rotation, options.margin);
 
 			const caption = image.caption;
 			if (!caption) continue;

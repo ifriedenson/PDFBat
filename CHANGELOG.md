@@ -3,6 +3,32 @@
 All notable changes to PDFBat. Every entry is a released version; the detailed
 capability contract lives in [docs/plan.md](docs/plan.md).
 
+## 0.28.0
+
+Area and image redaction, replace pages, and image watermarks and backgrounds.
+
+- **Area and image redaction.** `pdfbat-redact-area` draws a rectangle on a rendered page
+  and removes the text-showing operators, painted paths and image objects that touch it.
+  The content is gone from the page stream, not only covered; a black box is then drawn.
+  A partly covered image is removed whole, and a scan with no text layer is named as a
+  scan before the box is drawn. The result is re-read with pdf.js; text left inside the
+  box fails the write.
+- **Replace pages.** `pdfbat-replace-pages` swaps a page range for pages from another PDF.
+  Links, named destinations, outline targets, form fields and page labels are repaired to
+  the new page order. A target that no longer exists is dropped rather than left
+  dangling. The result is reopened and its page count checked.
+- **Image watermark and background.** `pdfbat-image-watermark` places a PNG or JPEG as a
+  watermark or behind the page content, with opacity, scale, rotation, tiling and
+  all-page controls. The background stream is inserted before the existing page content.
+- **Every new tool is in the PDF panel, the file menu, the grouped ribbon and the command
+  palette.** The panel has 58 actions and the plugin registers 70 commands.
+- **Acrobat parity audit.** `docs/acrobat-parity.md` now has 73 Yes, 41 Partial and 64 No
+  out of 178 ordinary-PDF actions. The three new tools close the remaining add-now rows.
+- **Pure and deterministic.** No AI layer, no PDF JavaScript execution, and no new
+  network service or renderer. Redaction stays copy-only on purpose.
+- Tests: 551 tests in 66 files, including pixel checks for the redaction box and the
+  background order, and round-trip checks for links, destinations, fields and labels.
+
 ## 0.27.0
 
 Wider transparency coverage, page resizing and an Acrobat menu audit.

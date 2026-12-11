@@ -176,7 +176,7 @@ describe("panel actions", () => {
 			"Markup",
 		]);
 		const actions = PANEL_ACTION_GROUPS.flatMap((group) => group.actions);
-		expect(actions).toHaveLength(55);
+		expect(actions).toHaveLength(58);
 		expect(new Set(actions.map((action) => action.id)).size).toBe(actions.length);
 		for (const action of actions) {
 			expect(action.label.trim().length).toBeGreaterThan(0);
@@ -186,7 +186,7 @@ describe("panel actions", () => {
 			PANEL_ACTION_GROUPS.map((group) => group.actions.map((action) => action.id)),
 		).toEqual([
 			["find", "outline", "highlights", "flashcards", "search-vault"],
-			["split", "insert", "delete", "duplicate", "rotate", "crop", "resize"],
+			["split", "insert", "replace-pages", "delete", "duplicate", "rotate", "crop", "resize"],
 			["extract-text", "export-pages", "extract-images", "questions", "images-to-pdf"],
 			[
 				"markdown-to-pdf",
@@ -213,9 +213,10 @@ describe("panel actions", () => {
 				"sign-digital",
 				"verify-signatures",
 			],
-			["form-fill", "sign", "watermark", "metadata", "compress"],
+			["form-fill", "sign", "watermark", "image-watermark", "metadata", "compress"],
 			[
 				"redact",
+				"redact-area",
 				"protect",
 				"page-labels",
 				"outline-edit",

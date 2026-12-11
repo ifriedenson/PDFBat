@@ -1,6 +1,6 @@
 # Acrobat parity audit
 
-This audit compares PDFBat 0.27.0 with the tools Adobe Acrobat Pro exposes for an
+This audit compares PDFBat 0.28.0 with the tools Adobe Acrobat Pro exposes for an
 ordinary PDF. It covers the classic File, Edit, View, Document, Comments, Forms and Tools
 menus, plus the current All tools groups. It does not compare cloud, enterprise,
 Acrobat Sign, AI or server products except where a row is needed to explain a refusal.
@@ -15,7 +15,7 @@ Acrobat Sign, AI or server products except where a row is needed to explain a re
 **Plan**
 
 - **Shipped** - already works in PDFBat before 0.27.0.
-- **Add now** - implemented or being implemented in 0.27.0.
+- **Add now** - implemented or being implemented in 0.28.0.
 - **Later** - implementable inside the plugin without a new engine, service or AI model,
   but not in this release.
 - **Cannot** - needs a new renderer, JavaScript engine, network service, Adobe layout
@@ -27,14 +27,13 @@ reader is pdf.js. It never runs PDF JavaScript and never asks an AI service abou
 ## Summary
 
 - **178 audited actions** across the seven menus.
-- **68 Yes**, **41 Partial**, **69 No**.
-- **Add now: 1** - Resize pages, now implemented. The other actions named in the request
-  already shipped in earlier releases: page numbers, headers and footers, watermark,
-  crop, split, attach files, export images, flatten annotations, comments and highlights,
-  fill and save AcroForm fields, and document properties.
-- **Main deferred gaps** - area redaction, replace pages, image watermark/background,
-  comment import/export and replies, form data import/export, accessibility tagging,
-  preflight, measurement and full print production.
+- **73 Yes**, **41 Partial**, **64 No**.
+- **Add now: 3** - Area and image redaction, replace pages, and image watermark/background,
+  now implemented. Resize pages shipped in 0.27.0; page numbers, headers and footers,
+  text watermark, crop, split, attach files, export images, flatten annotations, comments
+  and highlights, fill and save AcroForm fields, and document properties shipped earlier.
+- **Main deferred gaps** - comment import/export and replies, form data import/export,
+  accessibility tagging, preflight, measurement and full print production.
 - **Named refusals** - Office-to-PDF and PDF-to-Office, Adobe Sign, cloud review, AI
   assistant, JavaScript actions, XFA layout, 3D/multimedia playback, certificate trust
   chains, and OS print/scan drivers.
@@ -75,7 +74,7 @@ reader is pdf.js. It never runs PDF JavaScript and never asks an AI service abou
 | Delete pages | Yes | `pdfbat-delete` | Shipped. |
 | Insert pages from another PDF | Yes | `pdfbat-insert` | Shipped. |
 | Extract pages | Yes | `pdfbat-extract` | Shipped. |
-| Replace pages | No | - | Later. Needs page-tree replacement that rewires links, destinations, fields and labels, not only a splice. |
+| Replace pages | Yes | `pdfbat-replace-pages`, `src/pdf/replace-pages.ts` | **Add now, shipped (0.28.0).** Replaces a page range from another PDF and repairs links, named destinations, outline targets, form fields and page labels. |
 | Split document | Yes | `pdfbat-split`, `pdfbat-split-advanced` | Shipped. By ranges, every N pages, bookmarks, text or measured size. |
 | Rotate pages | Yes | `pdfbat-rotate` | Shipped. 90, 180, 270 on a selection. |
 | Crop pages | Yes | `pdfbat-crop` | Shipped. CropBox only; it hides content and is not redaction. |
@@ -86,10 +85,10 @@ reader is pdf.js. It never runs PDF JavaScript and never asks an AI service abou
 | Add or edit links | Yes | `pdfbat-links` | Shipped. Internal `/GoTo`, http, https and mailto; unsafe schemes refused. |
 | Add or edit bookmarks | Yes | `pdfbat-outline-edit` | Shipped. Add, rename, reorder, nest, un-nest and delete. |
 | Add attachments | Yes | `pdfbat-attachments` | Shipped. |
-| Redact text | Partial | `pdfbat-redact` | Shipped for text runs. Glyphs are removed and the result is re-read. Pictures, arbitrary areas and image text need an image/area redactor. |
-| Apply redaction marks by area | No | - | Later. Needs a drag rectangle over rendered page content plus removal from images and vectors. |
-| Watermark | Partial | `pdfbat-stamp` watermark kind; `src/pdf/stamp.ts` | Shipped for diagonal text watermarks. Image watermark and behind-content background are still missing. |
-| Add background | No | - | Later. A true background must insert content before existing page content, with colour or image and page-range controls. |
+| Redact text | Yes | `pdfbat-redact`, `pdfbat-redact-area` | **Add now, shipped (0.28.0).** Text runs are removed and re-read; area redaction removes text, paths and image objects that touch a dragged box. |
+| Apply redaction marks by area | Partial | `pdfbat-redact-area`, `src/pdf/area-redact.ts` | **Add now, shipped (0.28.0).** Drag a box on a rendered page. Text runs, painted paths and image objects that touch it are removed, not just covered. A partly covered image is removed whole; pixel-level editing inside one image is not offered. Scans are warned about. |
+| Watermark | Yes | `pdfbat-stamp`, `pdfbat-image-watermark`; `src/pdf/stamp.ts` | **Add now, shipped (0.28.0).** Text and image watermarks, with opacity, scale, rotation, tiling and all-page controls. |
+| Add background | Partial | `pdfbat-image-watermark` | **Add now, shipped (0.28.0).** An image can be painted behind page content, tiled or placed once. A solid-colour background is not offered. |
 | Header and footer | Yes | `pdfbat-header-footer` | Shipped. One line each, seven positions, font size, margin. |
 | Page numbers | Yes | `pdfbat-page-numbers` | Shipped. Template, start page, start number and skip cover. |
 | Bates numbering | No | - | Later. Needs a prefix/suffix/date and incrementing counter written as page content; no legal-records workflow. |
@@ -127,7 +126,7 @@ reader is pdf.js. It never runs PDF JavaScript and never asks an AI service abou
 | Action | Status | Evidence | Plan and reason |
 |---|---|---|---|
 | Insert pages | Yes | `pdfbat-insert` | Shipped. |
-| Replace pages | No | - | Later. See Edit; needs link, field and destination rewiring. |
+| Replace pages | Yes | `pdfbat-replace-pages` | **Add now, shipped (0.28.0).** See Edit; links, fields, destinations and labels are rewired. |
 | Delete pages | Yes | `pdfbat-delete` | Shipped. |
 | Rotate pages | Yes | `pdfbat-rotate` | Shipped. |
 | Crop pages | Yes | `pdfbat-crop` | Shipped. |
@@ -135,9 +134,9 @@ reader is pdf.js. It never runs PDF JavaScript and never asks an AI service abou
 | Split document | Yes | `pdfbat-split`, `pdfbat-split-advanced` | Shipped. |
 | Optimize PDF | Partial | `pdfbat-compress`, cleanup | Later for a full optimiser. Current command targets JPEGs and unreferenced objects. |
 | OCR / Recognize text | Partial | `pdfbat-ocr` | Shipped as an optional desktop add-on. Six Latin languages, no rotated pages, invisible Helvetica layer. |
-| Redact | Partial | `pdfbat-redact` | Shipped for text runs. No area or image redaction. |
-| Watermark | Partial | `pdfbat-stamp` | Shipped for text. Image watermark later. |
-| Background | No | - | Later. Needs behind-content insertion and image/colour controls. |
+| Redact | Partial | `pdfbat-redact`, `pdfbat-redact-area` | **Add now, shipped (0.28.0).** Text runs and dragged areas; an image that touches the box is removed whole, not edited pixel by pixel. |
+| Watermark | Yes | `pdfbat-stamp`, `pdfbat-image-watermark` | **Add now, shipped (0.28.0).** Text and image watermarks. |
+| Background | Partial | `pdfbat-image-watermark` | **Add now, shipped (0.28.0).** Image backgrounds behind page content; no solid-colour background. |
 | Header and footer | Yes | `pdfbat-header-footer` | Shipped. |
 | Page numbers | Yes | `pdfbat-page-numbers` | Shipped. |
 | Attach files | Yes | `pdfbat-attachments` | Shipped. |
@@ -226,7 +225,7 @@ reader is pdf.js. It never runs PDF JavaScript and never asks an AI service abou
 | Organize pages | Yes | Duplicate, reorder, rotate, delete, insert, extract, split | Shipped. |
 | Optimize / Reduce size | Partial | `pdfbat-compress` | Shipped for JPEG re-encoding and downsampling. Full optimiser later. |
 | Scan & OCR | Partial | `pdfbat-ocr`, `pdfbat-scan-cleanup` | Shipped as two tools. OCR is optional, desktop-only and six Latin languages. |
-| Redact | Partial | `pdfbat-redact` | Shipped for text. Area and image redaction later. |
+| Redact | Partial | `pdfbat-redact`, `pdfbat-redact-area` | **Add now, shipped (0.28.0).** Text and area redaction; image objects are removed whole. |
 | Protect | Partial | `pdfbat-protect` | Shipped as add-only AES-256. No password removal. |
 | PDF standards / PDF/A | Partial | `pdfbat-pdfa` | Shipped as image-only PDF/A-2b. |
 | Preflight | No | - | Cannot in this release. Needs licensed profiles and a colour/preflight engine. |
@@ -252,31 +251,34 @@ reader is pdf.js. It never runs PDF JavaScript and never asks an AI service abou
 | Cloud / Document Cloud | No | - | Cannot: no network service or account. |
 | AI Assistant | No | - | Cannot by design. PDFBat never sends a PDF or a question about it to an AI service. |
 
-## What 0.27.0 adds now
+## What 0.28.0 adds now
 
-Only **Resize pages** is new in this audit. It sets a chosen page size and scales the page
-content, annotations and custom page boxes so the page is not cropped or padded silently.
-The other actions named in the request already existed before this audit: page numbering,
-headers and footers, text watermark, crop, split, attachments, page-image export,
-annotation flattening, comments and highlights, AcroForm fill/save, and document
-properties.
+**Area and image redaction** (`pdfbat-redact-area`) draws a rectangle on a rendered page
+and removes the text runs, painted paths and image objects that touch it. The removed
+content is gone from the page stream, not only covered; a black box is then drawn. A
+partly covered image is removed whole, and a scan with no text layer is named as a scan
+before the box is drawn.
+
+**Replace pages** (`pdfbat-replace-pages`) swaps a page range for pages from another PDF.
+Links, named destinations, outline targets, form fields and page labels are repaired to
+the new page order; a target that no longer exists is dropped rather than left dangling.
+
+**Image watermark and background** (`pdfbat-image-watermark`) places a PNG or JPEG as a
+watermark or behind the page content, with opacity, scale, rotation, tiling and all-page
+controls.
 
 ## Deferred and refused work
 
-The largest ordinary-PDF gaps left after 0.27.0 are:
+The largest ordinary-PDF gaps left after 0.28.0 are:
 
-1. **Area and image redaction.** Text-run redaction is real, but marks cannot yet be drawn
-   over a picture or an arbitrary region.
-2. **Replace pages and full Organize Pages.** Page splicing exists; replacement needs
-   link, field, destination and label repair.
-3. **Image watermark and background.** Text watermark works. Behind-content insertion and
-   image watermarks are not built.
-4. **Comment threads, import/export and print summaries.** The annotation model is
+1. **Comment threads, import/export and print summaries.** The annotation model is
    present, but XFDF/FDF and reply trees are not.
-5. **Form data import/export, reset, calculations and field auto-detection.** Filling,
+2. **Form data import/export, reset, calculations and field auto-detection.** Filling,
    validation, flattening and creation are present.
-6. **Accessibility tagging, preflight, measurement and full print production.** Each
+3. **Accessibility tagging, preflight, measurement and full print production.** Each
    needs a specialist engine or editor, not a command over the existing page tree.
+4. **Pixel-level redaction inside one image.** Area redaction removes the whole image
+   object that touches the box; editing part of a scanned picture needs a pixel editor.
 
 The refusals are deliberate: Office conversion, cloud review and signing, AI, PDF
 JavaScript, XFA layout, 3D/multimedia playback, certificate trust chains and OS

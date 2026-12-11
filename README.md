@@ -1,10 +1,13 @@
 # PDFBat
 
 Acrobat-style PDF tools inside Obsidian, so the vault is the only place you need to be.
-Version 0.27.0 adds **Resize pages**, covers Type 0 sampled, Type 2 exponential and
-Type 4 PostScript transfer functions, all 16 blend modes, deeper transparency nesting
-and clipping inside a mask, and audits 178 Acrobat menu actions in
-[docs/acrobat-parity.md](docs/acrobat-parity.md). Version 0.26.0 draws bitmap-only colour
+Version 0.28.0 adds **area and image redaction**, **replace pages** with link, field,
+destination and page-label repair, and **image watermarks and page backgrounds** with
+opacity, scale, rotation and tiling. The Acrobat menu audit in
+[docs/acrobat-parity.md](docs/acrobat-parity.md) now has 178 actions, 73 yes, 41 partial
+and 64 no. Version 0.27.0 added **Resize pages**, covered Type 0 sampled, Type 2
+exponential and Type 4 PostScript transfer functions, all 16 blend modes, deeper
+transparency nesting and clipping inside a mask. Version 0.26.0 draws bitmap-only colour
 fonts (CBDT/CBLC and sbix) in colour and closes the checked transparency edge cases: a
 Type 4 PostScript transfer function on a luminosity soft mask and a Screen blend nested
 inside a Multiply group. It keeps 0.25.0's
@@ -58,6 +61,21 @@ home**, plus **a grouped ribbon menu and a status bar that shows the open PDF**.
 command can be bound in Obsidian's Hotkeys settings. It collects no telemetry; its only
 network request is the OCR add-on download you explicitly click. See
 [Privacy](#privacy) and [CHANGELOG.md](CHANGELOG.md).
+
+## Redaction, replacement and image watermarks (0.28.0)
+
+- **Area and image redaction** - `pdfbat-redact-area` draws a rectangle on a rendered
+  page and removes the text runs, painted paths and image objects that touch it. The
+  content is gone from the page stream, not only covered; a black box is then drawn. A
+  partly covered image is removed whole, and a scan with no text layer is named as a scan
+  before the box is drawn. The original file is never changed.
+- **Replace pages** - `pdfbat-replace-pages` swaps a page range for pages from another
+  PDF. Links, named destinations, outline targets, form fields and page labels are
+  repaired to the new page order; a target that no longer exists is dropped rather than
+  left dangling.
+- **Image watermark and background** - `pdfbat-image-watermark` places a PNG or JPEG as a
+  watermark or behind the page content, with opacity, scale, rotation, tiling and
+  all-page controls. The background stream is inserted before the existing page content.
 
 ## Rendering and XFA (0.27.0)
 
@@ -429,6 +447,7 @@ file menu.
 - **Rotate pages**
 - **Delete pages**
 - **Insert pages from another PDF**
+- **Replace pages from another PDF**
 - **Sign a PDF**
 - **Crop pages**
 - **Resize pages**
@@ -444,6 +463,7 @@ file menu.
 - **Add header or footer**
 - **Add a date stamp**
 - **Add a stamp, watermark or signature**
+- **Add an image watermark or page background**
 - **Extract text to a Markdown note**
 - **Export pages as images**
 - **Create a PDF from a Markdown note**
@@ -473,6 +493,7 @@ file menu.
 - **Edit document metadata**
 - **Reduce PDF size**
 - **Redact text**
+- **Redact an area or picture**
 - **Protect with a password**
 - **Edit page labels**
 - **Edit bookmarks**
@@ -534,11 +555,13 @@ These are the honest limits of what ships today; the reasons are in
   bundle the 14 MB engine and language files, so install it once from PDFBat's settings
   or the missing-files dialog. Until then a scan gets a plain message and Find, text
   highlighting and text extraction find nothing. Sticky notes and text boxes still work.
-- **Redaction removes text, not pictures** (row 13). It cuts the glyphs that the content
-  stream draws and scrubs matching metadata, XMP and annotation text; words drawn as
-  images, vector outlines or Type3 glyphs cannot be removed, and a font with no usable
-  glyph map makes PDFBat refuse the page rather than leave it looking redacted. Cropping
-  is still not redaction: it hides content outside the CropBox without removing it.
+- **Redaction is object-level, not pixel-level** (row 13). Text redaction cuts the glyphs
+  that the content stream draws and scrubs matching metadata, XMP and annotation text.
+  Area redaction removes the text runs, painted paths and image objects that touch the
+  box; a partly covered image is removed whole. Editing part of one scanned picture needs
+  a pixel editor and is not offered. A font with no usable glyph map makes PDFBat refuse
+  the page rather than leave it looking redacted. Cropping is still not redaction: it
+  hides content outside the CropBox without removing it.
 - **The signature is visual only** (rows 21-23). It draws a name or image into the page;
   it is not a certificate signature, cannot be verified, and proves nothing about who
   signed. PDFBat cannot create or check digital signatures.
@@ -694,7 +717,8 @@ These are the honest limits of what ships today; the reasons are in
 This is the final capability statement in [docs/plan.md](docs/plan.md): **77 rows, 54
 implementable and shipped, 0 partial, 23 boundary** (two of those closed as **never-do**).
 The Acrobat menu audit in [docs/acrobat-parity.md](docs/acrobat-parity.md) has 178
-actions, including the resize tool that 0.27.0 adds.
+actions, including the area redaction, replace pages and image watermark tools that
+0.28.0 adds.
 There is no remaining backlog disguised as a partial feature. The boundaries name a
 concrete loss: image-only PDF/A rather than PDF/X (row 37), one-line text editing
 (row 38), the six Latin OCR packs (rows 25, 27), local-only signature integrity (rows

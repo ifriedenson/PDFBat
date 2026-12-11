@@ -125,6 +125,25 @@ local factories. With the pack installed, a standard-14 font or a CJK CMap no lo
 shows the missing-font warning; without it, the 0.24.0 behaviour is unchanged. The pack
 adds no code to `main.js` and no network request at load.
 
+## Redaction, replacement and image watermarks (0.28.0)
+
+**Area and image redaction** (`pdfbat-redact-area`) draws a rectangle on a rendered page
+and removes the text-showing operators, painted paths and image objects that touch it.
+The content is removed from the page stream, then a black box is drawn. A partly covered
+image is removed whole, and a scan with no text layer is named as a scan before the box
+is drawn. The result is re-read with pdf.js; text left inside the box fails the write.
+
+**Replace pages** (`pdfbat-replace-pages`) copies pages from another PDF into the open
+document's range and keeps the page objects outside it. Links, named destinations,
+outline targets, form fields and page labels are repaired to the new page order. A link
+or destination whose target page is removed by a shorter replacement is dropped, not
+left pointing at a missing page. The result is reopened and its page count checked.
+
+**Image watermark and background** (`pdfbat-image-watermark`) places a PNG or JPEG as a
+watermark or behind the page content. Opacity, scale, rotation, tiling and all-page
+controls are available. A background stream is inserted before the existing page content,
+so text and pictures stay on top.
+
 ## Page resizing and Acrobat parity (0.27.0)
 
 **Resize pages** puts selected pages on A4, Letter, Legal or a custom width and height.
@@ -135,13 +154,12 @@ pages and the source bytes are unchanged. Text is not reflowed or edited.
 
 The menu audit in [acrobat-parity.md](acrobat-parity.md) covers 178 ordinary-PDF actions
 across File, Edit, View, Document, Comments, Forms and Tools. Every row gives a yes, no or
-partial answer and a plan of add now, later or cannot, with the reason. Resize pages is
-the only action this release adds; the other named page, stamp, form, comment, attachment,
-export and property tools already existed. The audit names the remaining gaps instead of
-hiding them: area and image redaction, replace pages, image watermark and background,
-comment threads and XFDF, form data import/export, accessibility tagging, measurement and
-full print production. Office conversion, cloud review, AI, PDF JavaScript, XFA layout,
-3D/multimedia playback and certificate trust chains remain deliberate refusals.
+partial answer and a plan of add now, later or cannot, with the reason. The 0.28.0 counts
+are 73 yes, 41 partial and 64 no. The audit names the remaining gaps instead of hiding
+them: comment threads and XFDF, form data import/export, accessibility tagging,
+measurement, full print production and pixel-level editing inside one image. Office
+conversion, cloud review, AI, PDF JavaScript, XFA layout, 3D/multimedia playback and
+certificate trust chains remain deliberate refusals.
 
 XFA forms are read-only. **Read XFA form data** lists the fields, values and template
 types from the file's own packets and renders the flattened page content. PDFBat cannot

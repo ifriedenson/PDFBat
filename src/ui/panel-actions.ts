@@ -6,6 +6,7 @@ export type PanelActionId =
 	| "search-vault"
 	| "split"
 	| "insert"
+	| "replace-pages"
 	| "delete"
 	| "duplicate"
 	| "rotate"
@@ -40,9 +41,11 @@ export type PanelActionId =
 	| "form-fill"
 	| "sign"
 	| "watermark"
+	| "image-watermark"
 	| "metadata"
 	| "compress"
 	| "redact"
+	| "redact-area"
 	| "protect"
 	| "page-labels"
 	| "outline-edit"
@@ -83,6 +86,7 @@ export const PANEL_ACTION_GROUPS: PanelActionGroup[] = [
 		actions: [
 			{ id: "split", label: "Split out pages", description: "Extract or split pages into new PDFs" },
 			{ id: "insert", label: "Merge in another PDF", description: "Insert pages from another file" },
+			{ id: "replace-pages", label: "Replace pages", description: "Swap a page range for pages from another PDF" },
 			{ id: "delete", label: "Delete pages", description: "Remove pages into a new copy" },
 			{ id: "duplicate", label: "Duplicate pages", description: "Copy pages into a new copy" },
 			{ id: "rotate", label: "Rotate pages", description: "Turn pages in a new copy" },
@@ -137,6 +141,7 @@ export const PANEL_ACTION_GROUPS: PanelActionGroup[] = [
 			{ id: "form-fill", label: "Fill form", description: "Fill AcroForm fields" },
 			{ id: "sign", label: "Sign", description: "Add a typed or image signature" },
 			{ id: "watermark", label: "Stamp or watermark", description: "Add a stamp or watermark" },
+			{ id: "image-watermark", label: "Image watermark", description: "Tile or place a picture as a watermark or background" },
 			{ id: "metadata", label: "Edit metadata", description: "Change the document's title and author" },
 			{ id: "compress", label: "Reduce size", description: "Re-encode images and drop unused objects" },
 		],
@@ -145,6 +150,7 @@ export const PANEL_ACTION_GROUPS: PanelActionGroup[] = [
 		title: "Document",
 					actions: [
 			{ id: "redact", label: "Redact text", description: "Remove text from the page and metadata" },
+			{ id: "redact-area", label: "Redact area or picture", description: "Drag a box and remove the content under it" },
 			{ id: "protect", label: "Protect", description: "Encrypt with a password and permissions" },
 			{ id: "page-labels", label: "Page labels", description: "Number pages in roman, letters or decimal" },
 			{ id: "outline-edit", label: "Edit bookmarks", description: "Add, rename, nest, reorder or delete bookmarks" },

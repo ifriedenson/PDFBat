@@ -26,6 +26,22 @@ and visibility), `tests/reader-text.test.ts` (Arabic text extraction, rotated te
 stated limits) and `tests/reader-rendering.test.ts` (vertical CJK, COLR/CPAL, CBDT/CBLC
 and sbix fonts, plus every checked soft-mask, transfer, blend and clipping case).
 
+## What is closed in 0.28.0
+
+**Area and image redaction.** `pdfbat-redact-area` draws a rectangle on a rendered page
+and removes the text runs, painted paths and image objects that touch it. The content is
+gone from the page stream, not only covered; a black box is then drawn. A partly covered
+image is removed whole, and a scan with no text layer is named as a scan before the box is
+drawn. The result is re-read with pdf.js and text left inside the box fails the write.
+
+**Replace pages.** `pdfbat-replace-pages` swaps a page range for pages from another PDF.
+Links, named destinations, outline targets, form fields and page labels are repaired to
+the new page order; a target that no longer exists is dropped rather than left dangling.
+
+**Image watermark and background.** `pdfbat-image-watermark` places a PNG or JPEG as a
+watermark or behind the page content, with opacity, scale, rotation, tiling and all-page
+controls. The background stream is inserted before the existing page content.
+
 ## What is closed in 0.27.0
 
 **Vertical CJK (tategaki).** Japanese and Chinese written top to bottom use pdf.js's

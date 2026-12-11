@@ -34,7 +34,7 @@ export interface RedactionResult {
 	boxes: number;
 }
 
-interface Token {
+export interface Token {
 	kind: "space" | "comment" | "number" | "name" | "string" | "hexstring" | "array" | "dict" | "operator";
 	raw: string;
 	children?: Token[];
@@ -54,7 +54,7 @@ interface FontDecoder {
 
 const TEXT_OPERATORS = new Set(["Tj", "TJ", "'", '"']);
 
-function bytesToLatin1(bytes: Uint8Array): string {
+export function bytesToLatin1(bytes: Uint8Array): string {
 	let out = "";
 	const chunk = 8192;
 	for (let index = 0; index < bytes.length; index += chunk) {
@@ -63,7 +63,7 @@ function bytesToLatin1(bytes: Uint8Array): string {
 	return out;
 }
 
-function latin1ToBytes(text: string): Uint8Array {
+export function latin1ToBytes(text: string): Uint8Array {
 	const bytes = new Uint8Array(text.length);
 	for (let index = 0; index < text.length; index++) bytes[index] = text.charCodeAt(index) & 0xff;
 	return bytes;
@@ -151,7 +151,7 @@ function isWhitespace(char: string): boolean {
 }
 
 /** Tokenize a decoded content stream, preserving every original byte in `raw`. */
-function tokenize(source: string): Token[] {
+export function tokenize(source: string): Token[] {
 	const tokens: Token[] = [];
 	let index = 0;
 
@@ -591,13 +591,13 @@ function replaceMetadata(doc: PDFDocument, targets: string[]): void {
 	}
 }
 
-interface ContentSlot {
+export interface ContentSlot {
 	ref: PDFRef;
 	dict: PDFDict;
 	bytes: Uint8Array;
 }
 
-function contentSlots(doc: PDFDocument, pageIndex: number): ContentSlot[] {
+export function contentSlots(doc: PDFDocument, pageIndex: number): ContentSlot[] {
 	const page = doc.getPage(pageIndex);
 	const contents = page.node.get(PDFName.of("Contents"));
 	const refs: PDFRef[] = [];
@@ -657,7 +657,7 @@ function redactSlot(slot: ContentSlot, decoderFor: (name: string) => FontDecoder
 	return removed;
 }
 
-function cleanedDictFrom(slot: ContentSlot, length: number): PDFDict {
+export function cleanedDictFrom(slot: ContentSlot, length: number): PDFDict {
 	const dict = PDFDict.fromMapWithContext(new Map(), slot.dict.context);
 	for (const [key, value] of slot.dict.entries()) {
 		const name = key.asString();

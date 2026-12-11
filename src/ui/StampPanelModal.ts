@@ -15,7 +15,7 @@ import {
 } from "../pdf/stamp";
 import { createLabeledCheckbox, createLabeledInput, createLabeledSelect } from "./controls";
 
-export type StampKind = "text" | "image" | "watermark" | "signature";
+export type StampKind = "text" | "image" | "watermark" | "image-watermark" | "signature";
 
 export interface StampPanelTemplates {
 	numbers?: string;
@@ -96,6 +96,9 @@ export class StampPanelModal extends Modal {
 	private imageOpacity = 1;
 	private imageAngle = 0;
 	private imagePosition: StampPosition = "bottom-right";
+	private imageTile = false;
+	private imageBackground = false;
+	private imageGap = 24;
 
 	private signatureMode: "typed" | "image" = "typed";
 	private signatureName = "";
@@ -178,6 +181,7 @@ export class StampPanelModal extends Modal {
 				{ value: "text", label: "Text: page numbers, header, footer, date" },
 				{ value: "image", label: "Image or logo" },
 				{ value: "watermark", label: "Diagonal watermark (text)" },
+				{ value: "image-watermark", label: "Image watermark or page background" },
 				{ value: "signature", label: "Signature (typed name or image)" },
 			],
 			hint: "A new file is written next to the original; this one is never changed.",
@@ -190,6 +194,7 @@ export class StampPanelModal extends Modal {
 		if (this.kind === "text") this.renderTextKind();
 		else if (this.kind === "image") this.renderImageKind("image");
 		else if (this.kind === "signature") this.renderImageKind("signature");
+		else if (this.kind === "image-watermark") this.renderImageWatermarkKind();
 		else this.renderWatermarkKind();
 
 		this.renderPagesKind();
@@ -399,6 +404,99 @@ export class StampPanelModal extends Modal {
 		});
 		date.oninput = () => {
 			this.signatureDate = date.value;
+			this.refreshPreview();
+		};
+	}
+
+	private renderImageWatermarkKind(): void {
+		const section = this.bodyEl.createDiv({ cls: "pdfbat-stamp-section" });
+		section.createEl("h3", { cls: "pdfbat-order-heading", text: "Image watermark or background" });
+		section.createEl("p", {
+			text: "A PNG or JPEG drawn over the page as a watermark, or behind the page content as a background. Tiling repeats it across the page. The image is embedded in a new copy; the original is never changed.",
+			cls: "pdfbat-muted",
+		});
+
+		this.renderImagePicker(section);
+
+		const grid = section.createDiv({ cls: "pdfbat-grid-fields" });
+		const width = createLabeledInput(grid, {
+			label: "Scale (width in pt)",
+			type: "number",
+			value: this.imageWidth,
+			min: 20,
+			max: 2000,
+			step: 5,
+			hint: "The height follows the image aspect ratio",
+		});
+		width.oninput = () => {
+			this.imageWidth = Math.min(2000, Math.max(20, Number(width.value) || 20));
+			this.refreshPreview();
+		};
+
+		const opacity = createLabeledInput(grid, {
+			label: "Opacity (0 to 1)",
+			type: "number",
+			value: this.imageOpacity,
+			min: 0,
+			max: 1,
+			step: 0.05,
+		});
+		opacity.oninput = () => {
+			this.imageOpacity = Math.min(1, Math.max(0, Number(opacity.value) || 0));
+			this.refreshPreview();
+		};
+
+		const angle = createLabeledInput(grid, {
+			label: "Rotation (degrees)",
+			type: "number",
+			value: this.imageAngle,
+			min: -180,
+			max: 180,
+			step: 5,
+		});
+		angle.oninput = () => {
+			this.imageAngle = Number(angle.value) || 0;
+			this.refreshPreview();
+		};
+
+		const gap = createLabeledInput(grid, {
+			label: "Tile gap (pt)",
+			type: "number",
+			value: this.imageGap,
+			min: 0,
+			max: 200,
+			step: 4,
+			hint: "Used when tiling is on",
+		});
+		gap.oninput = () => {
+			this.imageGap = Math.min(200, Math.max(0, Number(gap.value) || 0));
+			this.refreshPreview();
+		};
+
+		createLabeledSelect(grid, {
+			label: "Position when not tiled",
+			value: this.imagePosition,
+			choices: positionChoices(),
+		}).onchange = (event) => {
+			this.imagePosition = (event.target as HTMLSelectElement).value as StampPosition;
+			this.refreshPreview();
+		};
+
+		const toggles = section.createDiv({ cls: "pdfbat-grid-fields" });
+		createLabeledCheckbox(toggles, {
+			label: "Tile across the page",
+			checked: this.imageTile,
+			hint: "Repeat the image in a grid instead of placing it once",
+		}).onchange = (event) => {
+			this.imageTile = (event.target as HTMLInputElement).checked;
+			this.refreshPreview();
+		};
+		createLabeledCheckbox(toggles, {
+			label: "Draw behind page content (background)",
+			checked: this.imageBackground,
+			hint: "The image paints first, so text and pictures stay on top",
+		}).onchange = (event) => {
+			this.imageBackground = (event.target as HTMLInputElement).checked;
 			this.refreshPreview();
 		};
 	}
@@ -819,6 +917,51 @@ export class StampPanelModal extends Modal {
 			return;
 		}
 
+		if (this.kind === "image-watermark" && this.imageUrl) {
+			const width = this.imageWidth;
+			const height = width * this.imageAspect;
+			if (this.imageTile) {
+				const gap = this.imageGap;
+				const stepX = width + gap;
+				const stepY = height + gap;
+				for (let y = gap; y + height <= visual.height; y += stepY) {
+					for (let x = gap; x + width <= visual.width; x += stepX) {
+						const image = frame.createEl("img", { cls: "pdfbat-preview-image" });
+						image.src = this.imageUrl;
+						image.alt = "";
+						image.style.width = `${width * scale}px`;
+						image.style.height = `${height * scale}px`;
+						image.style.opacity = String(this.imageOpacity);
+						image.style.left = `${x * scale}px`;
+						image.style.top = `${(visual.height - y - height) * scale}px`;
+						image.style.transform = `rotate(${-this.imageAngle}deg)`;
+						image.style.zIndex = this.imageBackground ? "0" : "2";
+						frame.appendChild(image);
+					}
+				}
+				return;
+			}
+			const box = computeStampBox({
+				pageWidth: geometry.width,
+				pageHeight: geometry.height,
+				rotation: geometry.rotation,
+				position: this.imagePosition,
+				width,
+				height,
+				margin: this.margin,
+				angle: this.imageAngle,
+			});
+			const image = frame.createEl("img", { cls: "pdfbat-preview-image" });
+			image.src = this.imageUrl;
+			image.alt = "";
+			image.style.width = `${box.width * scale}px`;
+			image.style.height = `${box.height * scale}px`;
+			image.style.opacity = String(this.imageOpacity);
+			image.style.zIndex = this.imageBackground ? "0" : "2";
+			place(box, image);
+			return;
+		}
+
 		if (!this.imageUrl) {
 			frame.createDiv({ cls: "pdfbat-preview-empty", text: "Choose an image to see it here" });
 			return;
@@ -886,6 +1029,7 @@ export class StampPanelModal extends Modal {
 			return this.lines.some((line) => line.template.trim().length > 0);
 		}
 		if (this.kind === "watermark") return this.watermarkText.trim().length > 0;
+		if (this.kind === "image-watermark") return this.imageBytes !== null;
 		if (this.kind === "signature" && this.signatureMode === "typed") {
 			return this.signatureName.trim().length > 0;
 		}
@@ -907,7 +1051,9 @@ export class StampPanelModal extends Modal {
 
 		if (!this.canSubmit()) {
 			this.error =
-				this.kind === "image" || (this.kind === "signature" && this.signatureMode === "image")
+				this.kind === "image" ||
+				this.kind === "image-watermark" ||
+				(this.kind === "signature" && this.signatureMode === "image")
 					? "Choose an image first."
 					: this.kind === "signature"
 						? "Type the name to sign first."
@@ -956,6 +1102,25 @@ export class StampPanelModal extends Modal {
 						position: this.watermarkPosition,
 						angle: this.watermarkAngle,
 						opacity: this.watermarkOpacity,
+					},
+				],
+			});
+		} else if (this.kind === "image-watermark") {
+			const image = this.imageBytes;
+			if (!image) return;
+			this.options.onSubmit({
+				...base,
+				images: [
+					{
+						bytes: image,
+						type: this.imageType,
+						width: this.imageWidth,
+						position: this.imagePosition,
+						opacity: this.imageOpacity,
+						angle: this.imageAngle,
+						tile: this.imageTile,
+						background: this.imageBackground,
+						gap: this.imageGap,
 					},
 				],
 			});
