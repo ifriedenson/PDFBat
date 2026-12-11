@@ -177,13 +177,65 @@ export function renderScale(zoom: number, devicePixelRatio = 1): number {
 	return zoom * Math.max(1, devicePixelRatio);
 }
 
+export type ReaderLimitStatus = "works" | "pack" | "unsupported";
+
+export interface ReaderLimitItem {
+	status: ReaderLimitStatus;
+	title: string;
+	detail: string;
+}
+
 /**
- * Honest limits of the pdf.js renderer. The reading view, the settings hint and
- * the docs all show this same text, so the UI can never claim more than pdf.js
- * delivers.
+ * Honest limits of the 0.25.0 renderer. The reading view (Limits button),
+ * Settings and docs/reading.md all show this same list, so the UI can never
+ * claim more than pdf.js and the installed font data deliver.
  */
-export const READER_LIMIT_TEXT =
-	"Two-up, fit and dark reading use pdf.js. Right-to-left Arabic and Hebrew are rendered by pdf.js; vertical CJK, colour emoji, some soft masks and unusual shadings depend on pdf.js support and may differ from Acrobat. The bundled pdf.js has no CJK CMaps or standard font data, so some CJK and legacy-font files can show missing glyphs.";
+export const READER_LIMIT_ITEMS: ReadonlyArray<ReaderLimitItem> = [
+	{
+		status: "works",
+		title: "Right-to-left Arabic and Hebrew",
+		detail: "pdf.js keeps the author's right-to-left order, ligatures and kashida positions.",
+	},
+	{
+		status: "works",
+		title: "Vertical CJK (tategaki)",
+		detail:
+			"Japanese and Chinese written top to bottom use pdf.js's vertical writing mode: glyphs stay upright, each cell advances by the font's vertical metrics, and columns run right to left.",
+	},
+	{
+		status: "works",
+		title: "Colour emoji and colour glyph families",
+		detail:
+			"A COLR/CPAL colour font draws in colour when the PDF embeds that font, including emoji whose base glyph has no outline. Bitmap-only colour fonts (CBDT/CBLC or sbix) are not supported, and a font that stores only outlines cannot gain colour.",
+	},
+	{
+		status: "works",
+		title: "Soft masks, transparency groups and shadings",
+		detail:
+			"pdf.js composites a soft mask over an image, a multiply blend group and an axial shading. Unusual PostScript functions or overprint settings can still differ from Acrobat.",
+	},
+	{
+		status: "pack",
+		title: "Standard 14 fonts and CJK CMaps",
+		detail:
+			"Install the one-click Font data pack in Settings → PDFBat. Without it, a file that relies on a non-embedded standard font or a CJK CMap can show missing glyphs and a missing-font warning.",
+	},
+	{
+		status: "unsupported",
+		title: "XFA forms",
+		detail:
+			"Read XFA form data shows the field names, values and flattened page content, but PDFBat cannot fill, change or save XFA forms and does not run Adobe's XFA layout engine.",
+	},
+	{
+		status: "unsupported",
+		title: "PDF JavaScript and 3D",
+		detail: "PDFBat never runs PDF JavaScript, and 3D scenes are listed but not drawn.",
+	},
+];
+
+export const READER_LIMIT_TEXT = READER_LIMIT_ITEMS.map(
+	(item) => `${item.title}: ${item.detail}`,
+).join(" ");
 
 export function describeReaderLimit(): string {
 	return READER_LIMIT_TEXT;

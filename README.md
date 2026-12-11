@@ -1,7 +1,12 @@
 # PDFBat
 
 Acrobat-style PDF tools inside Obsidian, so the vault is the only place you need to be.
-Version 0.24.0 saves edits in place with an incremental update (original bytes stay a prefix), adds a two-up reading view with tiled deep zoom and a dark chrome, nests bookmarks by source file when merging, keeps links, forms, layers and attachments through split and extract, and draws free text and stamps into page content. Version 0.23.2 updates `node-forge` to 1.4.4 for a security advisory; signatures are
+Version 0.25.0 closes the rendering limits 0.24.0 named: vertical Japanese and Chinese
+tategaki, colour emoji and COLR/CPAL glyphs, and the checked soft-mask, blend-group and
+shading cases. It adds a one-click **font data pack** (pdf.js CMaps and standard-14 font
+programs, verified by SHA-256 and read from the plugin folder) and a read-only **Read XFA
+form data** command, and it shows the remaining limits in the reader's **Limits** button
+and in Settings. Version 0.24.0 saves edits in place with an incremental update (original bytes stay a prefix), adds a two-up reading view with tiled deep zoom and a dark chrome, nests bookmarks by source file when merging, keeps links, forms, layers and attachments through split and extract, and draws free text and stamps into page content. Version 0.23.2 updates `node-forge` to 1.4.4 for a security advisory; signatures are
 byte-identical to 0.23.1. Version 0.23.1 fixes a cross-plugin regression: PDFBat's bundled pdf.js 4.2 worker was
 left on `globalThis`, so Obsidian's own PDF viewer (pdf.js 5.3.34) failed with
 “The API version \"5.3.34\" does not match the Worker version \"4.2.67\"”. The worker is
@@ -48,6 +53,32 @@ home**, plus **a grouped ribbon menu and a status bar that shows the open PDF**.
 command can be bound in Obsidian's Hotkeys settings. It collects no telemetry; its only
 network request is the OCR add-on download you explicitly click. See
 [Privacy](#privacy) and [CHANGELOG.md](CHANGELOG.md).
+
+## Rendering and XFA (0.25.0)
+
+- **Vertical CJK** - Japanese and Chinese written top to bottom render in pdf.js's
+  vertical writing mode: upright glyphs, the font's own vertical advance for each cell,
+  and columns that run right to left. A real Noto Sans JP fixture with `vhea`/`vmtx` and
+  `/Identity-V` is in the tests.
+- **Colour emoji and COLR/CPAL glyphs** - a PDF that embeds a COLR/CPAL font draws it in
+  colour in Obsidian (Chromium), including emoji whose base glyph has no outline. Bitmap
+  colour fonts (CBDT/CBLC or sbix) are not supported, and a font that stores only
+  outlines still has no colour.
+- **Soft masks, blend groups and shadings** - the checked fixture matches its computed
+  reference pixels. Unusual PostScript functions and overprint settings can still differ
+  from Acrobat.
+- **Font data pack** - Settings → PDFBat → **Install font data** downloads a 1.5 MB zip
+  from PDFBat's own release after the click, verifies the pinned SHA-256, and unpacks 186
+  CMap and standard-14 font files into the plugin's `fonts` folder. pdf.js reads them
+  locally; nothing is fetched at load. A PDF that needs a CJK CMap or a standard 14 font
+  stops showing the missing-font warning. A vault zip works offline, and Remove deletes
+  only `fonts/`.
+- **Read XFA form data** - lists the field names, values and template types from the
+  file's own XML packets and renders the flattened page content. PDFBat cannot run
+  Adobe's XFA layout engine and cannot fill, change or save an XFA form; the dialog and
+  Settings say so.
+- **Limits in the reader** - the **Limits** button shows what works, what needs the font
+  pack and what is still unsupported. Settings has the same list.
 
 ## The PDF panel
 
@@ -396,6 +427,7 @@ file menu.
 - **Flatten annotations**
 - **Fill form fields**
 - **Flatten form fields**
+- **Read XFA form data**
 - **Add page numbers**
 - **Add header or footer**
 - **Add a date stamp**
@@ -441,7 +473,7 @@ file menu.
 - **Create and arrange form fields**
 - **Add or edit links**
 - **Open the PDF panel**
-- **Open the reading view** - two-up facing pages, fit width/page, tiled deep zoom and a dark chrome; page colours invert only on request. See [docs/reading.md](docs/reading.md).
+- **Open the reading view** - two-up facing pages, fit width/page, tiled deep zoom, vertical CJK, colour glyphs and a dark chrome; page colours invert only on request, and **Limits** lists what pdf.js still cannot draw. See [docs/reading.md](docs/reading.md).
 - **Turn a PDF into MCQ Tracker flashcards**
 - **Search PDFs in a folder**
 
@@ -454,16 +486,18 @@ Hotkeys. The 0.15.0 release did ship `Mod+Alt+letter` defaults; 0.16.0 removed t
 
 ## Privacy
 
-PDFBat makes **no network request while it loads** and collects **no telemetry**. The
-single network action is the OCR add-on download that you explicitly start by clicking
-**Install OCR add-on**. It uses Obsidian's `requestUrl`, points at one versioned
-`github.com/ifriedenson/PDFBat` release asset, verifies a pinned SHA-256 and every file
-hash before writing, and never uses a CDN or a runtime model fetch. The vault-zip
-fallback installs without a network request. `tests/packaging.test.ts` scans every file
-under `src/`: only `src/ocr/download.ts` may call `requestUrl`, only the installer may
-hold the release URL, and no source file may call `fetch`, `XMLHttpRequest`,
-`sendBeacon`, WebSockets or an event source. Nothing about your vault, files or usage is
-sent anywhere; OCR and all PDF work happen in the Obsidian process.
+PDFBat makes **no network request while it loads** and collects **no telemetry**. There
+are two optional downloads, and each runs only after its own click. **Install OCR
+add-on** fetches the OCR zip; **Install font data** fetches the font data zip. Both use
+Obsidian's `requestUrl`, point at one versioned `github.com/ifriedenson/PDFBat` release
+asset, verify a pinned SHA-256 before writing, and never use a CDN or a runtime fetch.
+The vault-zip fallback installs without a network request. `tests/packaging.test.ts`
+scans every file under `src/`: only `src/ocr/download.ts` and `src/fonts/download.ts`
+may call `requestUrl`, only the two installers may hold a release URL, and no source
+file may call `fetch`, `XMLHttpRequest`, `sendBeacon`, WebSockets or an event source.
+The pdf.js font factories are named `fetch` but only read bytes from the plugin folder.
+Nothing about your vault, files or usage is sent anywhere; OCR and all PDF work happen
+in the Obsidian process.
 
 The only data PDFBat stores is its own settings in `plugins/pdf-bat/data.json` inside
 your vault's configuration folder (`.obsidian` unless you renamed it): the panel
@@ -477,6 +511,11 @@ These are the honest limits of what ships today; the reasons are in
 [docs/plan.md](docs/plan.md) and the short contract in
 [docs/capabilities.md](docs/capabilities.md).
 
+- **Some fonts need the optional font data pack** (rows 14-17). A PDF that uses a
+  non-embedded standard 14 font or a CJK CMap can show missing glyphs until you click
+  **Install font data** in Settings; the pack is 1.5 MB, pinned by SHA-256 and read
+  locally. A font that stores only outlines still has no colour, and PDFBat does not
+  synthesise a colour table.
 - **A scan needs the optional OCR add-on** (rows 25, 27). The community plugin cannot
   bundle the 14 MB engine and language files, so install it once from PDFBat's settings
   or the missing-files dialog. Until then a scan gets a plain message and Find, text
@@ -524,9 +563,11 @@ These are the honest limits of what ships today; the reasons are in
 - **Find hit rectangles are approximate** on justified or tightly kerned text, because
   they are built from text-run positions. Flattened appearance-only annotations on a
   page with a non-zero `/Rotate` are unverified (rows 12, 51).
-- **Form support is classic AcroForm only** (rows 16-18). PDFBat can fill and flatten
-  existing fields but cannot create new ones; XFA forms and PDF JavaScript validation
-  are refused. Regenerating appearances for every filled field is partial (row 15).
+- **XFA forms are read-only** (row 17). **Read XFA form data** shows the field names,
+  values, template types and flattened page content, but PDFBat cannot run Adobe's XFA
+  layout engine and cannot fill, change or save an XFA form. Classic AcroForm filling and
+  flattening still work, and PDF JavaScript is never run. Regenerating appearances for
+  every filled field is partial (row 15).
 - **Compression only touches plain JPEG images** (rows 31-32). It can downsample those to
   a chosen long side and drops unreachable objects, but leaves CMYK, transparent and
   non-JPEG images alone, does not re-subset fonts, and writes nothing if the result would
@@ -642,14 +683,15 @@ There is no remaining backlog disguised as a partial feature. The boundaries nam
 concrete loss: image-only PDF/A rather than PDF/X (row 37), one-line text editing
 (row 38), the six Latin OCR packs (rows 25, 27), local-only signature integrity (rows
 21-22), and standard-font creation (row 57). Named refusals that will not change are
-written once in the plan: JavaScript form scripting, XFA, Adobe Sign / Document Cloud,
-licensed preflight profiles, Office-to-PDF, and CA issuance or trust chains.
+written once in the plan: JavaScript form scripting, XFA layout and filling, Adobe Sign /
+Document Cloud, licensed preflight profiles, Office-to-PDF, and CA issuance or trust
+chains.
 
 - OCR languages outside the six Latin packs, rotated-page text layers, or repairing text
   extraction for fonts without a ToUnicode map (rows 25, 27, 28).
-- XFA form layout, PDF JavaScript execution, Adobe Sign / Document Cloud, licensed
-  preflight profiles, Office-to-PDF, or certificate trust chains and revocation (rows 17,
-  18, 22, 37, 39; see the named refusals in the plan).
+- XFA form layout, filling and saving; PDF JavaScript execution; Adobe Sign / Document
+  Cloud; licensed preflight profiles; Office-to-PDF; or certificate trust chains and
+  revocation (rows 17, 18, 22, 37, 39; see the named refusals in the plan).
 - Editing existing page text in place (row 38).
 - Removing a password or opening an encrypted file (row 35), PDF/X output or
   text-preserving PDF/A (row 37), web-view/linearisation (row 33), or non-JPEG image
@@ -690,6 +732,16 @@ the same button when the assets are missing. If the machine is offline, use **In
 add-on from a zip in this vault** instead. Obsidian mobile is gated and does not run the
 worker.
 
+### Optional font data pack (desktop and mobile)
+
+The standard 14 fonts and the CJK CMaps that pdf.js needs are 2.5 MB unpacked, so they
+are a separate release asset. Open **Settings → PDFBat** and click **Install font data**:
+it downloads `pdfbat-font-assets.zip` (1.5 MB) from PDFBat's own release, verifies the
+pinned SHA-256, and unpacks 186 files into the plugin's `fonts` folder. Nothing downloads
+at load. Use **Install font data pack from a zip in this vault** when offline. The pack
+is read only by pdf.js, through local factories; OCR and the other commands do not use
+it.
+
 ### BRAT
 
 1. Install [BRAT](https://github.com/TfTHacker/obsidian42-brat) from Community plugins.
@@ -705,8 +757,8 @@ appear in settings search). The plugin uses only Obsidian's vault and
 workspace APIs, plus the bundled pdf.js and pdf-lib; `tests/packaging.test.ts` scans
 `src/` to prove there is no `fs`, `path`, `child_process`, `process`, `Buffer`, `require`
 or Electron import. There are no native modules. pdf.js and tesseract.js workers are
-bundled or run on the main thread; the only optional separate files are the OCR add-on
-above, which is read from the plugin folder. The interface has 44 px targets and named
+bundled or run on the main thread; the only optional separate files are the OCR and font
+data add-ons above, which are read from the plugin folder. The interface has 44 px targets and named
 controls, but the panel has not been visually tested on a physical phone.
 
 ## Develop
@@ -737,10 +789,11 @@ git tag 0.23.0 && git push origin 0.23.0
 
 GitHub Actions (`.github/workflows/release.yml`) typechecks, tests, builds, checks the
 tag against `manifest.json`, and attaches `main.js`, `manifest.json`, `styles.css`,
-`SHA256SUMS` and the optional `pdfbat-ocr-assets.zip`. The zip is committed and
-verified against the installer's pinned hash rather than re-zipped on the runner, so
-its bytes cannot change between releases. The release is what Obsidian's updater reads;
-the add-on is installed later by the user's click, not by the community updater.
+`SHA256SUMS`, the optional `pdfbat-ocr-assets.zip` and the optional
+`pdfbat-font-assets.zip`. Both zips are committed and verified against the installers'
+pinned hashes rather than re-zipped on the runner, so their bytes cannot change between
+releases. The release is what Obsidian's updater reads; the add-ons are installed later
+by the user's clicks, not by the community updater.
 
 A push to `main` also runs the same job and creates the tag when it is missing, so
 the first release needs no manual tag. The job then reads the release back from the

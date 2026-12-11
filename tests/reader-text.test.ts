@@ -59,10 +59,13 @@ describe("right-to-left text", () => {
 });
 
 describe("stated renderer limits", () => {
-	it("names vertical CJK, colour emoji and the missing CMaps", () => {
+	it("names what now works, what needs the pack and what stays unsupported", () => {
 		expect(READER_LIMIT_TEXT).toContain("Right-to-left Arabic and Hebrew");
-		expect(READER_LIMIT_TEXT).toContain("vertical CJK");
-		expect(READER_LIMIT_TEXT).toContain("colour emoji");
+		expect(READER_LIMIT_TEXT).toMatch(/vertical CJK/i);
+		expect(READER_LIMIT_TEXT).toMatch(/colour emoji/i);
 		expect(READER_LIMIT_TEXT).toContain("CMaps");
+		expect(READER_LIMIT_TEXT).toContain("Font data pack");
+		expect(READER_LIMIT_TEXT).toContain("XFA");
+		expect(READER_LIMIT_TEXT).toContain("cannot fill");
 	});
 });

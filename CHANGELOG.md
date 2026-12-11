@@ -3,6 +3,39 @@
 All notable changes to PDFBat. Every entry is a released version; the detailed
 capability contract lives in [docs/plan.md](docs/plan.md).
 
+## 0.25.0
+
+Rendering limits closed, font data installed on demand, XFA made readable.
+
+- **Vertical CJK.** Japanese and Chinese tategaki use pdf.js's vertical writing mode:
+  upright glyphs, the font's vertical advance per cell, and columns right to left. A real
+  Noto Sans JP fixture with `vhea`/`vmtx` and `/Identity-V` proves a 36 × 108 pt text box,
+  the right-to-left column order and ink in all three cells.
+- **Colour emoji and COLR/CPAL glyphs.** pdf.js's font rebuild dropped COLR/CPAL and
+  dropped COLR base glyphs with an empty outline. The build keeps both tables and treats
+  a COLR base glyph as present, so Chromium paints the layers. The Twemoji fixture has
+  three emoji with empty base glyphs; the tests prove the text, tables and empty outlines,
+  and the rig shows 78,019 saturated pixels at 1280 and 7,752 at 390. Bitmap-only colour
+  fonts (CBDT/CBLC or sbix) are not supported.
+- **Soft masks, blend groups and shadings.** A fixture puts a soft mask over an image, a
+  multiply group over a fill and an axial shading on one page; the pixels match the
+  computed reference (white/red mask, yellow × blue = black, 127,0,127 midpoint).
+- **Font data pack.** Settings installs a pinned 1.5 MB zip of 186 pdf.js CMap and
+  standard-font files into the plugin folder. pdf.js reads them through local factories,
+  so standard-14 fonts and CJK CMaps stop showing missing-font warnings without making
+  the plugin or `main.js` bigger. Vault-zip fallback, verified SHA-256, Remove.
+- **XFA read-only.** *Read XFA form data* lists field names, values and template types
+  and renders the flattened page content. It cannot fill, save or lay out XFA, and says so
+  in the dialog, Settings and docs.
+- **Honest limits in the UI.** A **Limits** button in the reading view and a Rendering
+  limits row in Settings list what works, what needs the pack and what stays unsupported.
+- OCR behaviour is unchanged from 0.23.7; in-place saving is unchanged from 0.24.0.
+- Tests: vertical CJK, colour font, soft-mask reference pixels, the pack installer and its
+  pinned hash, CJK CMap loading, standard-font drawing and XFA values. Full suite green.
+- Real-window checks at 1280 (desktop flag) and 390 (mobile flag) cover all four fixtures.
+- Full suite 527 tests in 62 files. `main.js` is 3,660,808 bytes
+  (SHA-256 `8e644857a6b3979dae3a114d98aaa5419c4947083fc0b1a88c864078d3010079`).
+
 ## 0.24.0
 
 In-place saving and a reading view.

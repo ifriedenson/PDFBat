@@ -66,10 +66,15 @@ const NODE_APIS: Array<[string, RegExp]> = [
 	["__dirname", /\b__dirname\b/g],
 ];
 
-// The only network entry point is the user-clicked OCR installer. Every other
-// source file must stay offline, and even the installer may not use fetch.
+// The only network entry points are the two user-clicked add-on installers.
+// Every other source file must stay offline, and neither installer may use fetch.
 const OCR_DOWNLOAD = "src/ocr/download.ts";
 const OCR_INSTALLER = "src/ocr/installer.ts";
+const FONT_DOWNLOAD = "src/fonts/download.ts";
+const FONT_PACK = "src/fonts/pack.ts";
+// pdf.js calls the two factory methods `fetch`, but they read bytes from the
+// plugin folder; there is no URL and no network API in this file.
+const FONT_DATA = "src/pdf/font-data.ts";
 
 describe("no automatic network, no telemetry", () => {
 	for (const [name, pattern] of NETWORK_APIS) {
@@ -79,10 +84,15 @@ describe("no automatic network, no telemetry", () => {
 					return (
 						!XML_NAMESPACES.has(hit.match) &&
 						hit.file !== OCR_INSTALLER &&
-						hit.file !== OCR_DOWNLOAD
+						hit.file !== OCR_DOWNLOAD &&
+						hit.file !== FONT_DOWNLOAD &&
+						hit.file !== FONT_PACK
 					);
 				}
-				if (name === "requestUrl") return hit.file !== OCR_DOWNLOAD;
+				if (name === "requestUrl") {
+					return hit.file !== OCR_DOWNLOAD && hit.file !== FONT_DOWNLOAD;
+				}
+				if (name === "fetch") return hit.file !== FONT_DATA;
 				return true;
 			});
 			expect(hits, name).toEqual([]);
@@ -99,6 +109,25 @@ describe("no automatic network, no telemetry", () => {
 			/https:\/\/github\.com\/ifriedenson\/PDFBat\/releases\/download\/\$\{OCR_ASSET_RELEASE\}\/pdfbat-ocr-assets\.zip/,
 		);
 		expect(installer).toMatch(/OCR_ASSET_SHA256\s*=\s*\n?\s*"[0-9a-f]{64}"/);
+	});
+
+	it("downloads the font pack only from its own pinned release URL", () => {
+		const download = read("src/fonts/download.ts");
+		const pack = read("src/fonts/pack.ts");
+		expect(download).toContain("requestUrl");
+		expect(download).not.toMatch(/\bfetch\s*\(/);
+		expect(pack).toMatch(
+			/https:\/\/github\.com\/ifriedenson\/PDFBat\/releases\/download\/\$\{FONT_PACK_RELEASE\}\/pdfbat-font-assets\.zip/,
+		);
+		expect(pack).toMatch(/FONT_PACK_SHA256\s*=\s*\n?\s*"[0-9a-f]{64}"/);
+	});
+
+	it("keeps the pdf.js font factories local", () => {
+		const data = read(FONT_DATA);
+		expect(data).toContain("fonts/cmaps/");
+		expect(data).not.toMatch(/https?:\/\//);
+		expect(data).not.toContain("requestUrl");
+		expect(data).not.toContain("XMLHttpRequest");
 	});
 });
 
@@ -216,7 +245,7 @@ describe("Obsidian community-plugin packaging", () => {
 		const section = nextHeading >= 0 ? after.slice(0, nextHeading) : after;
 		const listed = [...section.matchAll(/^- \*\*(.+?)\*\*/gm)].map((match) => match[1]!);
 
-		expect(registered).toHaveLength(65);
+		expect(registered).toHaveLength(66);
 		expect(listed).toEqual(registered);
 	});
 });

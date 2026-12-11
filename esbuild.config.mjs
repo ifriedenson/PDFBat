@@ -35,6 +35,33 @@ const PDFJS_PRIVATE_GLUE =
 // own PDFWorker is constructed.
 const PDFJS_WORKER_GLOBAL_GLUE = "var __webpack_exports__ = globalThis.pdfjsWorker = {};";
 
+// pdf.js rebuilds every embedded TrueType font and keeps only the tables in
+// VALID_TABLES. COLR and CPAL are not on that list, so a colour font loses its
+// colour before Chromium can paint it. Keep both tables in the rebuilt font.
+// A COLR base glyph usually has an empty `glyf` entry: all of its ink is in the
+// COLR layers. pdf.js marks such a glyph missing and drops its character
+// mapping, so the emoji disappears before Chromium sees it. Treat a COLR base
+// glyph as present even when its outline is empty; Chromium paints the layers.
+const PDFJS_VALID_TABLES =
+	'const VALID_TABLES = ["OS/2", "cmap", "head", "hhea", "hmtx", "maxp", "name", "post", "loca", "glyf", "fpgm", "prep", "cvt ", "CFF "];';
+const PDFJS_VALID_TABLES_WITH_COLOUR =
+	'const VALID_TABLES = ["OS/2", "cmap", "head", "hhea", "hmtx", "maxp", "name", "post", "loca", "glyf", "fpgm", "prep", "cvt ", "CFF ", "COLR", "CPAL"];';
+const PDFJS_HAS_GLYPH =
+	"    function hasGlyph(glyphId) {\n      return !missingGlyphs[glyphId];\n    }";
+const PDFJS_HAS_GLYPH_WITH_COLR = `    const colrBaseGlyphs = new Set();
+    if (tables.COLR) {
+      const colr = tables.COLR.data;
+      const numBase = (colr[2] << 8) | colr[3];
+      const baseOffset = ((colr[4] << 24) | (colr[5] << 16) | (colr[6] << 8) | colr[7]) >>> 0;
+      for (let i = 0; i < numBase; i++) {
+        const offset = baseOffset + i * 6;
+        colrBaseGlyphs.add((colr[offset] << 8) | colr[offset + 1]);
+      }
+    }
+    function hasGlyph(glyphId) {
+      return !missingGlyphs[glyphId] || colrBaseGlyphs.has(glyphId);
+    }`;
+
 // tesseract.js imports regenerator-runtime for its side effect, and that module
 // publishes its runtime as `globalThis.regeneratorRuntime`, a name any other
 // plugin may also use. PDFBat's own bundle never reads the global (tesseract's
@@ -79,8 +106,16 @@ const patchPdfjs = {
 					`${path.basename(args.path)} no longer contains the expected worker global assignment; review the pdf.js upgrade.`,
 				);
 			}
+			if (!source.includes(PDFJS_VALID_TABLES) || !source.includes(PDFJS_HAS_GLYPH)) {
+				throw new Error(
+					`${path.basename(args.path)} no longer contains the expected font table or glyph checks; review the pdf.js upgrade.`,
+				);
+			}
 			return {
-				contents: source.replace(PDFJS_WORKER_GLOBAL_GLUE, "var __webpack_exports__ = {};"),
+				contents: source
+					.replace(PDFJS_WORKER_GLOBAL_GLUE, "var __webpack_exports__ = {};")
+					.replace(PDFJS_VALID_TABLES, PDFJS_VALID_TABLES_WITH_COLOUR)
+					.replace(PDFJS_HAS_GLYPH, PDFJS_HAS_GLYPH_WITH_COLR),
 				loader: "js",
 				resolveDir: path.dirname(args.path),
 			};

@@ -68,6 +68,16 @@ jobs:
           node scripts/verify-ocr-assets.mjs
           unzip -t pdfbat-ocr-assets.zip > /dev/null
 
+      # The font pack carries pdf.js's CMaps and standard font programs. It is
+      # committed and pinned like the OCR zip: the installer and the release
+      # asset must stay byte-identical.
+      - name: Verify the optional font data package
+        run: |
+          set -eu
+          test -s pdfbat-font-assets.zip
+          node scripts/verify-font-assets.mjs
+          unzip -t pdfbat-font-assets.zip > /dev/null
+
       # Build provenance for the executable/style assets and the OCR add-on.
       # Requires the id-token and attestations permissions.
       - name: Attest the release assets
@@ -77,9 +87,10 @@ jobs:
             main.js
             styles.css
             pdfbat-ocr-assets.zip
+            pdfbat-font-assets.zip
 
       - name: Write checksums
-        run: sha256sum main.js manifest.json styles.css pdfbat-ocr-assets.zip > SHA256SUMS
+        run: sha256sum main.js manifest.json styles.css pdfbat-ocr-assets.zip pdfbat-font-assets.zip > SHA256SUMS
 
       - name: Ensure the version tag exists
         if: github.ref_type != 'tag'
@@ -105,16 +116,16 @@ jobs:
           tag="${{ steps.version.outputs.version }}"
           notes="docs/release-notes/$tag.md"
           if gh release view "$tag" > /dev/null 2>&1; then
-            gh release upload "$tag" main.js manifest.json styles.css SHA256SUMS pdfbat-ocr-assets.zip --clobber
+            gh release upload "$tag" main.js manifest.json styles.css SHA256SUMS pdfbat-ocr-assets.zip pdfbat-font-assets.zip --clobber
             if [ -f "$notes" ]; then
               gh release edit "$tag" --notes-file "$notes"
             fi
           elif [ -f "$notes" ]; then
-            gh release create "$tag" main.js manifest.json styles.css SHA256SUMS pdfbat-ocr-assets.zip \
+            gh release create "$tag" main.js manifest.json styles.css SHA256SUMS pdfbat-ocr-assets.zip pdfbat-font-assets.zip \
               --title "PDFBat $tag" \
               --notes-file "$notes"
           else
-            gh release create "$tag" main.js manifest.json styles.css SHA256SUMS pdfbat-ocr-assets.zip \
+            gh release create "$tag" main.js manifest.json styles.css SHA256SUMS pdfbat-ocr-assets.zip pdfbat-font-assets.zip \
               --title "PDFBat $tag" \
               --generate-notes
           fi
@@ -129,7 +140,7 @@ jobs:
           node <<'JS'
           const fs = require("fs");
           const record = JSON.parse(fs.readFileSync("release.json", "utf8"));
-          const expected = ["main.js", "manifest.json", "styles.css", "SHA256SUMS", "pdfbat-ocr-assets.zip"];
+          const expected = ["main.js", "manifest.json", "styles.css", "SHA256SUMS", "pdfbat-ocr-assets.zip", "pdfbat-font-assets.zip"];
           const assets = record.assets.map((asset) => ({ name: asset.name, size: asset.size }));
           const problems = [];
 

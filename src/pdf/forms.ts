@@ -260,7 +260,7 @@ async function openForm(bytes: Uint8Array): Promise<PDFDocument> {
 	const form = doc.getForm();
 	if (form.hasXFA()) {
 		throw new PdfOpError(
-			"This PDF uses an XFA form. PDFBat can only read and fill classic AcroForm fields, not XFA.",
+			"This PDF uses an XFA form. PDFBat cannot fill or save XFA. Use Read XFA form data to see its field names, values and flattened page content.",
 		);
 	}
 	return doc;

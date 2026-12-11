@@ -4,12 +4,13 @@ This is the short, user-facing contract behind `docs/plan.md`. It exists so a mi
 feature is never mistaken for a bug or a backlog item.
 
 PDFBat runs entirely inside Obsidian as pure JavaScript on desktop and mobile. It makes
-no network request while loading and keeps no key store. The one network action is the
-OCR add-on download a user starts by clicking **Install OCR add-on**: the 9.4 MB zip is
-fetched from this plugin's own versioned GitHub release through Obsidian's `requestUrl`,
-checked against a pinned SHA-256 and every file hash, then unpacked locally. A zip in
-the vault is the offline fallback, and OCR itself never fetches models from a CDN. Those
-constraints decide several boundaries below.
+no network request while loading and keeps no key store. There are two optional downloads,
+and each runs only after its own click. **Install OCR add-on** fetches the 9.4 MB OCR zip;
+**Install font data** fetches the 1.5 MB font data zip. Both come from this plugin's own
+versioned GitHub release through Obsidian's `requestUrl`, are checked against a pinned
+SHA-256, then unpacked locally. A zip in the vault is the offline fallback for either
+one, and neither feature fetches anything at runtime. Those constraints decide several
+boundaries below.
 
 ## Shipped scope
 
@@ -76,10 +77,10 @@ signature fields, and renaming cannot move a field between dotted groups. Links 
 The reading view renders with the bundled pdf.js: two-up facing pages (cover alone, then
 2–3, 4–5), fit width and fit page, 25–1600% zoom with 512 px tiles from 300%, and a dark
 chrome that never inverts page colours unless **Invert page** is pressed. Right-to-left
-Arabic and Hebrew render through pdf.js. Vertical CJK, colour emoji, some soft masks and
-unusual shadings depend on pdf.js and can differ from Acrobat; the bundle has no CJK
-CMaps or standard font data, so some CJK and legacy-font files can show missing glyphs.
-Those limits are stated in the view, in Settings and in [reading.md](reading.md).
+Arabic and Hebrew render through pdf.js. The 0.25.0 work closes vertical CJK, colour
+glyphs, and the checked soft-mask, blend and shading cases; they are described in the
+next section. Those limits are stated in the view's **Limits** button, in Settings and in
+[reading.md](reading.md).
 
 Save edits in place appends changed objects and a new xref/trailer after the original
 bytes; a cross-reference stream forces the copy-all fallback but keeps the same prefix
@@ -90,6 +91,37 @@ extract rewire internal links and named destinations, drop links to removed page
 form fields interactive, preserve layer defaults, attachments and applied redaction, and
 free text and stamps are drawn into page content rather than added as annotations. The
 byte numbers and window evidence are in [incremental-save.md](incremental-save.md).
+
+## Rendering and XFA (0.25.0)
+
+Vertical CJK now uses pdf.js's vertical writing mode: the glyphs stay upright, each cell
+advances by the embedded font's `vmtx` metrics, and columns run right to left. A real
+Noto Sans JP subset with `/Identity-V` is the fixture; the tests read a 36 × 108 pt text
+box, check the right-hand column first, and find ink in each of the three cells. A font
+without vertical metrics falls back to a full em advance.
+
+Colour emoji and other COLR/CPAL glyphs draw in colour when the PDF embeds that font,
+which Chromium-based Obsidian can paint. The build keeps COLR/CPAL through pdf.js's font
+rebuild and treats a COLR base glyph as present even when its outline is empty. The
+fixture embeds Twemoji with COLR/CPAL and three empty base glyphs. Bitmap-only colour
+fonts (CBDT/CBLC or sbix) are not supported, a font that stores only outlines has no
+colour to paint, and PDFBat does not synthesise a colour table.
+
+A soft mask over an image, a multiply transparency group and an axial shading are
+checked against computed reference pixels on one fixture. Unusual PostScript functions,
+overprint settings and device-specific colour can still differ from Acrobat.
+
+The optional font data pack installs pdf.js's CMaps and standard-14 font programs into
+the plugin's `fonts` folder with one click and a pinned SHA-256. pdf.js reads them through
+local factories. With the pack installed, a standard-14 font or a CJK CMap no longer
+shows the missing-font warning; without it, the 0.24.0 behaviour is unchanged. The pack
+adds no code to `main.js` and no network request at load.
+
+XFA forms are read-only. **Read XFA form data** lists the fields, values and template
+types from the file's own packets and renders the flattened page content. PDFBat cannot
+run Adobe's XFA layout engine or fill, change or save an XFA form. That sentence appears
+in the dialog, in Settings and in the Limits list, not only in the docs. Classic AcroForm
+filling and flattening are unchanged.
 
 ## Closed as never-do
 
@@ -119,8 +151,8 @@ meet are:
   protection but cannot open or remove a password (rows 34, 35); print is not exposed by
   Obsidian (row 36).
 
-JavaScript form scripting, XFA, Adobe Sign / Document Cloud, licensed preflight profiles,
-Office-to-PDF, and CA issuance or trust chains are named refusals in
+JavaScript form scripting, XFA layout and filling, Adobe Sign / Document Cloud, licensed
+preflight profiles, Office-to-PDF, and CA issuance or trust chains are named refusals in
 [plan.md](plan.md#named-refusals), each with its reason. They will not become features by
 adding a placeholder. A never-do row changes only if a concrete implementation removes
 the named blocker: a DocMDP-aware certification signer Acrobat accepts, or a complete

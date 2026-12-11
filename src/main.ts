@@ -130,6 +130,12 @@ import {
 import { OcrAssets, ocrPdf } from "./pdf/ocr";
 import { OCR_ASSET_RELEASE, OcrInstaller, OcrInstallStatus } from "./ocr/installer";
 import { downloadOcrAsset } from "./ocr/download";
+import { FontPackInstaller } from "./fonts/installer";
+import { downloadFontPack } from "./fonts/download";
+import { FontPackStatus } from "./fonts/pack";
+import { setFontPackReader } from "./pdf/font-data";
+import { readXfaForm } from "./pdf/xfa";
+import { XfaModal } from "./ui/XfaModal";
 import { extractPdfImages } from "./pdf/extract-images";
 import { PdfMetadata, readPdfMetadata, writePdfMetadata } from "./pdf/metadata";
 import { reducePdfSize } from "./pdf/compress";
@@ -219,8 +225,11 @@ export default class PdfBatPlugin extends Plugin {
 	private statusEl: HTMLElement | null = null;
 	private statusToken = 0;
 	private ocrInstaller!: OcrInstaller;
+	private fontPackInstaller!: FontPackInstaller;
+	private fontPackReader: ((path: string) => Promise<Uint8Array | null>) | null = null;
 	private settingsTab: PdfBatSettingTab | null = null;
 	private ocrProgressNotice: Notice | null = null;
+	private fontPackProgressNotice: Notice | null = null;
 	/** Asset release recorded when a verified install succeeded (for Update available). */
 	private ocrRelease: string | null = null;
 	private saveInPlace = false;
@@ -238,9 +247,23 @@ export default class PdfBatPlugin extends Plugin {
 			download: downloadOcrAsset,
 			onProgress: (status) => this.onOcrInstallProgress(status),
 		});
+		const pluginDir = (this.manifest.dir ?? "").replace(/\/+$/, "");
+		this.fontPackReader = async (path: string): Promise<Uint8Array | null> => {
+			if (!pluginDir) return null;
+			const full = `${pluginDir}/${path}`;
+			if (!(await this.app.vault.adapter.exists(full))) return null;
+			return new Uint8Array(await this.app.vault.adapter.readBinary(full));
+		};
+		this.fontPackInstaller = new FontPackInstaller({
+			adapter: this.app.vault.adapter,
+			pluginDir,
+			download: downloadFontPack,
+			onProgress: (status) => this.onFontPackProgress(status),
+		});
 		this.settingsTab = new PdfBatSettingTab(this.app, this, this);
 		this.addSettingTab(this.settingsTab);
 		void this.refreshOcrStatus();
+		void this.refreshFontPack();
 		this.addRibbonIcon("file-text", "Open the PDFBat panel", () => void this.openPanel());
 		this.addRibbonIcon("list", "PDFBat commands", (event: MouseEvent) =>
 			this.showRibbonMenu(event),
@@ -335,6 +358,11 @@ export default class PdfBatPlugin extends Plugin {
 			id: "pdfbat-form-flatten",
 			name: "Flatten form fields",
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.flattenFormFields(file)),
+		});
+		this.addCommand({
+			id: "pdfbat-xfa",
+			name: "Read XFA form data",
+			callback: () => void this.withPdf(this.activePdf(), (file) => this.readXfa(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-page-numbers",
@@ -662,10 +690,12 @@ export default class PdfBatPlugin extends Plugin {
 		);
 	}
 
-	override onunload(): void {
+		override onunload(): void {
 		this.statusEl?.remove();
 		this.ocrProgressNotice?.hide();
 		this.ocrProgressNotice = null;
+		this.fontPackProgressNotice?.hide();
+		this.fontPackProgressNotice = null;
 	}
 
 	private activePdf(): TFile | null {
@@ -1570,6 +1600,22 @@ export default class PdfBatPlugin extends Plugin {
 		}
 	}
 
+	private async readXfa(file: TFile): Promise<void> {
+		try {
+			const bytes = await this.bytes(file);
+			const report = await readXfaForm(bytes);
+			if (!report.present) {
+				new Notice(
+					"PDFBat: this PDF has no XFA form. Use Fill form fields for a classic AcroForm.",
+				);
+				return;
+			}
+			new XfaModal(this.app, { file, bytes, report }).open();
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
 	private async fillFormFields(file: TFile): Promise<void> {
 		try {
 			const bytes = await this.bytes(file);
@@ -1862,6 +1908,134 @@ export default class PdfBatPlugin extends Plugin {
 	private hideOcrProgress(): void {
 		this.ocrProgressNotice?.hide();
 		this.ocrProgressNotice = null;
+	}
+
+	fontPackStatus(): FontPackStatus {
+		return this.fontPackInstaller.getStatus();
+	}
+
+	fontPackBusy(): boolean {
+		return this.fontPackInstaller.isBusy();
+	}
+
+	async installFontPack(): Promise<void> {
+		await this.runFontPackInstall(false);
+	}
+
+	async reinstallFontPack(): Promise<void> {
+		await this.runFontPackInstall(true);
+	}
+
+	async removeFontPack(): Promise<void> {
+		try {
+			const status = await this.fontPackInstaller.remove();
+			this.hideFontPackProgress();
+			setFontPackReader(null);
+			new Notice(`PDFBat: ${status.message}`, 9000);
+			this.settingsTab?.update();
+		} catch (error) {
+			this.hideFontPackProgress();
+			this.noticeFontPackFailure(error);
+			this.settingsTab?.update();
+		}
+	}
+
+	async installFontPackFromVaultZip(): Promise<void> {
+		const zips = this.app.vault
+			.getFiles()
+			.filter((file) => file.extension.toLowerCase() === "zip")
+			.sort((a, b) => a.path.localeCompare(b.path));
+		if (zips.length === 0) {
+			new Notice(
+				"PDFBat: there is no .zip file in this vault yet. Add pdfbat-font-assets.zip to the vault, then choose this again.",
+				10000,
+			);
+			return;
+		}
+		new FilePickerModal(this.app, {
+			title: "Install the font data pack from a zip in this vault",
+			description:
+				"Pick pdfbat-font-assets.zip. It is verified against the same pinned SHA-256 as the release download and unpacked locally; no network request is made.",
+			files: zips,
+			multi: false,
+			confirmLabel: "Install",
+			onSubmit: (chosen) => {
+				const zip = chosen[0];
+				if (zip) void this.runFontPackFromVaultZip(zip);
+			},
+		}).open();
+	}
+
+	private async runFontPackInstall(reinstall: boolean): Promise<boolean> {
+		try {
+			const status = await this.fontPackInstaller.install({ reinstall });
+			this.hideFontPackProgress();
+			this.syncFontPackReader(status);
+			new Notice(`PDFBat: ${status.message}`, 9000);
+			this.settingsTab?.update();
+			return status.kind === "ready";
+		} catch (error) {
+			this.hideFontPackProgress();
+			this.noticeFontPackFailure(error);
+			this.settingsTab?.update();
+			return false;
+		}
+	}
+
+	private async runFontPackFromVaultZip(file: TFile): Promise<void> {
+		try {
+			const status = await this.fontPackInstaller.install({
+				zip: await this.bytes(file),
+				reinstall: true,
+			});
+			this.hideFontPackProgress();
+			this.syncFontPackReader(status);
+			new Notice(`PDFBat: ${status.message}`, 9000);
+			this.settingsTab?.update();
+		} catch (error) {
+			this.hideFontPackProgress();
+			this.noticeFontPackFailure(error);
+			this.settingsTab?.update();
+		}
+	}
+
+	private async refreshFontPack(): Promise<void> {
+		try {
+			const status = await this.fontPackInstaller.refresh();
+			this.syncFontPackReader(status);
+		} catch {
+			// The Settings row reports the state; plugin load must not fail.
+		} finally {
+			this.settingsTab?.update();
+		}
+	}
+
+	/** pdf.js reads the pack only while a verified install exists. */
+	private syncFontPackReader(status: FontPackStatus): void {
+		setFontPackReader(status.kind === "ready" ? this.fontPackReader : null);
+	}
+
+	private onFontPackProgress(status: FontPackStatus): void {
+		if (status.kind === "busy") {
+			if (this.fontPackProgressNotice) {
+				this.fontPackProgressNotice.setMessage(`PDFBat: ${status.message}`);
+			} else {
+				this.fontPackProgressNotice = new Notice(`PDFBat: ${status.message}`, 0);
+			}
+		} else {
+			this.hideFontPackProgress();
+		}
+		this.settingsTab?.update();
+	}
+
+	private hideFontPackProgress(): void {
+		this.fontPackProgressNotice?.hide();
+		this.fontPackProgressNotice = null;
+	}
+
+	private noticeFontPackFailure(error: unknown): void {
+		if (!(error instanceof PdfOpError)) console.error("PDFBat font pack:", error);
+		new Notice(`PDFBat: ${describePdfError(error, this.app.workspace.getActiveFile()?.name)}`, 12000);
 	}
 
 	private noticeOcrFailure(error: unknown): void {

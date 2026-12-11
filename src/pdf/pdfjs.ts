@@ -16,6 +16,7 @@ import { WorkerMessageHandler } from "pdfjs-dist/legacy/build/pdf.worker.mjs";
 import "pdfjs-dist/legacy/build/pdf.mjs";
 import type * as PdfjsNamespace from "pdfjs-dist/legacy/build/pdf.mjs";
 import { asPdfReadError } from "./ops";
+import { hasFontPack, PdfBatCMapReaderFactory, PdfBatStandardFontDataFactory } from "./font-data";
 
 type PdfjsModule = typeof PdfjsNamespace;
 type PdfWorkerInstance = InstanceType<PdfjsModule["PDFWorker"]>;
@@ -180,6 +181,21 @@ export interface PdfDocumentProxy {
 }
 
 /**
+ * Obsidian desktop exposes `process`, so pdf.js's own `isNodeJS` check is true
+ * there and it would default to drawing glyph outlines instead of using the
+ * browser's font engine. Outline drawing cannot paint COLR/CPAL colour glyphs.
+ * The DOM check is the reliable one: a real browser with FontFace support can
+ * use native fonts, and the Node test environment cannot.
+ */
+function canUseNativeFonts(): boolean {
+	return (
+		typeof FontFace === "function" &&
+		typeof document !== "undefined" &&
+		Boolean(document.fonts)
+	);
+}
+
+/**
  * Parse a PDF with pdf.js. The input is copied because pdf.js takes ownership
  * of the buffer it is given.
  */
@@ -188,12 +204,23 @@ export async function openPdfDocument(
 	password?: string,
 ): Promise<PdfDocumentProxy> {
 	try {
+		// The factories read the optional font pack from the plugin folder. They
+		// are registered only after a verified install, so a missing pack keeps
+		// the 0.24.0 behaviour instead of breaking every standard font.
+		const fontData = hasFontPack()
+			? {
+					CMapReaderFactory: PdfBatCMapReaderFactory,
+					StandardFontDataFactory: PdfBatStandardFontDataFactory,
+				}
+			: {};
 		return await openPdfWithWorker({
 			data: bytes,
 			...(password ? { password } : {}),
 			isEvalSupported: false,
 			useSystemFonts: true,
+			disableFontFace: !canUseNativeFonts(),
 			verbosity: 0,
+			...fontData,
 		});
 	} catch (error) {
 		throw asPdfReadError(error, "Could not read this PDF");

@@ -8,6 +8,8 @@ import {
 	ocrHasUpdate,
 	OcrInstallStatus,
 } from "../ocr/installer";
+import { FONT_PACK_BYTES, FONT_PACK_SHA256, FontPackStatus, fontPackLabel } from "../fonts/pack";
+import { READER_LIMIT_TEXT } from "../pdf/reader-layout";
 
 export interface PdfBatSettingsHost {
 	app: App;
@@ -24,6 +26,12 @@ export interface PdfBatSettingsHost {
 	reinstallOcr(): Promise<void>;
 	installOcrFromVaultZip(): Promise<void>;
 	removeOcr(): Promise<void>;
+	fontPackStatus(): FontPackStatus;
+	fontPackBusy(): boolean;
+	installFontPack(): Promise<void>;
+	reinstallFontPack(): Promise<void>;
+	installFontPackFromVaultZip(): Promise<void>;
+	removeFontPack(): Promise<void>;
 }
 
 const PANEL_KEY = "panelOpensOnPdf";
@@ -53,6 +61,7 @@ export class PdfBatSettingTab extends PluginSettingTab {
 		const dataFile = `${this.app.vault.configDir}/plugins/pdf-bat/data.json`;
 		const ocr = this.host.ocrStatus();
 		const installedRelease = this.host.ocrInstalledRelease();
+		const fontPack = this.host.fontPackStatus();
 		return [
 			{
 				name: "Open the PDF panel when a PDF becomes active",
@@ -152,6 +161,72 @@ export class PdfBatSettingTab extends PluginSettingTab {
 					);
 				},
 				visible: () => this.host.ocrStatus().present > 0,
+			},
+			{
+				id: "font-pack-status",
+				name: `Font data pack: ${fontPackLabel(fontPack)}`,
+				desc: `${fontPack.message} It supplies the standard 14 font programs and the CJK CMaps that pdf.js needs, and is read from this plugin's fonts folder.`,
+			},
+			{
+				id: "font-pack-install",
+				name: "Install font data pack",
+				desc: `One click downloads ${formatAssetSize(FONT_PACK_BYTES)} from PDFBat's own GitHub release, verifies the pinned SHA-256 (${FONT_PACK_SHA256.slice(0, 12)}…) and unpacks 186 files into this plugin's fonts folder. Nothing downloads at load or without this click.`,
+				render: (setting) => {
+					setting.addButton((button) =>
+						button
+							.setButtonText("Install font data")
+							.setCta()
+							.setDisabled(this.host.fontPackBusy())
+							.onClick(() => void this.host.installFontPack()),
+					);
+				},
+				visible: () => this.host.fontPackStatus().kind !== "ready",
+			},
+			{
+				id: "font-pack-vault-zip",
+				name: "Install font data pack from a zip in this vault",
+				desc: "Offline fallback: pick pdfbat-font-assets.zip that you already have in the vault. It is verified and unpacked the same way, without any network request.",
+				render: (setting) => {
+					setting.addButton((button) =>
+						button
+							.setButtonText("Choose zip…")
+							.setDisabled(this.host.fontPackBusy())
+							.onClick(() => void this.host.installFontPackFromVaultZip()),
+					);
+				},
+			},
+			{
+				id: "font-pack-reinstall",
+				name: "Reinstall font data pack",
+				desc: "Download the pinned release asset again and replace the installed files. An existing verified pack is never touched until the new archive has passed the checksum check.",
+				render: (setting) => {
+					setting.addButton((button) =>
+						button
+							.setButtonText("Reinstall")
+							.setDisabled(this.host.fontPackBusy())
+							.onClick(() => void this.host.reinstallFontPack()),
+					);
+				},
+				visible: () => this.host.fontPackStatus().kind === "ready",
+			},
+			{
+				id: "font-pack-remove",
+				name: "Remove font data",
+				desc: "Deletes only this plugin's fonts folder. Vault notes and PDFs are untouched, and the pack can be installed again later.",
+				render: (setting) => {
+					setting.addButton((button) =>
+						button
+							.setButtonText("Remove")
+							.setDisabled(this.host.fontPackBusy() || this.host.fontPackStatus().present === 0)
+							.onClick(() => void this.host.removeFontPack()),
+					);
+				},
+				visible: () => this.host.fontPackStatus().present > 0,
+			},
+			{
+				id: "rendering-limits",
+				name: "Rendering limits",
+				desc: READER_LIMIT_TEXT,
 			},
 		];
 	}

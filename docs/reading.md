@@ -18,38 +18,80 @@ pdf.js on a dark chrome around the page; the page itself stays white unless you 
   inverted unless **Invert page** is pressed; that button is off by default.
 - Arrow keys page through spreads, `+` and `-` zoom, `0` fits the page, and Escape
   closes the view.
+- **Limits** opens the same list as Settings → PDFBat → Rendering limits. It is the
+  contract below in the place where the reading happens.
 
 Tests: `tests/reader-layout.test.ts` (facing pairs, fit scales, zoom clamp, tile coverage
-and visibility) and `tests/reader-text.test.ts` (Arabic text extraction, rotated text,
-stated limits).
+and visibility), `tests/reader-text.test.ts` (Arabic text extraction, rotated text,
+stated limits) and `tests/reader-rendering.test.ts` (vertical CJK, colour font, soft-mask
+reference pixels).
 
-## What pdf.js renders, and what it does not
+## What is closed in 0.25.0
 
-Right-to-left Arabic and Hebrew are rendered by pdf.js; a real Arabic sample
-(`ArabicCIDTrueType.pdf`) showed joined, right-to-left text in the view at 1280 and 390.
-Kerning, ligatures and font embedding come from the same pdf.js font pipeline.
+**Vertical CJK (tategaki).** Japanese and Chinese written top to bottom use pdf.js's
+vertical writing mode. Glyphs stay upright, the advance for each cell comes from the
+embedded font's `vmtx` table, and columns run right to left. The fixture
+`tests/fixtures/vertical-cjk.pdf` embeds a 5.5 KB Noto Sans JP subset with `vhea`/`vmtx`
+and sets `/Identity-V`. The test reads a 36 × 108 pt text box for three 36 pt cells,
+checks that the right-hand column is read first, and checks that each cell has ink and
+the run advances downwards. A font with no vertical metrics falls back to a full em
+advance.
 
-These limits are real and are shown in the view's hint, in Settings and here:
+**Colour emoji and COLR/CPAL glyphs.** A PDF that embeds a COLR/CPAL font draws that
+glyph in colour, so emoji are not blank boxes or monochrome. pdf.js rebuilds every
+embedded font; the build keeps the COLR and CPAL tables and treats a COLR base glyph as
+present even when its `glyf` outline is empty. The fixture
+`tests/fixtures/colour-emoji.pdf` embeds a Twemoji Mozilla subset with COLR/CPAL and three
+emoji whose base glyphs have no outline. The unit test proves the emoji text, the colour
+tables and the empty base glyphs; the rig shows 78,019 saturated pixels at 1280 and 7,752
+at 390. Bitmap-only colour fonts (CBDT/CBLC or sbix) are not supported, and a font that
+stores only outlines cannot gain colour.
 
-- **Vertical CJK** writing modes depend on pdf.js support and can differ from Acrobat.
-- **Colour emoji** can render as monochrome or missing glyphs.
-- The bundle has **no CJK CMaps and no standard font data**. A CJK PDF that relies on
-  predefined CMaps, or a legacy PDF that relies on the 14 standard fonts, can show
-  missing glyphs. There is no network fetch to fill the gap.
-- Some **soft masks and unusual shadings** render differently from Acrobat.
+**Soft masks, transparency groups and shadings (checked cases).** The fixture
+`tests/fixtures/soft-mask.pdf` puts a soft mask over an image, a multiply blend group
+over a fill, and an axial shading on one page. The render matches the computed reference:
+white then red through the mask, yellow × blue = black, and a red–blue shading with a
+(127, 0, 127) midpoint. Unusual PostScript functions, overprint settings and
+device-specific colour can still differ from Acrobat.
+
+## What needs the font data pack
+
+The community plugin cannot carry pdf.js's 2.5 MB of CMaps and standard font programs.
+Settings → PDFBat → **Install font data** downloads a 1.5 MB zip from PDFBat's own
+release after the click, checks the pinned SHA-256, and unpacks 186 files into the
+plugin's `fonts` folder. pdf.js reads only the files a document asks for, through local
+factories; nothing is fetched at load. The pack adds no code to `main.js`.
+
+With the pack installed, a PDF that relies on one of the standard 14 fonts or a CJK CMap
+(for example `/UniJIS-UTF16-V`) no longer shows the missing-font warning. Without it,
+the 0.24.0 behaviour is unchanged: embedded fonts still render and the missing data is
+reported. The vault-zip fallback is offline, and Remove deletes only `fonts/`.
+
+## What is still not supported
+
+- **XFA forms** are read-only. **Read XFA form data** shows field names, values, template
+  types and the flattened page content the file stores. PDFBat does not run Adobe's XFA
+  layout engine, so it cannot lay out, fill, change or save the form. The dialog, Settings
+  and this page say so.
+- **PDF JavaScript** is never run. A font that depends on a script to paint Type3 glyphs
+  stays undrawn.
+- **3D scenes** are listed but not drawn.
+- Unusual shadings, PostScript functions and overprint settings can differ from Acrobat.
+  A font with only outline glyphs has no colour to paint, and bitmap-only colour fonts
+  (CBDT/CBLC or sbix) are not drawn in colour.
 
 PDFBat makes no claim beyond what pdf.js draws. If a page looks wrong here, open the
 same file in Acrobat or Preview to compare; PDFBat does not modify the file by reading it.
 
 ## Window checks
 
-On 2026-12-10 with Obsidian 1.9.14 under Xvfb:
+On 2026-12-11 with Obsidian under Xvfb:
 
-- 1280×800, desktop flag: a three-file merge (4 pages) opened two-up at pages 2–3 of 4;
-  fit width then zoom reached 695% with 4 tiles drawn.
-- 390×800, mobile flag: the view opened single-page (page 1 of 4), **Two-up** switched to
-  pages 2–3, and zoom reached 568% with tiles.
-- The Arabic sample rendered right-to-left at both sizes.
+- 1280×800, desktop flag: vertical Japanese page, colour emoji page (78,019 saturated
+  pixels), soft-mask page and the XFA form (4 fields, 1 preview page) were opened and
+  screenshotted, with no console errors.
+- 390×800, mobile flag: the same four files (colour emoji 7,752 saturated pixels) were
+  opened and screenshotted, with no console errors.
 
-Screenshots are in `.render-rig/shots/rel024/` in the development rig, not in the
+Screenshots are in `.render-rig/shots/rel025/` in the development rig, not in the
 released plugin.

@@ -1,6 +1,7 @@
 import { App, Modal, TFile } from "obsidian";
 import { describePdfError } from "../pdf/ops";
 import { openPdfDocument, PdfDocumentProxy, PdfPageProxy } from "../pdf/pdfjs";
+import { ReaderLimitsModal } from "./ReaderLimitsModal";
 import {
 	PageSize,
 	TileGrid,
@@ -153,6 +154,10 @@ export class ReaderModal extends Modal {
 		});
 		this.invertButton.setAttribute("aria-pressed", "false");
 		this.invertButton.setAttribute("title", "Invert the page colours (off by default)");
+
+		this.button(bar, "Limits", "Show the rendering limits", () => {
+			new ReaderLimitsModal(this.app).open();
+		});
 
 		this.button(bar, "Close", "Close the reader", () => this.close());
 	}
