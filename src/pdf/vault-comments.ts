@@ -25,6 +25,8 @@ export interface VaultComment {
 	 * A reply alone does not resolve the thread.
 	 */
 	resolved: boolean;
+	/** The review state, with rejected kept separate from the other resolved states. */
+	status: "open" | "resolved" | "rejected";
 	/** True when the annotation carries an `/IRT` reference (a reply). */
 	hasReply: boolean;
 	color: [number, number, number] | null;
@@ -37,6 +39,10 @@ export interface CommentFilter {
 	since?: string;
 	until?: string;
 	unresolvedOnly?: boolean;
+	/** Hex colour such as #ffd400, or an empty string for every colour. */
+	color?: string;
+	/** open, resolved (accepted/completed/resolved) or rejected. */
+	status?: "open" | "resolved" | "rejected";
 	query?: string;
 }
 
@@ -193,6 +199,12 @@ async function readFileComments(
 		contents: entry.contents,
 		quote: entry.quote || (fallback ? findQuote(fallback, entry.page, entry.subtype, entry.rect) : ""),
 		resolved: RESOLVED_STATES.has(entry.state),
+		status:
+			entry.state === "rejected"
+				? "rejected"
+				: RESOLVED_STATES.has(entry.state)
+					? "resolved"
+					: "open",
 		hasReply: entry.hasReply,
 		color: entry.color,
 	}));
@@ -239,17 +251,28 @@ function includes(value: string, needle: string): boolean {
 }
 
 /** Filter in memory; an empty filter keeps everything. */
+function colorHex(color: [number, number, number] | null): string {
+	if (!color) return "";
+	return `#${color
+		.map((channel) => Math.round(channel * 255).toString(16).padStart(2, "0"))
+		.join("")}`;
+}
+
 export function filterComments(comments: VaultComment[], filter: CommentFilter): VaultComment[] {
 	const type = filter.type?.trim() ?? "";
 	const author = filter.author?.trim() ?? "";
 	const since = filter.since?.trim() ?? "";
 	const until = filter.until?.trim() ?? "";
 	const query = filter.query?.trim() ?? "";
+	const color = filter.color?.trim().toLowerCase() ?? "";
+	const status = filter.status ?? "";
 
 	return comments.filter((comment) => {
 		if (type && comment.subtype.toLowerCase() !== type.toLowerCase()) return false;
 		if (author && !includes(comment.author, author)) return false;
 		if (filter.unresolvedOnly && comment.resolved) return false;
+		if (status && comment.status !== status) return false;
+		if (color && colorHex(comment.color) !== color) return false;
 		if (since || until) {
 			if (!comment.date) return false;
 			if (since && comment.date < since) return false;

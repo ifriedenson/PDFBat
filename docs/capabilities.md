@@ -67,7 +67,9 @@ Markup and editing constraints (0.18.0): ink and shapes are real annotations, no
 content, and the eraser removes whole strokes before saving. Text can be rewritten in
 place only for a single-operator line in a non-embedded standard font with an
 equal-or-narrower replacement; every other case is refused with its exact reason. The
-comment browser scans raw annotations and skips widgets, popups and links. Annotation
+comment browser scans raw annotations and skips widgets, popups and links. Since 0.32.0
+it filters by author, type, date, text and unresolved state, sorts by file, page, author
+or date, and saves a printable PDF comment summary with page numbers. Annotation
 copy/paste is same-page, and annotations whose look is a fixed appearance stream are not
 restyled. Form creation covers text, checkbox, radio, dropdown, list box, button and
 signature fields, and renaming cannot move a field between dotted groups. Links cover internal `/GoTo` and http/https/mailto
@@ -214,10 +216,10 @@ pages and the source bytes are unchanged. Text is not reflowed or edited.
 
 The menu audit in [acrobat-parity.md](acrobat-parity.md) covers 180 ordinary-PDF actions
 across File, Edit, View, Document, Comments, Forms and Tools. Every row gives a yes, no or
-partial answer and a plan of add now, later or cannot, with the reason. The 0.31.0 counts
-are 85 yes, 39 partial and 56 no. The audit names the remaining gaps instead of hiding
-them: comment search and print summaries, form auto-detection, accessibility tagging,
-full print production and pixel-level editing inside one image. Office
+partial answer and a plan of add now, later or cannot, with the reason. The 0.32.0 counts
+are 89 yes, 35 partial and 56 no. The audit names the remaining gaps instead of hiding
+them: comment colour and rejected-state filters, form auto-detection, accessibility
+tagging, full print production and pixel-level editing inside one image. Office
 conversion, cloud review, AI, PDF JavaScript, XFA layout, 3D/multimedia playback and
 certificate trust chains remain deliberate refusals.
 

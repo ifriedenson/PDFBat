@@ -9,6 +9,7 @@ import {
 	verificationMarkdown,
 	verifySignatures,
 } from "../src/pdf/signature";
+import { createSelfSignedCertificate } from "../src/pdf/certificate";
 import { PdfOpError } from "../src/pdf/ops";
 import { openPdfDocument } from "../src/pdf/pdfjs";
 import { protectPdf } from "../src/pdf/encrypt";
@@ -175,7 +176,9 @@ describe("CMS signing and verification", () => {
 		expect(record.identity.selfSigned).toBe(true);
 		expect(record.identity.expired).toBe(false);
 		expect(record.trust).toBe("untrusted");
-		expect(record.trustReason).toContain("no certificate trust store");
+		expect(record.trustReason).toContain("self-signed");
+		expect(record.trustReason).toContain("stranger has no reason to trust");
+		expect(record.changedAfterSigning).toBe(false);
 		expect(record.signedAt).toBeTruthy();
 
 		const pdf = await openPdfDocument(signed);
@@ -219,7 +222,29 @@ describe("CMS signing and verification", () => {
 		tampered[marker] = tampered[marker] === 0x53 ? 0x54 : 0x53;
 		const records = await verifySignatures(tampered);
 		expect(records[0]?.integrity).toBe("invalid");
+		expect(records[0]?.changedAfterSigning).toBe(true);
 		expect(records[0]?.error).toBeTruthy();
+	});
+
+	it("makes a self-made certificate and signs with it", async () => {
+		const made = await createSelfSignedCertificate({
+			commonName: "Real Signer",
+			organization: "PDFBat Tests",
+			country: "gb",
+		});
+		expect(made.subject.country).toBe("GB");
+		expect(made.fingerprint).toMatch(/^[0-9A-F]{2}(:[0-9A-F]{2})+$/);
+		const { bytes } = await withField();
+		const signed = await signPdf(bytes, {
+			field: "Approval",
+			privateKeyPem: made.privateKeyPem,
+			certificatePem: made.certificatePem,
+		});
+		const record = (await verifySignatures(signed))[0]!;
+		expect(record.integrity).toBe("valid");
+		expect(record.identity.commonName).toBe("Real Signer");
+		expect(record.identity.selfSigned).toBe(true);
+		expect(record.changedAfterSigning).toBe(false);
 	});
 
 	it("refuses a signed field, a wrong passphrase, an EC key and encrypted input", async () => {

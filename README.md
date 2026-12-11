@@ -1,15 +1,15 @@
 # PDFBat
 
 Acrobat-style PDF tools inside Obsidian, so the vault is the only place you need to be.
-Version 0.31.0 adds **generic watermark and background detection** with a preview and a
-picker, **visible signing** with a real appearance, a SHA-256 document digest and a
-changed-after-signing check, a persistent **attachments sidebar** on desktop, a
-**side-by-side visual comparison** tab, a **page-derived measurement scale** remembered
-per document, and a **Spanish UI** for every string added in 0.29.0-0.31.0, enforced by a
-test. Version 0.30.0 added visible signature fields, attachments, measurement and
-text-only comparison. The Acrobat menu audit in
-[docs/acrobat-parity.md](docs/acrobat-parity.md) now has 180 actions, 85 yes, 39 partial
-and 56 no. Version 0.28.0 added **area and image redaction**, **replace pages** with
+Version 0.32.0 adds **real certificate signing** with a self-made RSA certificate stored
+in the plugin folder, a real `/ByteRange` and PKCS#7 `/Contents`, signing time and
+verification that reports changes after signing. It also makes the **Spanish UI
+complete**, keeps a **measurement scale with the file** after a rename or move, and marks
+**every changed block** in visual comparison. The Acrobat menu audit in
+[docs/acrobat-parity.md](docs/acrobat-parity.md) now has 180 actions, 89 yes, 35 partial
+and 56 no. Version 0.31.0 added generic layer removal, visible signing, the attachments
+sidebar, visual comparison and the first page-scale memory. Version 0.28.0 added **area
+and image redaction**, **replace pages** with
 link, field, destination and page-label repair, and **image watermarks and page
 backgrounds** with opacity, scale, rotation and tiling. Version 0.27.0 added **Resize pages**, covered Type 0 sampled, Type 2
 exponential and Type 4 PostScript transfer functions, all 16 blend modes, deeper
@@ -282,15 +282,18 @@ Comparison, scanning and signatures:
   have a text layer.
 - **Add a signature field** - place a real `/FT /Sig` widget with a name, page and
   rectangle. The field is empty until it is signed.
-- **Sign with a certificate** - sign an empty field with an RSA private key and X.509
-  certificate read from the vault (PEM), as a detached PKCS#7/CMS signature over the PDF
-  ByteRange in a genuine incremental update. The key is used in memory only: PDFBat does
-  not generate, store, print or transmit it. A passphrase-protected key is supported.
+- **Make a self-made signing certificate** - make one RSA key and self-signed X.509
+  certificate from a name, organisation and two-letter country. They stay in the plugin's
+  `signing` folder and never go to a server. The private key is stored without a password,
+  so keep the vault folder private.
+- **Sign with a certificate** - sign an empty field with that certificate as a detached
+  PKCS#7/CMS signature over the PDF ByteRange in a genuine incremental update, with a
+  signing time and signed digest.
 - **Verify digital signatures** - re-hash the ByteRange, verify the CMS signature and
-  messageDigest, and report the certificate's subject, issuer, serial, validity dates and
-  signing time. Trust is always reported as **untrusted** because PDFBat has no
-  certificate trust store and checks no revocation; it reports exactly what the signature
-  proves (covered bytes unchanged, which certificate signed) and what it does not.
+  messageDigest, and report the certificate's subject, issuer, serial, validity dates,
+  signing time and whether bytes changed after signing. Trust is always reported as
+  **untrusted** because the certificate is self-made: it proves the signed bytes are intact
+  and names the signer, not that a stranger trusts it.
 
 Structure, layers and the last Acrobat surface:
 
@@ -516,6 +519,7 @@ file menu.
 - **Add a signature field**
 - **Sign a signature field visibly**
 - **Sign with a certificate**
+- **Make a self-made signing certificate**
 - **Verify digital signatures**
 - **Turn a PDF into MCQ Tracker questions**
 - **Combine images into a PDF**
@@ -687,15 +691,16 @@ These are the honest limits of what ships today; the reasons are in
   uses Helvetica, so only the six WinAnsi Latin languages are written; other scripts are
   recognised but skipped and counted. Rotated pages are refused (straighten them first),
   and there is no PDF/A text layer.
-- **A digital signature proves integrity, not identity** (rows 21-22). Signing accepts an
-  RSA PEM key and PEM certificate from the vault; EC keys and PKCS#12 bundles are
-  refused. Verification proves the covered bytes are unchanged and that the signing key
-  matched that certificate, but PDFBat has no trust store, no chain validation and no
-  revocation check, so every signature is reported untrusted. There is no timestamp
-  authority, no visible signature appearance and no PAdES profile claim. The older
-  visual **Sign a PDF** command is a picture, not a digital signature.
+- **A digital signature proves integrity, not identity** (rows 21-22). PDFBat makes a
+  self-made RSA certificate in its plugin folder and writes a real detached CMS signature.
+  Verification proves the covered bytes are unchanged and that the signing key matched
+  that certificate, but PDFBat has no trust store, no chain validation and no revocation
+  check, so every signature is reported untrusted. There is no timestamp
+  authority and no PAdES profile claim. The certificate is self-made, so a stranger has
+  no reason to trust the name in it. The visual **Sign a PDF** command is a picture, not a
+  digital signature.
 - **Comparison is page-level, not word-level** (row 40). Text changes are line-level; the
-  image diff samples rendered pixels at 72 dpi and ignores changes below 0.05% to absorb
+  visual tab marks every separate changed block, and the image diff samples pixels at 72 dpi and ignores changes below 0.05% to absorb
   anti-aliasing. Moved-page detection needs non-empty text or a byte-identical image, and
   duplicate pages can make the mapping ambiguous.
 - **Scan cleanup throws away the text layer** (row 69). It refuses PDFs that already have

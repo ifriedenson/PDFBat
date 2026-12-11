@@ -116,7 +116,7 @@ describe("grouped ribbon menu", () => {
 	});
 
 	it("is a real Menu opened from a second ribbon icon", () => {
-		expect(main).toContain('this.addRibbonIcon("list", "PDFBat commands"');
+		expect(main).toContain('this.addRibbonIcon("list", translate("PDFBat commands")');
 		expect(main).toContain("this.showRibbonMenu(event)");
 		expect(main).toContain("new Menu()");
 		expect(main).toContain("menu.showAtMouseEvent(event)");

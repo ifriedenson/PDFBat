@@ -11,6 +11,7 @@ import {
 	type PDFDocument,
 } from "pdf-lib";
 import forge from "node-forge";
+import { installSecureForgeRandom } from "./forge-random";
 import { PdfOpError, loadPdf } from "./ops";
 import { assertStandardFontText } from "./text";
 
@@ -46,6 +47,8 @@ export interface SignatureVerification {
 	field: string;
 	integrity: "valid" | "invalid";
 	coversWholeDocument: boolean;
+	/** True when bytes were added or changed after the signed revision. */
+	changedAfterSigning?: boolean;
 	identity: SignatureIdentity;
 	trust: "untrusted";
 	trustReason: string;
@@ -354,6 +357,7 @@ function setByteRange(appendix: string, values: number[]): string {
  * fixed-width placeholder, so no byte offset moves after hashing.
  */
 export async function signPdf(bytes: Uint8Array, options: SignOptions): Promise<Uint8Array> {
+	installSecureForgeRandom();
 	const signatureLength = options.signatureLength ?? DEFAULT_SIGNATURE_LENGTH;
 	if (
 		!Number.isInteger(signatureLength) ||
@@ -704,13 +708,13 @@ function verifyOne(
 		if (!signatureOk) {
 			return { ...base, coversWholeDocument, identity, error: "the CMS signature is invalid" };
 		}
-		const trustReason = `PDFBat has no certificate trust store and does not check revocation.${
-			identity.selfSigned
-				? " The certificate is self-signed."
-				: ` The certificate is issued by "${identity.issuer}".`
-		}${
-			identity.expired ? " The certificate is outside its validity period." : ""
-		} The certificate names "${identity.commonName}"; that is the only identity claim this check proves.`;
+		const trustReason = identity.selfSigned
+			? `The certificate is self-signed and was not issued by a certificate authority. PDFBat has no trust store and does not check revocation. This proves the signed bytes are intact and names "${identity.commonName}", but a stranger has no reason to trust that name.${
+					identity.expired ? " The certificate is outside its validity period." : ""
+				}`
+			: `The certificate is issued by "${identity.issuer}". PDFBat has no trust store and does not check revocation, so this proves the signed bytes are intact and names "${identity.commonName}", but not that a stranger trusts that name.${
+					identity.expired ? " The certificate is outside its validity period." : ""
+				}`;
 		return {
 			...base,
 			integrity: "valid",
@@ -745,6 +749,7 @@ export async function verifySignatures(bytes: Uint8Array): Promise<SignatureVeri
 				field: field.getName(),
 				integrity: "invalid",
 				coversWholeDocument: false,
+				changedAfterSigning: true,
 				identity: {
 					commonName: "(unknown)",
 					issuer: "(unknown)",
@@ -765,9 +770,11 @@ export async function verifySignatures(bytes: Uint8Array): Promise<SignatureVeri
 			const resolved = doc.context.lookup(entry);
 			return resolved instanceof PDFNumber ? resolved.asNumber() : Number.NaN;
 		});
-		records.push(
-			verifyOne(field.getName(), subFilter, range, contentsValue.asBytes(), bytes),
-		);
+		const record = verifyOne(field.getName(), subFilter, range, contentsValue.asBytes(), bytes);
+		records.push({
+			...record,
+			changedAfterSigning: record.integrity === "invalid" || !record.coversWholeDocument,
+		});
 	}
 	return records;
 }
@@ -788,6 +795,7 @@ export function verificationMarkdown(
 			"",
 			`- Integrity: ${record.integrity}`,
 			`- Covers whole document: ${record.coversWholeDocument ? "yes" : "no"}`,
+			`- Changed after signing: ${record.changedAfterSigning ?? !record.coversWholeDocument ? "yes" : "no"}`,
 			`- Signer certificate names: ${record.identity.commonName}${
 				record.identity.organization ? ` (${record.identity.organization})` : ""
 			}`,

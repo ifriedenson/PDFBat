@@ -1,4 +1,4 @@
-import { PageComparison, comparePdfs } from "./compare";
+import { ChangeBox, PageComparison, comparePdfs } from "./compare";
 import { CanvasFactory } from "./page-images";
 import { PdfOpError } from "./ops";
 import { openPdfDocument } from "./pdfjs";
@@ -8,8 +8,10 @@ export interface VisualComparisonPage {
 	page: number;
 	status: PageComparison["status"];
 	changeRatio: number;
-	/** Changed area as fractions of the page (0..1, top-left origin), or null. */
+	/** Overall changed area as fractions of the page (0..1, top-left origin), or null. */
 	changeBox: { x: number; y: number; width: number; height: number } | null;
+	/** One box per changed block, as page fractions (0..1, top-left origin). */
+	changeBoxes: Array<{ x: number; y: number; width: number; height: number }>;
 	/** PNG data URL, or an empty string when this page does not exist. */
 	beforePng: string;
 	/** PNG data URL, or an empty string when this page does not exist. */
@@ -71,7 +73,7 @@ async function renderPage(
 }
 
 function boxOf(
-	change: PageComparison["changeBox"],
+	change: ChangeBox | null,
 	sourceWidth: number,
 	sourceHeight: number,
 ): VisualComparisonPage["changeBox"] {
@@ -113,6 +115,9 @@ export async function compareVisuals(
 			status: page.status,
 			changeRatio: page.changeRatio,
 			changeBox: boxOf(page.changeBox, sourceWidth, sourceHeight),
+			changeBoxes: page.changeBoxes
+				.map((box) => boxOf(box, sourceWidth, sourceHeight))
+				.filter((box): box is NonNullable<typeof box> => box !== null),
 			beforePng: before?.png ?? "",
 			afterPng: after?.png ?? "",
 		});

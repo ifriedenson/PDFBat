@@ -3,6 +3,29 @@
 All notable changes to PDFBat. Every entry is a released version; the detailed
 capability contract lives in [docs/plan.md](docs/plan.md).
 
+## 0.32.0
+
+Real certificate signing, complete Spanish, file-following measure scales and multi-block visual comparison.
+
+- **Real signing.** PDFBat makes one RSA key and self-signed X.509 certificate in its
+  plugin folder from a name, organisation and country. Signing writes a real `/Sig`
+  dictionary with `/ByteRange`, `/Contents` (PKCS#7/CMS with a signed digest) and a signing
+  time. Verification re-hashes the signed bytes and reports invalid, valid, or changed
+  after signing. The UI says plainly that the certificate is self-made: it proves the
+  signed bytes are intact and names the signer, not that a stranger trusts it.
+- **Complete Spanish.** 1,049 Spanish keys cover every static UI label and all 82 command
+  names. `tests/i18n.test.ts` scans the UI source and fails on any missing key.
+- **Measurement scale follows the file.** The remembered unit and scale are keyed by the
+  PDF's SHA-256, so a rename or move keeps the scale. Legacy path keys migrate on open.
+- **Every changed block.** Visual comparison finds separate changed regions on a page and
+  draws one outline per block; the overall bounding box remains for reports.
+- **Audit closures.** 180 actions: 89 Yes, 35 Partial and 56 No. Comment summary, comment
+  search, colour and review-state filters, and certificates moved to Yes.
+- **Signature proof.** `scripts/prove-signature.ts` signs a real two-page PDF, changes one
+  byte in the signed range, and shows valid then invalid with changed-after-signing true.
+- Pure and deterministic: no AI, no network request while loading and no PDF JavaScript
+  execution.
+
 ## 0.31.0
 
 Generic layer removal, visible signatures with a digest, an attachments sidebar, visual

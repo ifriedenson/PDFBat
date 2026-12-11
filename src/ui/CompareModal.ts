@@ -333,14 +333,14 @@ export class CompareModal extends Modal {
 					cls: "pdfbat-compare-image",
 					attr: { src: png, alt: `${label}, page ${page.page}` },
 				});
-				if (page.changeBox) {
+				for (const changeBox of page.changeBoxes) {
 					const box = frame.createSpan({ cls: "pdfbat-compare-box" });
 					box.setAttribute("aria-hidden", "true");
 					box.setCssProps({
-						left: `${page.changeBox.x * 100}%`,
-						top: `${page.changeBox.y * 100}%`,
-						width: `${page.changeBox.width * 100}%`,
-						height: `${page.changeBox.height * 100}%`,
+						left: `${changeBox.x * 100}%`,
+						top: `${changeBox.y * 100}%`,
+						width: `${changeBox.width * 100}%`,
+						height: `${changeBox.height * 100}%`,
 					});
 				}
 			}

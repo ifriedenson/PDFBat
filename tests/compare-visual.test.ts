@@ -26,6 +26,13 @@ async function fixture(changed: boolean): Promise<Uint8Array> {
 		height: 60,
 		color: changed ? rgb(0.1, 0.2, 0.8) : rgb(0.8, 0.1, 0.1),
 	});
+	page.drawRectangle({
+		x: 60,
+		y: 200,
+		width: 120,
+		height: 60,
+		color: changed ? rgb(0.2, 0.8, 0.1) : rgb(0.9, 0.8, 0.1),
+	});
 	return doc.save();
 }
 
@@ -48,6 +55,14 @@ describe("visual PDF comparison", () => {
 		expect(box!.y).toBeGreaterThanOrEqual(0);
 		expect(box!.x + box!.width).toBeLessThanOrEqual(1);
 		expect(box!.y + box!.height).toBeLessThanOrEqual(1);
+		// The text line and the rectangle are separate blocks on the page.
+		expect(report.pages[0]?.changeBoxes.length).toBeGreaterThanOrEqual(2);
+		for (const block of report.pages[0]?.changeBoxes ?? []) {
+			expect(block.x).toBeGreaterThanOrEqual(0);
+			expect(block.y).toBeGreaterThanOrEqual(0);
+			expect(block.x + block.width).toBeLessThanOrEqual(1);
+			expect(block.y + block.height).toBeLessThanOrEqual(1);
+		}
 	});
 
 	it("says two copies of the same PDF are identical", async () => {
@@ -56,5 +71,6 @@ describe("visual PDF comparison", () => {
 		expect(report.identical).toBe(true);
 		expect(report.summary).toEqual({ changed: 0, onlyA: 0, onlyB: 0 });
 		expect(report.pages[0]?.changeBox).toBeNull();
+		expect(report.pages[0]?.changeBoxes).toEqual([]);
 	});
 });

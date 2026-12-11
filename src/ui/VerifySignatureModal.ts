@@ -20,7 +20,11 @@ export class VerifySignatureModal extends Modal {
 		this.modalEl.addClass("pdfbat-modal");
 		this.titleEl.setText("Digital signatures");
 		this.contentEl.createEl("p", {
-			text: `${this.options.fileName}: integrity means the bytes covered by /ByteRange have not changed since signing. Trust is always reported as untrusted because PDFBat has no certificate trust store and does not check revocation.`,
+			text: `${this.options.fileName}: integrity means the bytes covered by /ByteRange still match the signed digest. PDFBat reports every certificate as untrusted because it has no trust store and does not check revocation.`,
+			cls: "pdfbat-description",
+		});
+		this.contentEl.createEl("p", {
+			text: "A self-made certificate proves that this file is intact and shows who signed it. It does not prove that a stranger trusts the certificate.",
 			cls: "pdfbat-description",
 		});
 		if (this.options.records.length === 0) {
@@ -41,6 +45,11 @@ export class VerifySignatureModal extends Modal {
 			}
 			item(`Covers whole document: ${record.coversWholeDocument ? "yes" : "no"}`);
 			item(
+				`Changed after signing: ${
+					record.changedAfterSigning ?? !record.coversWholeDocument ? "yes" : "no"
+				}${record.changedAfterSigning ? " — the file no longer ends at the signed revision, or its signed bytes differ." : " — the signed bytes are the whole file."}`,
+			);
+			item(
 				`Certificate names: ${record.identity.commonName}${
 					record.identity.organization ? ` (${record.identity.organization})` : ""
 				}`,
@@ -54,7 +63,7 @@ export class VerifySignatureModal extends Modal {
 			if (record.signedAt) item(`Signed at: ${record.signedAt}`);
 			item(`Trust: untrusted — ${record.trustReason}`);
 			item(
-				"This is not proof of the signer's real-world identity, does not check revocation, and does not add a trusted timestamp.",
+				"This is not proof that a stranger trusts the signer, does not check revocation, and does not add a trusted timestamp.",
 			);
 		}
 

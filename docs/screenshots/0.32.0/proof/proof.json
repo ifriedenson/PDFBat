@@ -1,0 +1,47 @@
+{
+  "file": "docs/screenshots/0.32.0/proof/signed.pdf",
+  "bytes": 35692,
+  "signature": {
+    "field": "Approval",
+    "integrity": "valid",
+    "coversWholeDocument": true,
+    "identity": {
+      "commonName": "PDFBat Proof Signer",
+      "organization": "PDFBat",
+      "issuer": "PDFBat Proof Signer",
+      "serialNumber": "01bfe93927deda4abce1bc97a92475a4d0dbbfc62121900b7fdc05d7096d802031",
+      "notBefore": "2026-12-10T23:39:06.000Z",
+      "notAfter": "2036-12-11T23:39:06.000Z",
+      "selfSigned": true,
+      "expired": false
+    },
+    "trust": "untrusted",
+    "trustReason": "The certificate is self-signed and was not issued by a certificate authority. PDFBat has no trust store and does not check revocation. This proves the signed bytes are intact and names \"PDFBat Proof Signer\", but a stranger has no reason to trust that name.",
+    "subFilter": "adbe.pkcs7.detached",
+    "signedAt": "2026-12-11T23:39:06.000Z",
+    "changedAfterSigning": false
+  },
+  "tamperedFile": "docs/screenshots/0.32.0/proof/tampered-one-byte.pdf",
+  "tamperedByteOffset": 1894,
+  "tamperedSignature": {
+    "field": "Approval",
+    "integrity": "invalid",
+    "coversWholeDocument": true,
+    "identity": {
+      "commonName": "PDFBat Proof Signer",
+      "organization": "PDFBat",
+      "issuer": "PDFBat Proof Signer",
+      "serialNumber": "01bfe93927deda4abce1bc97a92475a4d0dbbfc62121900b7fdc05d7096d802031",
+      "notBefore": "2026-12-10T23:39:06.000Z",
+      "notAfter": "2036-12-11T23:39:06.000Z",
+      "selfSigned": true,
+      "expired": false
+    },
+    "trust": "untrusted",
+    "trustReason": "PDFBat has no certificate trust store and does not check revocation, so this signature cannot prove who the signer is.",
+    "subFilter": "adbe.pkcs7.detached",
+    "error": "the document digest does not match the signed attributes",
+    "changedAfterSigning": true
+  },
+  "pass": true
+}

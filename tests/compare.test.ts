@@ -52,6 +52,39 @@ async function fixture(bool: "a" | "b"): Promise<Uint8Array> {
 	return doc.save();
 }
 
+async function twoBlocks(changed: boolean): Promise<Uint8Array> {
+	const doc = await PDFDocument.create();
+	const page = doc.addPage([400, 400]);
+	page.drawRectangle({
+		x: 40,
+		y: 300,
+		width: 80,
+		height: 50,
+		color: changed ? rgb(0.1, 0.2, 0.8) : rgb(0.8, 0.1, 0.1),
+	});
+	page.drawRectangle({
+		x: 40,
+		y: 100,
+		width: 80,
+		height: 50,
+		color: changed ? rgb(0.2, 0.8, 0.1) : rgb(0.9, 0.8, 0.1),
+	});
+	return doc.save();
+}
+
+async function oneBlock(changed: boolean): Promise<Uint8Array> {
+	const doc = await PDFDocument.create();
+	const page = doc.addPage([300, 300]);
+	page.drawRectangle({
+		x: 80,
+		y: 120,
+		width: 100,
+		height: 60,
+		color: changed ? rgb(0.1, 0.2, 0.8) : rgb(0.8, 0.1, 0.1),
+	});
+	return doc.save();
+}
+
 async function twoPageOther(): Promise<Uint8Array> {
 	const doc = await PDFDocument.create();
 	const font = await doc.embedFont(StandardFonts.Helvetica);
@@ -153,14 +186,36 @@ describe("PDF comparison", () => {
 		expect(first.changeBox!.y).toBeGreaterThanOrEqual(0);
 		expect(first.changeBox!.x + first.changeBox!.width).toBeLessThanOrEqual(612);
 		expect(first.changeBox!.y + first.changeBox!.height).toBeLessThanOrEqual(792);
+		expect(first.changeBoxes.length).toBeGreaterThanOrEqual(1);
+		for (const box of first.changeBoxes) {
+			expect(box.x).toBeGreaterThanOrEqual(0);
+			expect(box.y).toBeGreaterThanOrEqual(0);
+			expect(box.x + box.width).toBeLessThanOrEqual(612);
+			expect(box.y + box.height).toBeLessThanOrEqual(792);
+		}
 		expect(sha256(a)).toBe(beforeA);
 		expect(sha256(b)).toBe(beforeB);
+	});
+
+	it("reports one block for one changed region", async () => {
+		const report = await comparePdfs(await oneBlock(false), await oneBlock(true), deps);
+		expect(report.pages[0]?.changeBoxes).toHaveLength(1);
+	});
+
+	it("reports every separate changed block", async () => {
+		const report = await comparePdfs(await twoBlocks(false), await twoBlocks(true), deps);
+		const boxes = report.pages[0]?.changeBoxes ?? [];
+		expect(boxes.length).toBeGreaterThanOrEqual(2);
+		// The two changed rectangles occupy different vertical bands.
+		const sorted = [...boxes].sort((a, b) => a.y - b.y);
+		expect(Math.abs(sorted[0]!.y - sorted[sorted.length - 1]!.y)).toBeGreaterThan(80);
 	});
 
 	it("says two copies of the same PDF are identical", async () => {
 		const a = await fixture("a");
 		const report = await comparePdfs(a, a, deps);
 		expect(report.identical).toBe(true);
+		expect(report.pages.every((page) => page.changeBoxes.length === 0)).toBe(true);
 		expect(report.summary).toEqual({
 			textChanged: 0,
 			pixelsChanged: 0,

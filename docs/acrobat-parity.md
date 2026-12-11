@@ -27,13 +27,12 @@ reader is pdf.js. It never runs PDF JavaScript and never asks an AI service abou
 ## Summary
 
 - **180 audited actions** across the seven menus.
-- **85 Yes**, **39 Partial**, **56 No**.
-- **Add now: 0** - Visible signatures, page-scale measurement, visual comparison and the
-  attachment sidebar shipped in 0.31.0. Generic watermark and background detection now
-  finds layers from other programs. Comment threads, XFDF and FDF interchange, form
-  reset, safe field calculations and solid-colour backgrounds shipped in 0.29.0.
-- **Main deferred gaps** - comment search, checkmark status, tagging, preflight and full
-  print production.
+- **89 Yes**, **35 Partial**, **56 No**.
+- **Add now: 2** - Comment search, the printable comment summary, colour and review-state
+  filters, and real certificate signing and verification shipped in 0.32.0. Visible signatures, page-scale
+  measurement, visual comparison and the attachment sidebar shipped in 0.31.0.
+- **Main deferred gaps** - comment colour filters and rejected-state filters, checkmark
+  status, tagging, preflight and full print production.
 - **Named refusals** - Office-to-PDF and PDF-to-Office, Adobe Sign, cloud review, AI
   assistant, JavaScript actions, XFA layout, 3D/multimedia playback, certificate trust
   chains, and OS print/scan drivers.
@@ -189,11 +188,11 @@ reader is pdf.js. It never runs PDF JavaScript and never asks an AI service abou
 | Attach file as a comment | No | Document attachments exist | Later. A `/FileAttachment` annotation is not a document-level embedded file. |
 | Audio / video comment | No | - | Cannot: needs codecs and media playback. |
 | Measure | Yes | `pdfbat-measure` | **Page scale in 0.31.0.** Distance, perimeter and area in six units, with a scale taken from a ruler drawn once and remembered per document, a real result and a PDF annotation in the comments list. |
-| Comment summary | Partial | `pdfbat-highlights` writes a Markdown summary; comment browser | Shipped as a note. No Acrobat-style printable comment summary. |
+| Comment summary | Yes | `pdfbat-highlights`, comment browser, `src/pdf/comments.ts` | **Shipped in 0.32.0.** The comment browser saves a printable PDF summary grouped by file, with every page, author, date, status, quote and note, plus numbered pages. A Markdown review note is still available. |
 | Reply to a comment | Yes | `pdfbat-comment-threads`, `src/pdf/comment-threads.ts` | **Shipped in 0.29.0.** `/IRT` reply trees, author, date and open/resolved/rejected state. |
 | Mark with checkmark | No | - | Later. Small annotation state addition, not in this release. |
-| Filter / sort comments | Partial | Comment browser groups by page | Later for author, type, date, colour and status filters. |
-| Search comments | Partial | Vault search covers PDFs; browser lists annotations | Later for a dedicated comment-text search and result list. |
+| Filter / sort comments | Yes | Comment browser filters author, type, date, colour, text, unresolved, resolved and rejected; sorts by file, page, author, newest or oldest | **Complete in 0.32.0.** Colour is read from `/C`, and open, resolved and rejected are separate review states. |
+| Search comments | Yes | Comment browser, `src/pdf/vault-comments.ts` | **Shipped in 0.32.0.** Searches quote, note and file name across every scanned PDF, shows the matching count and keeps the result list grouped by file. |
 | Open all pop-ups | No | - | Later. The reader does not mount annotation pop-ups. |
 | Print with comments | No | - | Cannot: Obsidian does not expose PDF printing with annotation settings. |
 | Import / export comments | Yes | `pdfbat-export-xfdf`, `pdfbat-import-xfdf` | **Shipped in 0.29.0.** XFDF annotation interchange, including reply links and review state. |
@@ -243,7 +242,7 @@ reader is pdf.js. It never runs PDF JavaScript and never asks an AI service abou
 | Compare files | Yes | `pdfbat-compare` | **Visual and text tabs in 0.31.0.** Side-by-side page images with changed regions marked, plus the text view. |
 | Create a form | Yes | `pdfbat-form-builder` | Shipped. |
 | Fill & Sign | Partial | Form fill plus visual signature | Shipped as two tools. |
-| Certificates | Partial | Certificate signing and verification | Shipped but every signature is reported untrusted; no trust chain. |
+| Certificates | Yes | `pdfbat-signing-certificate`, `pdfbat-sign-digital`, `pdfbat-verify-signatures` | **Real signing in 0.32.0.** PDFBat makes one RSA certificate in its plugin folder, writes `/ByteRange`, `/Contents` (PKCS#7/CMS), signing time and a signed digest, then verifies the file and reports changes after signing. The certificate is self-made: it proves the signed bytes are intact and names the signer, not that a stranger trusts it. |
 | Sanitize document | Yes | `pdfbat-cleanup` | Shipped. Removes actions, attachments, forms, annotations and metadata from a copy. |
 | Search PDFs | Yes | Find, folder search | Shipped. |
 | Snapshot | No | - | Later; host clipboard image path needed. |

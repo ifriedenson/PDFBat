@@ -1,4 +1,5 @@
 import { PDFArray, PDFName, PDFNumber, PDFString } from "pdf-lib";
+import forge from "node-forge";
 import { PdfOpError, loadPdf } from "./ops";
 
 export type MeasureKind = "distance" | "perimeter" | "area";
@@ -37,6 +38,17 @@ export interface MeasurementResult extends MeasurementValue {
 }
 
 export const MEASURE_UNITS: MeasureUnit[] = ["mm", "cm", "in", "pt", "ft", "m"];
+
+/**
+ * A scale follows the file, not its vault path. The SHA-256 of the bytes stays
+ * the same when the file is renamed or moved, and changes only when the PDF
+ * content changes.
+ */
+export function documentFingerprint(bytes: Uint8Array): string {
+	const digest = forge.md.sha256.create();
+	digest.update(forge.util.binary.raw.encode(bytes));
+	return `pdf-${digest.digest().toHex()}`;
+}
 
 /** Default PDF points in one unit. The user can change the calibration. */
 export const DEFAULT_POINTS_PER_UNIT: Record<MeasureUnit, number> = {

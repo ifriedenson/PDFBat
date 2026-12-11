@@ -8,6 +8,7 @@ import {
 	areaInSquarePoints,
 	calibrateFromRuler,
 	distanceInPoints,
+	documentFingerprint,
 	measureValue,
 	perimeterInPoints,
 } from "../src/pdf/measure";
@@ -89,6 +90,15 @@ describe("measurement math", () => {
 		expect(calibrateFromRuler(50, 5, "cm")).toBe(10);
 		expect(() => calibrateFromRuler(0, 1, "in")).toThrow(/ruler/);
 		expect(() => calibrateFromRuler(72, 0, "in")).toThrow(/known length/);
+	});
+
+	it("keeps a scale key from the PDF bytes, not a vault path", async () => {
+		const source = await fixture();
+		const copy = new Uint8Array(source);
+		expect(documentFingerprint(source)).toBe(documentFingerprint(copy));
+		expect(documentFingerprint(source)).toMatch(/^pdf-[0-9a-f]{64}$/);
+		copy[copy.length - 1] = copy[copy.length - 1] ^ 0xff;
+		expect(documentFingerprint(source)).not.toBe(documentFingerprint(copy));
 	});
 
 	it("uses a remembered page scale for a real measurement", () => {

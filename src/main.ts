@@ -145,6 +145,12 @@ import {
 	signPdf,
 	verifySignatures,
 } from "./pdf/signature";
+import {
+	CertificateSummary,
+	CertificateSubject,
+	createSelfSignedCertificate,
+	summarizeCertificate,
+} from "./pdf/certificate";
 import { OcrAssets, ocrPdf } from "./pdf/ocr";
 import { OCR_ASSET_RELEASE, OcrInstaller, OcrInstallStatus } from "./ocr/installer";
 import { downloadOcrAsset } from "./ocr/download";
@@ -226,14 +232,15 @@ import { CleanupModal } from "./ui/CleanupModal";
 import { PageBoxInsetValues, PageBoxesModal } from "./ui/PageBoxesModal";
 import { CompareModal } from "./ui/CompareModal";
 import { MeasureModal } from "./ui/MeasureModal";
-import { MeasureUnit } from "./pdf/measure";
+import { MeasureUnit, documentFingerprint } from "./pdf/measure";
 import { StampCandidatesModal } from "./ui/StampCandidatesModal";
 import { AttachmentsView, PDFBAT_ATTACHMENTS_VIEW } from "./ui/AttachmentsView";
-import { startLocalizer } from "./i18n";
+import { startLocalizer, translate } from "./i18n";
 import { VisibleSignatureModal } from "./ui/VisibleSignatureModal";
 import { ScanCleanupModal } from "./ui/ScanCleanupModal";
 import { SignatureFieldModal } from "./ui/SignatureFieldModal";
 import { SignDigitalModal, SignDigitalValues } from "./ui/SignDigitalModal";
+import { SelfSignedCertificateModal } from "./ui/SelfSignedCertificateModal";
 import { VerifySignatureModal } from "./ui/VerifySignatureModal";
 import { OcrModal } from "./ui/OcrModal";
 import { ReaderModal } from "./ui/ReaderModal";
@@ -310,60 +317,60 @@ export default class PdfBatPlugin extends Plugin {
 		this.addSettingTab(this.settingsTab);
 		void this.refreshOcrStatus();
 		void this.refreshFontPack();
-		this.addRibbonIcon("file-text", "Open the PDFBat panel", () => void this.openPanel());
-		this.addRibbonIcon("list", "PDFBat commands", (event: MouseEvent) =>
+		this.addRibbonIcon("file-text", translate("Open the PDFBat panel"), () => void this.openPanel());
+		this.addRibbonIcon("list", translate("PDFBat commands"), (event: MouseEvent) =>
 			this.showRibbonMenu(event),
 		);
 		this.setupStatusBar();
 
 		this.addCommand({
 			id: "pdfbat-merge",
-			name: "Merge PDFs",
+			name: translate("Merge PDFs"),
 			callback: () => void this.merge(this.activePdf()),
 		});
 		this.addCommand({
 			id: "pdfbat-extract",
-			name: "Extract or split out pages",
+			name: translate("Extract or split out pages"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.extract(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-split",
-			name: "Split into several PDFs",
+			name: translate("Split into several PDFs"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.splitFile(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-duplicate",
-			name: "Duplicate pages",
+			name: translate("Duplicate pages"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.duplicate(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-reorder",
-			name: "Reorder pages",
+			name: translate("Reorder pages"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.reorder(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-rotate",
-			name: "Rotate pages",
+			name: translate("Rotate pages"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.rotate(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-delete",
-			name: "Delete pages",
+			name: translate("Delete pages"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.deletePagesIn(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-insert",
-			name: "Insert pages from another PDF",
+			name: translate("Insert pages from another PDF"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.insert(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-replace-pages",
-			name: "Replace pages from another PDF",
+			name: translate("Replace pages from another PDF"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.replacePagesIn(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-sign",
-			name: "Sign a PDF",
+			name: translate("Sign a PDF"),
 			callback: () =>
 				void this.withPdf(this.activePdf(), (file) =>
 					this.openStampPanel(file, { kind: "signature" }),
@@ -371,109 +378,109 @@ export default class PdfBatPlugin extends Plugin {
 		});
 		this.addCommand({
 			id: "pdfbat-crop",
-			name: "Crop pages",
+			name: translate("Crop pages"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.crop(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-resize",
-			name: "Resize pages",
+			name: translate("Resize pages"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.resize(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-annotate",
-			name: "Highlight or annotate text",
+			name: translate("Highlight or annotate text"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.annotate(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-outline",
-			name: "Extract the outline to a note",
+			name: translate("Extract the outline to a note"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.extractOutline(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-highlights",
-			name: "Write a highlights summary note",
+			name: translate("Write a highlights summary note"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.writeHighlights(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-find",
-			name: "Find in PDF",
+			name: translate("Find in PDF"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.findInPdf(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-flatten-annotations",
-			name: "Flatten annotations",
+			name: translate("Flatten annotations"),
 			callback: () =>
 				void this.withPdf(this.activePdf(), (file) => this.flattenAllAnnotations(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-form-fill",
-			name: "Fill form fields",
+			name: translate("Fill form fields"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.fillFormFields(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-form-flatten",
-			name: "Flatten form fields",
+			name: translate("Flatten form fields"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.flattenFormFields(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-form-reset",
-			name: "Reset form fields to defaults",
+			name: translate("Reset form fields to defaults"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.resetFormFields(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-export-xfdf",
-			name: "Export annotations and form data to XFDF",
+			name: translate("Export annotations and form data to XFDF"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.exportXfdfFile(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-import-xfdf",
-			name: "Import annotations and form data from XFDF",
+			name: translate("Import annotations and form data from XFDF"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.importXfdfFile(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-export-fdf",
-			name: "Export form data to FDF",
+			name: translate("Export form data to FDF"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.exportFdfFile(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-import-fdf",
-			name: "Import form data from FDF",
+			name: translate("Import form data from FDF"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.importFdfFile(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-comment-threads",
-			name: "Open comment threads",
+			name: translate("Open comment threads"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.openCommentThreads(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-xfa",
-			name: "Read XFA form data",
+			name: translate("Read XFA form data"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.readXfa(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-page-numbers",
-			name: "Add page numbers",
+			name: translate("Add page numbers"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.pageNumbers(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-header-footer",
-			name: "Add header or footer",
+			name: translate("Add header or footer"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.headerFooter(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-date-stamp",
-			name: "Add a date stamp",
+			name: translate("Add a date stamp"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.dateStamp(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-stamp",
-			name: "Add a stamp, watermark or signature",
+			name: translate("Add a stamp, watermark or signature"),
 			callback: () =>
 				void this.withPdf(this.activePdf(), (file) => this.openStampPanel(file, { kind: "image" })),
 		});
 		this.addCommand({
 			id: "pdfbat-image-watermark",
-			name: "Add an image watermark or page background",
+			name: translate("Add an image watermark or page background"),
 			callback: () =>
 				void this.withPdf(this.activePdf(), (file) =>
 					this.openStampPanel(file, { kind: "image-watermark" }),
@@ -481,7 +488,7 @@ export default class PdfBatPlugin extends Plugin {
 		});
 		this.addCommand({
 			id: "pdfbat-color-background",
-			name: "Add a solid colour page background",
+			name: translate("Add a solid colour page background"),
 			callback: () =>
 				void this.withPdf(this.activePdf(), (file) =>
 					this.openStampPanel(file, { kind: "image-watermark", solidBackground: true }),
@@ -489,248 +496,253 @@ export default class PdfBatPlugin extends Plugin {
 		});
 		this.addCommand({
 			id: "pdfbat-extract-text",
-			name: "Extract text to a Markdown note",
+			name: translate("Extract text to a Markdown note"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.extractText(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-export-pages",
-			name: "Export pages as images",
+			name: translate("Export pages as images"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.exportPages(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-markdown-to-pdf",
-			name: "Create a PDF from a Markdown note",
+			name: translate("Create a PDF from a Markdown note"),
 			callback: () => void this.createPdfFrom(this.app.workspace.getActiveFile(), "markdown"),
 		});
 		this.addCommand({
 			id: "pdfbat-html-to-pdf",
-			name: "Create a PDF from an HTML file",
+			name: translate("Create a PDF from an HTML file"),
 			callback: () => void this.createPdfFrom(this.app.workspace.getActiveFile(), "html"),
 		});
 		this.addCommand({
 			id: "pdfbat-export-html",
-			name: "Export to HTML",
+			name: translate("Export to HTML"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.exportDocument(file, "html")),
 		});
 		this.addCommand({
 			id: "pdfbat-export-text",
-			name: "Export to plain text",
+			name: translate("Export to plain text"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.exportDocument(file, "text")),
 		});
 		this.addCommand({
 			id: "pdfbat-export-markdown",
-			name: "Export to Markdown",
+			name: translate("Export to Markdown"),
 			callback: () =>
 				void this.withPdf(this.activePdf(), (file) => this.exportDocument(file, "markdown")),
 		});
 		this.addCommand({
 			id: "pdfbat-pdfa",
-			name: "Convert to PDF/A-2b (image-only)",
+			name: translate("Convert to PDF/A-2b (image-only)"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.convertToPdfA(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-impose",
-			name: "Prepare for print (booklet or N-up)",
+			name: translate("Prepare for print (booklet or N-up)"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.prepareForPrint(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-page-boxes",
-			name: "Set page boxes",
+			name: translate("Set page boxes"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.configurePageBoxes(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-cleanup",
-			name: "Clean up and sanitise",
+			name: translate("Clean up and sanitise"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.cleanUp(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-split-advanced",
-			name: "Split by bookmarks, text or size",
+			name: translate("Split by bookmarks, text or size"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.splitAdvanced(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-merge-ranges",
-			name: "Merge with page ranges",
+			name: translate("Merge with page ranges"),
 			callback: () => void this.mergeRanges(this.activePdf()),
 		});
 		this.addCommand({
 			id: "pdfbat-page-transitions",
-			name: "Set page transitions",
+			name: translate("Set page transitions"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.setPageTransitions(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-document-actions",
-			name: "Inspect document actions",
+			name: translate("Inspect document actions"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.showDocumentActions(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-layers",
-			name: "Manage optional-content layers",
+			name: translate("Manage optional-content layers"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.manageLayers(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-portfolio",
-			name: "Inspect 3D and portfolio",
+			name: translate("Inspect 3D and portfolio"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.inspectPortfolio(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-compare",
-			name: "Compare two PDFs",
+			name: translate("Compare two PDFs"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.compare(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-ocr",
-			name: "Make a scan searchable (OCR)",
+			name: translate("Make a scan searchable (OCR)"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.runOcr(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-scan-cleanup",
-			name: "Clean up a scan",
+			name: translate("Clean up a scan"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.cleanScan(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-signature-field",
-			name: "Add a signature field",
+			name: translate("Add a signature field"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.addSignatureField(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-sign-visible",
-			name: "Sign a signature field visibly",
+			name: translate("Sign a signature field visibly"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.signVisibly(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-sign-digital",
-			name: "Sign with a certificate",
+			name: translate("Sign with a certificate"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.signDigitally(file)),
 		});
 		this.addCommand({
+			id: "pdfbat-signing-certificate",
+			name: translate("Make a self-made signing certificate"),
+			callback: () => void this.createSigningCertificate(),
+		});
+		this.addCommand({
 			id: "pdfbat-verify-signatures",
-			name: "Verify digital signatures",
+			name: translate("Verify digital signatures"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.showSignatures(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-to-questions",
-			name: "Turn a PDF into MCQ Tracker questions",
+			name: translate("Turn a PDF into MCQ Tracker questions"),
 			callback: () => void this.toQuestions(this.app.workspace.getActiveFile()),
 		});
 		this.addCommand({
 			id: "pdfbat-images-to-pdf",
-			name: "Combine images into a PDF",
+			name: translate("Combine images into a PDF"),
 			callback: () => void this.combineImages(this.app.workspace.getActiveFile()),
 		});
 		this.addCommand({
 			id: "pdfbat-extract-images",
-			name: "Extract images from a PDF",
+			name: translate("Extract images from a PDF"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.extractImages(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-metadata",
-			name: "Edit document metadata",
+			name: translate("Edit document metadata"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.editMetadata(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-compress",
-			name: "Reduce PDF size",
+			name: translate("Reduce PDF size"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.reduceSize(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-redact",
-			name: "Redact text",
+			name: translate("Redact text"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.redact(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-redact-area",
-			name: "Redact an area or picture",
+			name: translate("Redact an area or picture"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.redactArea(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-protect",
-			name: "Protect with a password",
+			name: translate("Protect with a password"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.protect(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-page-labels",
-			name: "Edit page labels",
+			name: translate("Edit page labels"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.editPageLabels(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-outline-edit",
-			name: "Edit bookmarks",
+			name: translate("Edit bookmarks"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.editBookmarks(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-attachments",
-			name: "Manage attachments",
+			name: translate("Manage attachments"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.manageAttachments(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-measure",
-			name: "Measure distance, perimeter or area",
+			name: translate("Measure distance, perimeter or area"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.measure(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-remove-watermark",
-			name: "Remove watermark",
+			name: translate("Remove watermark"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.removeStampLayer(file, "watermark")),
 		});
 		this.addCommand({
 			id: "pdfbat-remove-background",
-			name: "Remove background",
+			name: translate("Remove background"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.removeStampLayer(file, "background")),
 		});
 		this.addCommand({
 			id: "pdfbat-properties",
-			name: "Document properties and initial view",
+			name: translate("Document properties and initial view"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.editProperties(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-ink",
-			name: "Draw on a page",
+			name: translate("Draw on a page"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.drawOnPage(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-text-edit",
-			name: "Edit text in place",
+			name: translate("Edit text in place"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.editText(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-comments",
-			name: "Browse comments across the vault",
+			name: translate("Browse comments across the vault"),
 			callback: () => void this.browseComments(),
 		});
 		this.addCommand({
 			id: "pdfbat-annotation-tools",
-			name: "Duplicate, layer and restyle annotations",
+			name: translate("Duplicate, layer and restyle annotations"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.openAnnotationTools(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-form-builder",
-			name: "Create and arrange form fields",
+			name: translate("Create and arrange form fields"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.openFormBuilder(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-links",
-			name: "Add or edit links",
+			name: translate("Add or edit links"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.openLinks(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-panel",
-			name: "Open the PDF panel",
+			name: translate("Open the PDF panel"),
 			callback: () => void this.openPanel(),
 		});
 		this.addCommand({
 			id: "pdfbat-read",
-			name: "Open the reading view",
+			name: translate("Open the reading view"),
 			callback: () => void this.openReader(),
 		});
 		this.addCommand({
 			id: "pdfbat-flashcards",
-			name: "Turn a PDF into MCQ Tracker flashcards",
+			name: translate("Turn a PDF into MCQ Tracker flashcards"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.flashcards(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-search-vault",
-			name: "Search PDFs in a folder",
+			name: translate("Search PDFs in a folder"),
 			callback: () => void this.searchVault(this.app.workspace.getActiveFile()),
 		});
 
@@ -819,13 +831,21 @@ export default class PdfBatPlugin extends Plugin {
 				];
 				for (const [title, onClick] of pageItems) {
 					menu.addItem((item) =>
-						item.setTitle(title).setIcon("file-text").setSection("pdfbat").onClick(onClick),
+						item
+							.setTitle(translate(title))
+							.setIcon("file-text")
+							.setSection("pdfbat")
+							.onClick(onClick),
 					);
 				}
 				menu.addSeparator();
 				for (const [title, onClick] of contentItems) {
 					menu.addItem((item) =>
-						item.setTitle(title).setIcon("file-text").setSection("pdfbat").onClick(onClick),
+						item
+							.setTitle(translate(title))
+							.setIcon("file-text")
+							.setSection("pdfbat")
+							.onClick(onClick),
 					);
 				}
 			}),
@@ -2495,11 +2515,11 @@ export default class PdfBatPlugin extends Plugin {
 		const menu = new Menu();
 		for (const [index, group] of RIBBON_GROUPS.entries()) {
 			if (index > 0) menu.addSeparator();
-			menu.addItem((item) => item.setTitle(group.title).setDisabled(true));
+			menu.addItem((item) => item.setTitle(translate(group.title)).setDisabled(true));
 			for (const entry of group.items) {
 				menu.addItem((item) =>
 					item
-						.setTitle(entry.label)
+						.setTitle(translate(entry.label))
 						.setSection("pdfbat")
 						.onClick(() => this.runRibbonTarget(entry.target)),
 				);
@@ -3198,30 +3218,47 @@ export default class PdfBatPlugin extends Plugin {
 		try {
 			const bytes = await this.bytes(file);
 			const pageCount = await countPages(bytes);
-			const savedScale = this.measureScales[file.path];
+			const fingerprint = documentFingerprint(bytes);
+			const legacy = this.measureScales[file.path];
+			if (legacy) {
+				this.measureScales[fingerprint] = legacy;
+				delete this.measureScales[file.path];
+				void this.persistSettings();
+			}
+			const savedScale = this.measureScales[fingerprint];
 			new MeasureModal(this.app, {
 				fileName: file.name,
 				pageCount,
 				bytes,
 				...(savedScale ? { initialUnit: savedScale.unit, initialPointsPerUnit: savedScale.pointsPerUnit } : {}),
 				onRememberScale: (unit, pointsPerUnit) => {
-					this.measureScales[file.path] = { unit, pointsPerUnit };
+					this.measureScales[fingerprint] = { unit, pointsPerUnit };
 					void this.persistSettings();
 				},
 				onForgetScale: () => {
-					delete this.measureScales[file.path];
+					delete this.measureScales[fingerprint];
 					void this.persistSettings();
 				},
-				onSubmit: (result) => void this.saveMeasurement(file, result.bytes, result.label),
+				onSubmit: (result) =>
+					void this.saveMeasurement(file, result.bytes, result.label, fingerprint),
 			}).open();
 		} catch (error) {
 			this.fail(error);
 		}
 	}
 
-	private async saveMeasurement(file: TFile, bytes: Uint8Array, label: string): Promise<void> {
+	private async saveMeasurement(
+		file: TFile,
+		bytes: Uint8Array,
+		label: string,
+		sourceFingerprint: string,
+	): Promise<void> {
 		try {
 			const saved = await this.saveEdit(file, "measurement", bytes);
+			const scale = this.measureScales[sourceFingerprint];
+			const savedFingerprint = documentFingerprint(bytes);
+			if (scale) this.measureScales[savedFingerprint] = scale;
+			await this.persistSettings();
 			new Notice(`PDFBat: added ${label} to ${saved.name}.`);
 			await this.open(saved);
 		} catch (error) {
@@ -3308,6 +3345,66 @@ export default class PdfBatPlugin extends Plugin {
 		}
 	}
 
+		private signingFolder(): string {
+		const dir = (this.manifest.dir ?? "").replace(/\/+$/, "");
+		if (!dir) throw new Error("PDFBat cannot find its plugin folder.");
+		return normalizePath(`${dir}/signing`);
+	}
+
+	private signingPaths(): { folder: string; key: string; certificate: string } {
+		const folder = this.signingFolder();
+		return {
+			folder,
+			key: normalizePath(`${folder}/signing-key.pem`),
+			certificate: normalizePath(`${folder}/signing-certificate.pem`),
+		};
+	}
+
+	private async storedSigningCertificate(): Promise<{
+		keyPem: string;
+		certPem: string;
+		summary: CertificateSummary;
+	} | null> {
+		const paths = this.signingPaths();
+		const adapter = this.app.vault.adapter;
+		if (!(await adapter.exists(paths.certificate))) return null;
+		if (!(await adapter.exists(paths.key))) {
+			throw new Error("The stored certificate has no private key. Make the certificate again.");
+		}
+		const certPem = await adapter.read(paths.certificate);
+		const keyPem = await adapter.read(paths.key);
+		return { keyPem, certPem, summary: summarizeCertificate(certPem) };
+	}
+
+	private openCertificateModal(after?: () => void): void {
+		void this.storedSigningCertificate()
+			.then((stored) => {
+				new SelfSignedCertificateModal(this.app, {
+					...(stored
+						? {
+								existing: {
+									commonName: stored.summary.subject.commonName,
+									organization: stored.summary.subject.organization,
+									country: stored.summary.subject.country,
+									fingerprint: stored.summary.fingerprint,
+								},
+							}
+						: {}),
+					onSubmit: async (subject: CertificateSubject) => {
+						const made = await createSelfSignedCertificate(subject);
+						const adapter = this.app.vault.adapter;
+						const folder = this.signingPaths();
+						if (!(await adapter.exists(folder.folder))) await adapter.mkdir(folder.folder);
+						await adapter.write(folder.key, made.privateKeyPem);
+						await adapter.write(folder.certificate, made.certificatePem);
+						new Notice("PDFBat: made a self-made signing certificate in the plugin folder.");
+						after?.();
+					},
+				}).open();
+			})
+			.catch((error: unknown) => this.fail(error));
+	}
+
 	private async signDigitally(file: TFile): Promise<void> {
 		try {
 			const bytes = await this.bytes(file);
@@ -3316,22 +3413,16 @@ export default class PdfBatPlugin extends Plugin {
 				new Notice("PDFBat: add an unsigned signature field first.");
 				return;
 			}
-			const files = this.app.vault.getFiles();
-			const keyFiles = files
-				.filter((candidate) => ["pem", "key", "txt"].includes(candidate.extension.toLowerCase()))
-				.sort((a, b) => a.path.localeCompare(b.path));
-			const certFiles = files
-				.filter((candidate) => ["pem", "crt", "cer", "txt"].includes(candidate.extension.toLowerCase()))
-				.sort((a, b) => a.path.localeCompare(b.path));
-			if (keyFiles.length === 0 || certFiles.length === 0) {
-				new Notice("PDFBat: put a PEM private key and a PEM certificate in the vault first.");
+			const stored = await this.storedSigningCertificate();
+			if (!stored) {
+				new Notice("PDFBat: make your signing certificate first.");
+				this.openCertificateModal(() => void this.signDigitally(file));
 				return;
 			}
 			new SignDigitalModal(this.app, {
 				fileName: file.name,
 				fields,
-				keyFiles,
-				certFiles,
+				certificate: stored.summary,
 				onSubmit: (values) => void this.writeSignature(file, bytes, values),
 			}).open();
 		} catch (error) {
@@ -3345,25 +3436,37 @@ export default class PdfBatPlugin extends Plugin {
 		values: SignDigitalValues,
 	): Promise<void> {
 		try {
-			const privateKeyPem = await this.app.vault.read(values.keyFile);
-			const certificatePem = await this.app.vault.read(values.certFile);
+			const stored = await this.storedSigningCertificate();
+			if (!stored) throw new Error("The signing certificate is missing. Make it first.");
 			const options: SignOptions = {
 				field: values.field,
-				privateKeyPem,
-				certificatePem,
+				privateKeyPem: stored.keyPem,
+				certificatePem: stored.certPem,
 				reason: values.reason.trim() || undefined,
 				location: values.location.trim() || undefined,
 				contactInfo: values.contactInfo.trim() || undefined,
 			};
-			if (values.passphrase) options.passphrase = values.passphrase;
 			const output = await signPdf(bytes, options);
-			const saved = await this.saveEdit(
-			file,
-				"signed",
-				output,
+			const records = await verifySignatures(output);
+			const saved = await this.saveEdit(file, "signed", output);
+			new Notice(
+				`PDFBat: signed ${saved.name} with a real CMS signature. The certificate is self-made.`,
+				10000,
 			);
-			new Notice(`PDFBat: created ${saved.name} with a detached CMS signature`);
+			new VerifySignatureModal(this.app, {
+				fileName: saved.name,
+				records,
+				onExport: (markdown) => void this.writeTextReport(saved, "signatures", markdown),
+			}).open();
 			await this.open(saved);
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async createSigningCertificate(): Promise<void> {
+		try {
+			this.openCertificateModal();
 		} catch (error) {
 			this.fail(error);
 		}

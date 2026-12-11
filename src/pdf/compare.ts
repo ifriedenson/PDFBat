@@ -12,6 +12,13 @@ export interface TextChange {
 	text: string;
 }
 
+export interface ChangeBox {
+	x: number;
+	y: number;
+	width: number;
+	height: number;
+}
+
 export interface PageComparison {
 	/** 1-based page number in the longer of the two documents. */
 	page: number;
@@ -20,8 +27,10 @@ export interface PageComparison {
 	changedPixels: number;
 	totalPixels: number;
 	changeRatio: number;
-	/** Bounding box of changed pixels in top-left image coordinates. */
-	changeBox: { x: number; y: number; width: number; height: number } | null;
+	/** Overall bounding box of changed pixels in top-left image coordinates. */
+	changeBox: ChangeBox | null;
+	/** One box for each separate changed block, in top-left image coordinates. */
+	changeBoxes: ChangeBox[];
 }
 
 export interface MovedPage {
@@ -267,10 +276,114 @@ function samePixel(
 	);
 }
 
+const BLOCK_CELL = 4;
+const BLOCK_MERGE_GAP = 8;
+const MAX_CHANGE_BLOCKS = 200;
+
+function boxGap(a: ChangeBox, b: ChangeBox): number {
+	const gapX = Math.max(0, Math.max(a.x, b.x) - Math.min(a.x + a.width, b.x + b.width));
+	const gapY = Math.max(0, Math.max(a.y, b.y) - Math.min(a.y + a.height, b.y + b.height));
+	return Math.max(gapX, gapY);
+}
+
+function mergeBoxes(boxes: ChangeBox[], gap: number): ChangeBox[] {
+	const merged = boxes.map((box) => ({ ...box }));
+	let changed = true;
+	while (changed) {
+		changed = false;
+		for (let first = 0; first < merged.length; first++) {
+			for (let second = first + 1; second < merged.length; second++) {
+				const a = merged[first];
+				const b = merged[second];
+				if (boxGap(a, b) > gap) continue;
+				const x = Math.min(a.x, b.x);
+				const y = Math.min(a.y, b.y);
+				const right = Math.max(a.x + a.width, b.x + b.width);
+				const bottom = Math.max(a.y + a.height, b.y + b.height);
+				merged[first] = { x, y, width: right - x, height: bottom - y };
+				merged.splice(second, 1);
+				changed = true;
+				break;
+			}
+			if (changed) break;
+		}
+	}
+	return merged;
+}
+
+/**
+ * Group changed pixels into separate blocks. A coarse grid keeps this cheap on
+ * large pages; diagonal neighbours and a small gap join the parts of one glyph
+ * or word, while separate lines and shapes stay apart.
+ */
+function changedBlocks(mask: Uint8Array, width: number, height: number): ChangeBox[] {
+	const gridWidth = Math.max(1, Math.ceil(width / BLOCK_CELL));
+	const gridHeight = Math.max(1, Math.ceil(height / BLOCK_CELL));
+	const cells = new Uint8Array(gridWidth * gridHeight);
+	for (let y = 0; y < height; y++) {
+		for (let x = 0; x < width; x++) {
+			if (mask[y * width + x]) cells[Math.floor(y / BLOCK_CELL) * gridWidth + Math.floor(x / BLOCK_CELL)] = 1;
+		}
+	}
+	const seen = new Uint8Array(cells.length);
+	const boxes: ChangeBox[] = [];
+	const queue: number[] = [];
+	for (let start = 0; start < cells.length; start++) {
+		if (!cells[start] || seen[start]) continue;
+		seen[start] = 1;
+		queue.length = 0;
+		queue.push(start);
+		let minCellX = gridWidth;
+		let minCellY = gridHeight;
+		let maxCellX = 0;
+		let maxCellY = 0;
+		while (queue.length > 0) {
+			const index = queue.pop() as number;
+			const cellX = index % gridWidth;
+			const cellY = Math.floor(index / gridWidth);
+			if (cellX < minCellX) minCellX = cellX;
+			if (cellY < minCellY) minCellY = cellY;
+			if (cellX > maxCellX) maxCellX = cellX;
+			if (cellY > maxCellY) maxCellY = cellY;
+			for (let dy = -1; dy <= 1; dy++) {
+				for (let dx = -1; dx <= 1; dx++) {
+					const nextX = cellX + dx;
+					const nextY = cellY + dy;
+					if (nextX < 0 || nextY < 0 || nextX >= gridWidth || nextY >= gridHeight) continue;
+					const next = nextY * gridWidth + nextX;
+					if (!cells[next] || seen[next]) continue;
+					seen[next] = 1;
+					queue.push(next);
+				}
+			}
+		}
+		// Keep even a single grid cell: at 18 pt, one changed letter can be
+		// smaller than two 4 px cells. The pixel tolerance already rejects noise.
+		const x = minCellX * BLOCK_CELL;
+		const y = minCellY * BLOCK_CELL;
+		boxes.push({
+			x,
+			y,
+			width: Math.min(width - x, (maxCellX - minCellX + 1) * BLOCK_CELL),
+			height: Math.min(height - y, (maxCellY - minCellY + 1) * BLOCK_CELL),
+		});
+	}
+	const merged = mergeBoxes(boxes, BLOCK_MERGE_GAP);
+	if (merged.length <= MAX_CHANGE_BLOCKS) return merged;
+	const largest = merged.sort((a, b) => b.width * b.height - a.width * a.height).slice(0, MAX_CHANGE_BLOCKS - 1);
+	const rest = merged.slice(MAX_CHANGE_BLOCKS - 1);
+	const minX = Math.min(...rest.map((box) => box.x));
+	const minY = Math.min(...rest.map((box) => box.y));
+	const maxX = Math.max(...rest.map((box) => box.x + box.width));
+	const maxY = Math.max(...rest.map((box) => box.y + box.height));
+	return [...largest, { x: minX, y: minY, width: maxX - minX, height: maxY - minY }];
+}
+
 function comparePixels(a: Pixels, b: Pixels): {
 	changedPixels: number;
 	totalPixels: number;
 	changeBox: PageComparison["changeBox"];
+	changeBoxes: ChangeBox[];
 } {
 	const width = Math.min(a.width, b.width);
 	const height = Math.min(a.height, b.height);
@@ -280,6 +393,7 @@ function comparePixels(a: Pixels, b: Pixels): {
 	let minY = Number.POSITIVE_INFINITY;
 	let maxX = -1;
 	let maxY = -1;
+	const mask = new Uint8Array(width * height);
 
 	for (let y = 0; y < height; y++) {
 		for (let x = 0; x < width; x++) {
@@ -287,23 +401,29 @@ function comparePixels(a: Pixels, b: Pixels): {
 			const offsetB = (y * b.width + x) * 4;
 			if (samePixel(a.data, b.data, offsetA, offsetB)) continue;
 			changedPixels += 1;
+			mask[y * width + x] = 1;
 			if (x < minX) minX = x;
 			if (y < minY) minY = y;
 			if (x > maxX) maxX = x;
 			if (y > maxY) maxY = y;
 		}
 	}
-	if (a.width !== b.width || a.height !== b.height) {
+	const sizeChanged = a.width !== b.width || a.height !== b.height;
+	if (sizeChanged) {
 		minX = 0;
 		minY = 0;
 		maxX = Math.max(a.width, b.width) - 1;
 		maxY = Math.max(a.height, b.height) - 1;
 	}
-	if (maxX < 0) return { changedPixels: 0, totalPixels, changeBox: null };
+	if (maxX < 0) return { changedPixels: 0, totalPixels, changeBox: null, changeBoxes: [] };
+	const overall = { x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1 };
 	return {
 		changedPixels,
 		totalPixels,
-		changeBox: { x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1 },
+		changeBox: overall,
+		// A page-size change is one block: the two canvases do not align pixel
+		// for pixel, so separate regions inside them would be misleading.
+		changeBoxes: sizeChanged ? [overall] : changedBlocks(mask, width, height),
 	};
 }
 
@@ -372,6 +492,7 @@ export async function comparePdfs(
 				totalPixels: imagesB[index].width * imagesB[index].height,
 				changeRatio: 1,
 				changeBox: null,
+				changeBoxes: [],
 			});
 			continue;
 		}
@@ -385,6 +506,7 @@ export async function comparePdfs(
 				totalPixels: imagesA[index].width * imagesA[index].height,
 				changeRatio: 1,
 				changeBox: null,
+				changeBoxes: [],
 			});
 			continue;
 		}
@@ -409,6 +531,7 @@ export async function comparePdfs(
 			totalPixels: pixels.totalPixels,
 			changeRatio: ratio,
 			changeBox: pixels.changeBox,
+			changeBoxes: pixels.changeBoxes,
 		});
 
 		// A moved page is reported once as a move, not again as an edit at both indices.

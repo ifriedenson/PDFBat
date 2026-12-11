@@ -10,6 +10,7 @@ import {
 } from "../ocr/installer";
 import { FONT_PACK_BYTES, FONT_PACK_SHA256, FontPackStatus, fontPackLabel } from "../fonts/pack";
 import { READER_LIMIT_TEXT } from "../pdf/reader-layout";
+import { translate } from "../i18n";
 
 export interface PdfBatSettingsHost {
 	app: App;
@@ -62,7 +63,7 @@ export class PdfBatSettingTab extends PluginSettingTab {
 		const ocr = this.host.ocrStatus();
 		const installedRelease = this.host.ocrInstalledRelease();
 		const fontPack = this.host.fontPackStatus();
-		return [
+		const definitions: SettingDefinition[] = [
 			{
 				name: "Open the PDF panel when a PDF becomes active",
 				desc: "The panel shows the active PDF's pages, outline, annotations and grouped actions. Turn this off to open it only from the ribbon or the Open PDF panel command.",
@@ -95,7 +96,7 @@ export class PdfBatSettingTab extends PluginSettingTab {
 				render: (setting) => {
 					setting.addButton((button) =>
 						button
-							.setButtonText("Install OCR")
+							.setButtonText(translate("Install OCR"))
 							.setCta()
 							.setDisabled(this.host.ocrInstallBusy())
 							.onClick(() => void this.host.installOcr()),
@@ -110,7 +111,7 @@ export class PdfBatSettingTab extends PluginSettingTab {
 				render: (setting) => {
 					setting.addButton((button) =>
 						button
-							.setButtonText("Update")
+							.setButtonText(translate("Update"))
 							.setCta()
 							.setDisabled(this.host.ocrInstallBusy())
 							.onClick(() => void this.host.reinstallOcr()),
@@ -126,7 +127,7 @@ export class PdfBatSettingTab extends PluginSettingTab {
 				render: (setting) => {
 					setting.addButton((button) =>
 						button
-							.setButtonText("Reinstall")
+							.setButtonText(translate("Reinstall"))
 							.setDisabled(this.host.ocrInstallBusy())
 							.onClick(() => void this.host.reinstallOcr()),
 					);
@@ -142,7 +143,7 @@ export class PdfBatSettingTab extends PluginSettingTab {
 				render: (setting) => {
 					setting.addButton((button) =>
 						button
-							.setButtonText("Choose zip…")
+							.setButtonText(translate("Choose zip…"))
 							.setDisabled(this.host.ocrInstallBusy())
 							.onClick(() => void this.host.installOcrFromVaultZip()),
 					);
@@ -155,7 +156,7 @@ export class PdfBatSettingTab extends PluginSettingTab {
 				render: (setting) => {
 					setting.addButton((button) =>
 						button
-							.setButtonText("Remove")
+							.setButtonText(translate("Remove"))
 							.setDisabled(this.host.ocrInstallBusy() || this.host.ocrStatus().present === 0)
 							.onClick(() => void this.host.removeOcr()),
 					);
@@ -174,7 +175,7 @@ export class PdfBatSettingTab extends PluginSettingTab {
 				render: (setting) => {
 					setting.addButton((button) =>
 						button
-							.setButtonText("Install font data")
+							.setButtonText(translate("Install font data"))
 							.setCta()
 							.setDisabled(this.host.fontPackBusy())
 							.onClick(() => void this.host.installFontPack()),
@@ -189,7 +190,7 @@ export class PdfBatSettingTab extends PluginSettingTab {
 				render: (setting) => {
 					setting.addButton((button) =>
 						button
-							.setButtonText("Choose zip…")
+							.setButtonText(translate("Choose zip…"))
 							.setDisabled(this.host.fontPackBusy())
 							.onClick(() => void this.host.installFontPackFromVaultZip()),
 					);
@@ -202,7 +203,7 @@ export class PdfBatSettingTab extends PluginSettingTab {
 				render: (setting) => {
 					setting.addButton((button) =>
 						button
-							.setButtonText("Reinstall")
+							.setButtonText(translate("Reinstall"))
 							.setDisabled(this.host.fontPackBusy())
 							.onClick(() => void this.host.reinstallFontPack()),
 					);
@@ -216,7 +217,7 @@ export class PdfBatSettingTab extends PluginSettingTab {
 				render: (setting) => {
 					setting.addButton((button) =>
 						button
-							.setButtonText("Remove")
+							.setButtonText(translate("Remove"))
 							.setDisabled(this.host.fontPackBusy() || this.host.fontPackStatus().present === 0)
 							.onClick(() => void this.host.removeFontPack()),
 					);
@@ -229,6 +230,21 @@ export class PdfBatSettingTab extends PluginSettingTab {
 				desc: READER_LIMIT_TEXT,
 			},
 		];
+		return definitions.map((definition) => ({
+			...definition,
+			name:
+				typeof definition.name === "string"
+					? translate(definition.name)
+					: definition.name,
+			...(definition.desc
+				? {
+						desc:
+							typeof definition.desc === "string"
+								? translate(definition.desc)
+								: definition.desc,
+					}
+				: {}),
+		}));
 	}
 
 	override getControlValue(key: string): unknown {

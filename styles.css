@@ -354,6 +354,10 @@
 	gap: 4px;
 }
 
+.pdfbat-field + .pdfbat-field {
+	margin-top: 12px;
+}
+
 .pdfbat-field-label {
 	font-size: var(--font-ui-small);
 	color: var(--text-muted);
@@ -919,6 +923,10 @@
 	gap: 6px;
 }
 .pdfbat-comment-file {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 8px;
 	margin-top: 8px;
 	font-weight: var(--font-medium);
 }
@@ -1454,5 +1462,13 @@
 	}
 	.pdfbat-ink-modal .pdfbat-footer {
 		padding-bottom: 6px;
+	}
+	.pdfbat-footer {
+		gap: 6px;
+		margin-top: 8px;
+	}
+	.pdfbat-footer .pdfbat-button {
+		padding: 6px 10px;
+		font-size: var(--font-ui-small);
 	}
 }

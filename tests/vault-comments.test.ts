@@ -174,6 +174,10 @@ describe("vault comments", () => {
 		expect(filterComments(result.comments, { unresolvedOnly: true })).toHaveLength(3);
 		expect(filterComments(result.comments, { query: "quoted" })).toHaveLength(1);
 		expect(filterComments(result.comments, { query: "B.pdf" })).toHaveLength(1);
+		expect(filterComments(result.comments, { color: "#ffed33" })).toHaveLength(1);
+		expect(filterComments(result.comments, { status: "resolved" })).toHaveLength(1);
+		expect(filterComments(result.comments, { status: "open" })).toHaveLength(3);
+		expect(filterComments(result.comments, { status: "rejected" })).toHaveLength(0);
 		expect(
 			filterComments(result.comments, {
 				type: "Text",

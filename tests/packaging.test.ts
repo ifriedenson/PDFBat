@@ -236,9 +236,9 @@ describe("Obsidian community-plugin packaging", () => {
 
 	it("lists every registered command in README order, with no extras", () => {
 		const main = read("src/main.ts");
-		const registered = [...main.matchAll(/id:\s*"pdfbat-[^"]+",\s*\n\s*name:\s*"([^"]+)"/g)].map(
-			(match) => match[1]!,
-		);
+		const registered = [
+			...main.matchAll(/id:\s*"pdfbat-[^"]+",\s*\n\s*name:\s*(?:translate\()?"([^"]+)"/g),
+		].map((match) => match[1]!);
 		const readme = read("README.md");
 		const start = readme.indexOf("## Commands");
 		expect(start, "README has a Commands section").toBeGreaterThan(-1);
@@ -247,7 +247,7 @@ describe("Obsidian community-plugin packaging", () => {
 		const section = nextHeading >= 0 ? after.slice(0, nextHeading) : after;
 		const listed = [...section.matchAll(/^- \*\*(.+?)\*\*/gm)].map((match) => match[1]!);
 
-		expect(registered).toHaveLength(81);
+		expect(registered).toHaveLength(82);
 		expect(listed).toEqual(registered);
 	});
 });

@@ -8,9 +8,12 @@
  * Spanish entry fails tests/i18n.test.ts, which runs inside `npm run check`.
  */
 
+import { EXTRA_SPANISH } from "./i18n-extra";
+
 export type PdfBatLanguage = "en" | "es";
 
 export const SPANISH: Record<string, string> = {
+	...EXTRA_SPANISH,
 	"Attachments": "Adjuntos",
 	"Embedded files": "Archivos incrustados",
 	"Add a file": "Añadir un archivo",
@@ -279,6 +282,50 @@ const PATTERNS: Array<[RegExp, (match: RegExpMatchArray) => string]> = [
 	[/^Compare (.+) with another PDF\. The visual tab renders both pages side by side and marks changed pixels\. The text tab compares the text layer in reading order\.$/, (m) => `Compara ${m[1]} con otro PDF. La pestaña visual dibuja ambas páginas una al lado de otra y marca los píxeles cambiados. La pestaña de texto compara la capa de texto en orden de lectura.`],
 	[/^(.+): choose a unit, set how many PDF points make one unit, then click the page\. The result is written as an annotation in a new copy; the original is never changed\.$/, (m) => `${m[1]}: elige una unidad, indica cuántos puntos PDF forman una unidad y haz clic en la página. El resultado se escribe como una anotación en una copia nueva; el original nunca cambia.`],
 	[/^Pages (.+) no longer match the digest stored at signing\.$/, (m) => `Las páginas ${m[1]} ya no coinciden con el resumen guardado al firmar.`],
+	[/^Saved signature: “(.+)”$/, (m) => `Firma guardada: «${m[1]}»`],
+	[
+		/^OCR add-on: (.+)$/,
+		(m) =>
+			`Complemento OCR: ${{ "Not installed": "No instalado", "Not installed (the last attempt failed)": "No instalado (falló el último intento)", "Not installed (incomplete)": "No instalado (incompleto)" }[m[1]] ?? m[1]}`,
+	],
+	[
+		/^One click downloads (.+) from PDFBat's own GitHub release \((.+)\), verifies the pinned SHA-256 \((.+)\) and unpacks all (\d+) entries into this plugin's ocr folder\. Nothing downloads at load or without this click\.$/,
+		(m) =>
+			`Un clic descarga ${m[1]} desde la versión propia de PDFBat en GitHub (${m[2]}), verifica el SHA-256 fijado (${m[3]}) y descomprime las ${m[4]} entradas en la carpeta ocr del complemento. Nada se descarga al cargar ni sin este clic.`,
+	],
+	[
+		/^(.+): integrity means the bytes covered by \/ByteRange still match the signed digest\. PDFBat reports every certificate as untrusted because it has no trust store and does not check revocation\.$/,
+		(m) =>
+			`${m[1]}: la integridad significa que los bytes cubiertos por /ByteRange siguen coincidiendo con el resumen firmado. PDFBat informa cada certificado como no confiable porque no tiene almacén de confianza ni comprueba la revocación.`,
+	],
+	[/^Integrity: valid — the signed bytes still match\.$/, () => "Integridad: válida — los bytes firmados siguen coincidiendo."],
+	[/^Integrity: invalid — (.+)\.$/, (m) => `Integridad: no válida — ${m[1]}.`],
+	[/^Covers whole document: (yes|no)$/, (m) => `Cubre todo el documento: ${m[1] === "yes" ? "sí" : "no"}`],
+	[
+		/^Changed after signing: (yes|no)( — the file no longer ends at the signed revision, or its signed bytes differ\.| — the signed bytes are the whole file\.)?$/,
+		(m) =>
+			`Cambiado después de firmar: ${m[1] === "yes" ? "sí" : "no"}${m[2] === " — the file no longer ends at the signed revision, or its signed bytes differ." ? " — el archivo ya no termina en la revisión firmada, o sus bytes firmados son distintos." : m[2] === " — the signed bytes are the whole file." ? " — los bytes firmados son todo el archivo." : ""}`,
+	],
+	[/^Certificate names: (.+)$/, (m) => `Nombres del certificado: ${m[1]}`],
+	[/^Issuer: (.+)$/, (m) => `Emisor: ${m[1]}`],
+	[/^Serial: (.+)$/, (m) => `Número de serie: ${m[1]}`],
+	[/^Validity: (.+) to (.+)$/, (m) => `Validez: ${m[1]} a ${m[2]}`],
+	[/^Self-signed: (yes|no)$/, (m) => `Autofirmado: ${m[1] === "yes" ? "sí" : "no"}`],
+	[/^Expired: (yes|no)$/, (m) => `Caducado: ${m[1] === "yes" ? "sí" : "no"}`],
+	[/^SubFilter: (.+)$/, (m) => `SubFiltro: ${m[1]}`],
+	[/^Signed at: (.+)$/, (m) => `Firmado el: ${m[1]}`],
+	[/^Trust: untrusted — (.+)$/, (m) => `Confianza: no confiable — ${m[1]}`],
+	[/^Approval: (valid|invalid)$/, (m) => `Aprobación: ${m[1] === "valid" ? "válida" : "no válida"}`],
+	[
+		/^(\d+) comments? in (\d+) PDF\(s\); (\d+) unresolved\. A comment counts as resolved only when its \/State says Accepted, Rejected, Completed or Resolved; a reply does not resolve it\.$/,
+		(m) =>
+			`${m[1]} ${m[1] === "1" ? "comentario" : "comentarios"} en ${m[2]} PDF; ${m[3]} sin resolver. Un comentario cuenta como resuelto solo cuando su /State dice Accepted, Rejected, Completed o Resolved; una respuesta no lo resuelve.`,
+	],
+	[
+		/^The OCR add-on is not installed correctly \((.+)\)\. (\d+) required files are missing\. Reinstall it from the release or a vault zip\. The engine runs locally on this device; no vault content is ever sent anywhere\.$/,
+		(m) =>
+			`El complemento OCR no está instalado correctamente (${m[1]}). Faltan ${m[2]} archivos necesarios. Reinstálelo desde la versión o desde un zip del cofre. El motor se ejecuta localmente en este dispositivo; ningún contenido del cofre se envía a ninguna parte.`,
+	],
 ];
 
 function patterned(text: string): string | null {
@@ -361,7 +408,8 @@ export function localizeTree(root: HTMLElement): void {
 	}
 }
 
-const UI_ROOTS = ".modal-container, .pdfbat-panel, .pdfbat-attachments";
+const UI_ROOTS =
+	".modal-container, .pdfbat-panel, .pdfbat-attachments, .pdfbat-settings-tab, .notice-container";
 
 function insidePluginUi(node: Node): boolean {
 	const element = node.nodeType === 1 ? (node as Element) : node.parentElement;
