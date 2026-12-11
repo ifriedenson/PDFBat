@@ -64,7 +64,11 @@ describe("stated renderer limits", () => {
 		expect(READER_LIMIT_TEXT).toMatch(/vertical CJK/i);
 		expect(READER_LIMIT_TEXT).toMatch(/colour emoji/i);
 		expect(READER_LIMIT_TEXT).toMatch(/CBDT/i);
+		expect(READER_LIMIT_TEXT).toMatch(/Type 0 sampled/i);
+		expect(READER_LIMIT_TEXT).toMatch(/Type 2 exponential/i);
 		expect(READER_LIMIT_TEXT).toMatch(/Type 4 PostScript/i);
+		expect(READER_LIMIT_TEXT).toContain("Overprint Preview");
+		expect(READER_LIMIT_TEXT).toMatch(/separation pipeline/i);
 		expect(READER_LIMIT_TEXT).toContain("CMaps");
 		expect(READER_LIMIT_TEXT).toContain("Font data pack");
 		expect(READER_LIMIT_TEXT).toContain("XFA");

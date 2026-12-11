@@ -1,0 +1,284 @@
+# Acrobat parity audit
+
+This audit compares PDFBat 0.27.0 with the tools Adobe Acrobat Pro exposes for an
+ordinary PDF. It covers the classic File, Edit, View, Document, Comments, Forms and Tools
+menus, plus the current All tools groups. It does not compare cloud, enterprise,
+Acrobat Sign, AI or server products except where a row is needed to explain a refusal.
+
+**Status**
+
+- **Yes** - PDFBat has a command that does the ordinary-PDF job. A narrow scope is noted.
+- **Partial** - a command exists but covers only part of Acrobat's action. The gap is
+  named in the evidence or reason.
+- **No** - PDFBat has no command for the action.
+
+**Plan**
+
+- **Shipped** - already works in PDFBat before 0.27.0.
+- **Add now** - implemented or being implemented in 0.27.0.
+- **Later** - implementable inside the plugin without a new engine, service or AI model,
+  but not in this release.
+- **Cannot** - needs a new renderer, JavaScript engine, network service, Adobe layout
+  engine, trust service, codec, OS print/scan driver or AI. It is not a placeholder.
+
+PDFBat writes a new file for every edit unless **Save edits in place** is enabled. The
+reader is pdf.js. It never runs PDF JavaScript and never asks an AI service about a PDF.
+
+## Summary
+
+- **178 audited actions** across the seven menus.
+- **68 Yes**, **41 Partial**, **69 No**.
+- **Add now: 1** - Resize pages, now implemented. The other actions named in the request
+  already shipped in earlier releases: page numbers, headers and footers, watermark,
+  crop, split, attach files, export images, flatten annotations, comments and highlights,
+  fill and save AcroForm fields, and document properties.
+- **Main deferred gaps** - area redaction, replace pages, image watermark/background,
+  comment import/export and replies, form data import/export, accessibility tagging,
+  preflight, measurement and full print production.
+- **Named refusals** - Office-to-PDF and PDF-to-Office, Adobe Sign, cloud review, AI
+  assistant, JavaScript actions, XFA layout, 3D/multimedia playback, certificate trust
+  chains, and OS print/scan drivers.
+
+## File
+
+| Action | Status | Evidence | Plan and reason |
+|---|---|---|---|
+| Open a PDF | Partial | Obsidian opens vault files; PDFBat panel, reader, status bar | Cannot own file opening; the host does it. The PDF tools work on the open file. |
+| Create PDF from a single file | Partial | Markdown, HTML, images to PDF; `pdfbat-markdown-to-pdf`, `pdfbat-html-to-pdf`, `pdfbat-images-to-pdf` | Later for Office formats. Word, Excel, PowerPoint and arbitrary file types need an Office layout engine. |
+| Create PDF from multiple files | Partial | Merge PDFs and merge with page ranges | Later for mixed Office/image input. PDF-only combine works now. |
+| Create PDF from clipboard | No | - | Cannot: the plugin has no clipboard renderer, and arbitrary clipboard formats need an Office/HTML engine. |
+| Create PDF from web page | No | - | Cannot: this needs a network fetch and a browser print pipeline. PDFBat makes no page fetch. |
+| Create PDF from scanner | No | Scan cleanup and OCR exist, but no scanner capture | Cannot: capture needs an OS scan driver (TWAIN/WIA/ICA), which Obsidian does not expose. |
+| Combine files | Yes | `pdfbat-merge`, `pdfbat-merge-ranges` | Shipped. PDF-only combine. |
+| Export PDF | Partial | HTML, text, Markdown, page images | Later for Word, Excel, PowerPoint and accessible PDF. Those need Office/HTML layout and tagging engines. |
+| Save / Save As | Partial | Every edit writes a new file; in-place save is opt-in | Cannot own the host file picker. Obsidian owns Save As. |
+| Save as Reduced Size PDF | Partial | `pdfbat-compress` | Shipped. Re-encodes eligible JPEGs and downsamples; does not recompress text, vectors or arbitrary images. |
+| Save as Optimized PDF | Partial | `pdfbat-compress`, cleanup | Later for a full object-level optimiser with image, font and structure audits. |
+| Save as PDF/A | Partial | `pdfbat-pdfa` | Shipped. Image-only PDF/A-2b, proved with a veraPDF-compatible validator; text and links become images. |
+| Save as PDF/X | No | - | Later. Needs output-intent, trapping and print-condition validation, not only PDF/A metadata. |
+| Save as encrypted PDF | Partial | `pdfbat-protect` | Shipped. AES-256 with permissions; cannot open or remove an existing password. |
+| Attach a file to the PDF | Yes | `pdfbat-attachments` | Shipped. Add, list, extract and delete embedded files. |
+| Document properties | Yes | `pdfbat-properties`, `pdfbat-metadata` | Shipped. Info fields, dates, initial view, layout and page mode. |
+| Print | No | - | Cannot: Obsidian does not expose a PDF print pipeline with page range, booklet, marks or driver settings. |
+| Share / Send for review / cloud | No | - | Cannot: needs a network service and an account. PDFBat has no telemetry or cloud request. |
+| Revert / Close | No | - | Cannot own the host document lifecycle; Obsidian does this. |
+
+## Edit
+
+| Action | Status | Evidence | Plan and reason |
+|---|---|---|---|
+| Undo / Redo | No | - | Cannot: PDFBat edits a copy and opens it. A general undo stack would need a document session model in the host. |
+| Cut / Copy / Paste page objects | Partial | Annotation copy/paste in `pdfbat-annotation-tools` | Later for arbitrary page objects. Moving text, images and vector objects needs a content editor. |
+| Select all / Select object | No | - | Later. The reader has no object-selection layer; text selection is not a PDF object editor. |
+| Find | Yes | `pdfbat-find` | Shipped. Text-layer find, with ticked hits written as highlights. |
+| Advanced search across files | Yes | `pdfbat-search-vault` | Shipped. Folder search, case and whole-word switches, capped runs. |
+| Delete pages | Yes | `pdfbat-delete` | Shipped. |
+| Insert pages from another PDF | Yes | `pdfbat-insert` | Shipped. |
+| Extract pages | Yes | `pdfbat-extract` | Shipped. |
+| Replace pages | No | - | Later. Needs page-tree replacement that rewires links, destinations, fields and labels, not only a splice. |
+| Split document | Yes | `pdfbat-split`, `pdfbat-split-advanced` | Shipped. By ranges, every N pages, bookmarks, text or measured size. |
+| Rotate pages | Yes | `pdfbat-rotate` | Shipped. 90, 180, 270 on a selection. |
+| Crop pages | Yes | `pdfbat-crop` | Shipped. CropBox only; it hides content and is not redaction. |
+| Resize pages | Yes | `pdfbat-resize`, `src/pdf/resize.ts` | **Add now, shipped (0.27.0).** Fit or stretch selected pages to a new size; content and annotations scale together. |
+| Add text or image to a page | Partial | `pdfbat-stamp`, page numbers, headers/footers, visual signature | Later for free placement of arbitrary text and images. Existing stamps use fixed anchors. |
+| Edit text in place | Partial | `pdfbat-text-edit` | Shipped with limits. A single-operator line in a non-embedded standard font, equal-or-narrower replacement; everything else is refused. This is not WYSIWYG paragraph editing. |
+| Edit images or objects | No | - | Later. Needs a content-stream object editor and image replacement; too broad for this release. |
+| Add or edit links | Yes | `pdfbat-links` | Shipped. Internal `/GoTo`, http, https and mailto; unsafe schemes refused. |
+| Add or edit bookmarks | Yes | `pdfbat-outline-edit` | Shipped. Add, rename, reorder, nest, un-nest and delete. |
+| Add attachments | Yes | `pdfbat-attachments` | Shipped. |
+| Redact text | Partial | `pdfbat-redact` | Shipped for text runs. Glyphs are removed and the result is re-read. Pictures, arbitrary areas and image text need an image/area redactor. |
+| Apply redaction marks by area | No | - | Later. Needs a drag rectangle over rendered page content plus removal from images and vectors. |
+| Watermark | Partial | `pdfbat-stamp` watermark kind; `src/pdf/stamp.ts` | Shipped for diagonal text watermarks. Image watermark and behind-content background are still missing. |
+| Add background | No | - | Later. A true background must insert content before existing page content, with colour or image and page-range controls. |
+| Header and footer | Yes | `pdfbat-header-footer` | Shipped. One line each, seven positions, font size, margin. |
+| Page numbers | Yes | `pdfbat-page-numbers` | Shipped. Template, start page, start number and skip cover. |
+| Bates numbering | No | - | Later. Needs a prefix/suffix/date and incrementing counter written as page content; no legal-records workflow. |
+| Add a date stamp | Yes | `pdfbat-date-stamp` | Shipped. |
+| Take a snapshot | No | - | Later. Export page images exists, but copy-to-clipboard snapshot needs a host clipboard image path. |
+
+## View
+
+| Action | Status | Evidence | Plan and reason |
+|---|---|---|---|
+| Page display: single page | Yes | `pdfbat-read`, `src/ui/ReaderModal.ts` | Shipped. |
+| Page display: two-up facing pages | Yes | Reader two-up | Shipped. Cover alone, then facing pairs. |
+| Page display: continuous scroll | Partial | Reader page stack and scrolling | Later for Acrobat-style continuous mode with all pages mounted. Deep zoom uses tiles. |
+| Fit width / Fit page | Yes | Reader zoom modes | Shipped. |
+| Zoom in / out / actual size | Yes | Reader zoom controls, 25-1600% | Shipped. |
+| Rotate view | No | - | Later as a view-only rotation. Page rotation is implemented separately and changes the file. |
+| Read mode | Yes | `pdfbat-read` | Shipped. Dark chrome, invert-page option, keyboard controls. |
+| Full screen / presentation | No | - | Cannot: Obsidian owns the window and exposes no stable presentation API. |
+| Show/Hide navigation panes | Partial | PDF panel, reader, modals | Later for a persistent Acrobat-style pane layout. Pages, outline, annotations, layers and attachments exist in separate surfaces. |
+| Page thumbnails | Yes | PDF panel; page pickers | Shipped. Picker thumbnails cover the first 60 pages. |
+| Bookmarks panel | Yes | PDF panel outline; bookmark editor | Shipped. |
+| Comments panel | Yes | `pdfbat-comments`, annotation list | Shipped. Browse by page; no reply threads. |
+| Attachments panel | Partial | `pdfbat-attachments` modal | Later for a persistent panel. The actions exist. |
+| Layers panel | Yes | `pdfbat-layers` | Shipped. Toggle visibility and flatten; no layer creation. |
+| Compare documents | Yes | `pdfbat-compare` | Shipped, page-level. Text lines, a 72 dpi pixel diff and moved pages; not word coordinates. |
+| Overprint preview | No | Limits list and `docs/reading.md` | Cannot without a separation pipeline. PDFBat reads overprint settings but screen viewing paints the top object, as ordinary Acrobat viewing does. |
+| Read out loud | No | - | Later only if the host speech API is dependable on desktop and mobile. It is not a PDF renderer feature. |
+| Reflow text | No | - | Cannot: reflow needs a tagged reading-order model and a text layout engine. |
+| Accessibility check / reading order | No | - | Cannot in this release. Needs a structure-tree and tag editor, not only the page renderer. |
+| Rulers, grids, guides, coordinates | No | - | Later. The reader has no measurement overlay. |
+| Traversal / presentation controls | No | - | Later. Page transitions are written but not played. |
+
+## Document
+
+| Action | Status | Evidence | Plan and reason |
+|---|---|---|---|
+| Insert pages | Yes | `pdfbat-insert` | Shipped. |
+| Replace pages | No | - | Later. See Edit; needs link, field and destination rewiring. |
+| Delete pages | Yes | `pdfbat-delete` | Shipped. |
+| Rotate pages | Yes | `pdfbat-rotate` | Shipped. |
+| Crop pages | Yes | `pdfbat-crop` | Shipped. |
+| Resize pages | Yes | `pdfbat-resize`, `src/pdf/resize.ts` | **Add now, shipped (0.27.0).** New page dimensions with content and annotation scaling. |
+| Split document | Yes | `pdfbat-split`, `pdfbat-split-advanced` | Shipped. |
+| Optimize PDF | Partial | `pdfbat-compress`, cleanup | Later for a full optimiser. Current command targets JPEGs and unreferenced objects. |
+| OCR / Recognize text | Partial | `pdfbat-ocr` | Shipped as an optional desktop add-on. Six Latin languages, no rotated pages, invisible Helvetica layer. |
+| Redact | Partial | `pdfbat-redact` | Shipped for text runs. No area or image redaction. |
+| Watermark | Partial | `pdfbat-stamp` | Shipped for text. Image watermark later. |
+| Background | No | - | Later. Needs behind-content insertion and image/colour controls. |
+| Header and footer | Yes | `pdfbat-header-footer` | Shipped. |
+| Page numbers | Yes | `pdfbat-page-numbers` | Shipped. |
+| Attach files | Yes | `pdfbat-attachments` | Shipped. |
+| Form fields | Yes | `pdfbat-form-builder`, `pdfbat-form-fill` | Shipped. Create, fill, validate number/date, flatten. |
+| Links | Yes | `pdfbat-links` | Shipped. |
+| Bookmarks | Yes | `pdfbat-outline-edit` | Shipped. |
+| Page labels | Yes | `pdfbat-page-labels` | Shipped. |
+| Page transitions | Yes | `pdfbat-page-transitions` | Shipped. Real `/Trans`; PDFBat does not play them. |
+| Initial view | Yes | `pdfbat-properties` | Shipped. |
+| Document properties | Yes | `pdfbat-properties` | Shipped. |
+| Flatten annotations | Partial | `pdfbat-flatten-annotations` | Shipped. Refuses files with sticky notes or links rather than losing them. |
+| Flatten form fields | Yes | `pdfbat-form-flatten` | Shipped. |
+| Flatten transparency | No | - | Later. This needs a page rasterisation or transparency-flattening pipeline, not annotation flattening. |
+| Secure with password | Partial | `pdfbat-protect` | Shipped as add-only AES-256. Cannot open or remove an existing password. |
+| Certify / lock with DocMDP | No | - | Cannot in 0.27.0. Needs a certification signer, DocMDP dictionaries and enforcement Acrobat accepts. |
+| Sign with certificate | Yes | `pdfbat-sign-digital`, `pdfbat-verify-signatures` | Shipped. Real incremental PKCS#7/CMS signature; verification reports every certificate untrusted because there is no trust store. |
+| Add signature field | Yes | `pdfbat-signature-field` | Shipped. An empty `/FT /Sig` widget. |
+| Fill & Sign | Partial | `pdfbat-form-fill`, `pdfbat-sign` | Shipped as two steps. Fill and save fields, or draw a visual signature; not one combined Acrobat flow. |
+| Request e-signatures | No | - | Cannot: needs Adobe Sign or another network signing service and accounts. |
+| Compare documents | Yes | `pdfbat-compare` | Shipped, page-level. |
+| Accessibility setup / action | No | - | Cannot: needs tagging, reading-order and alternate-text editing. |
+| Preflight | No | - | Cannot in this release. Needs licensed preflight profiles and a colour/preflight engine; PDF/A conversion is not preflight. |
+| Print production | Partial | `pdfbat-impose`, `pdfbat-page-boxes` | Later for marks, bleed, trapping, ink manager and output preview. Imposition and boxes exist. |
+| Audit space usage | No | - | Later. Compress reports object counts and sizes but does not show a per-object space audit. |
+| PDF standards | Partial | PDF/A-2b only | Later for PDF/X, PDF/E, PDF/UA and validation profiles. |
+| Layers | Yes | `pdfbat-layers` | Shipped. Toggle and flatten, no create. |
+| Portfolio | Partial | `pdfbat-portfolio` | Shipped as inspection and non-PDF extraction. No portfolio preview or media playback. |
+| 3D | No | `pdfbat-portfolio` lists it | Cannot: no 3D renderer. The file is listed read-only. |
+| Multimedia | No | - | Cannot: needs media codecs and a player, and PDFBat does not execute embedded media actions. |
+| JavaScript actions | No | `pdfbat-document-actions` inspects and removes | Cannot by design. PDFBat never executes, authors or debugs PDF JavaScript. |
+| Action Wizard | No | - | Cannot: action sequences depend on the JavaScript/action engine. |
+| Sensitivity labels | No | - | Cannot: needs a labelling service and policy store. |
+| Certificates / trust store | No | - | Cannot: PDFBat has no CA trust store, chain building or revocation service. |
+| Digital IDs | No | - | Cannot: PDFBat uses a key and certificate supplied from the vault; it does not issue or manage IDs. |
+
+## Comments
+
+| Action | Status | Evidence | Plan and reason |
+|---|---|---|---|
+| Sticky note | Yes | `pdfbat-annotate` | Shipped. |
+| Highlight | Yes | `pdfbat-annotate`, `pdfbat-find` | Shipped. |
+| Underline | Yes | `pdfbat-annotate` | Shipped. |
+| Strikeout | Yes | `pdfbat-annotate` | Shipped. |
+| Text comment / free text | Yes | `pdfbat-annotate` | Shipped, with a chosen text size. |
+| Freehand drawing | Yes | `pdfbat-ink` | Shipped. Pen, highlighter, rectangle, ellipse, line and eraser. |
+| Shapes | Yes | `pdfbat-ink` | Shipped. |
+| Stamp annotation | Yes | `pdfbat-annotate` | Shipped. Presets and custom text. |
+| Attach file as a comment | No | Document attachments exist | Later. A `/FileAttachment` annotation is not a document-level embedded file. |
+| Audio / video comment | No | - | Cannot: needs codecs and media playback. |
+| Measure | No | - | Later. Needs a calibrated measurement overlay and scale workflow. |
+| Comment summary | Partial | `pdfbat-highlights` writes a Markdown summary; comment browser | Shipped as a note. No Acrobat-style printable comment summary. |
+| Reply to a comment | No | - | Later. Needs annotation reply trees and a thread UI. |
+| Mark with checkmark | No | - | Later. Small annotation state addition, not in this release. |
+| Filter / sort comments | Partial | Comment browser groups by page | Later for author, type, date, colour and status filters. |
+| Search comments | Partial | Vault search covers PDFs; browser lists annotations | Later for a dedicated comment-text search and result list. |
+| Open all pop-ups | No | - | Later. The reader does not mount annotation pop-ups. |
+| Print with comments | No | - | Cannot: Obsidian does not expose PDF printing with annotation settings. |
+| Import / export comments | No | - | Later. Needs XFDF or FDF parsing and writing. |
+| Delete comments | Yes | `pdfbat-annotation-tools`, cleanup | Shipped. |
+| Restyle comments | Partial | `pdfbat-annotation-tools` | Shipped for annotations with editable appearance. Fixed appearance streams are left alone. |
+
+## Forms
+
+| Action | Status | Evidence | Plan and reason |
+|---|---|---|---|
+| Fill form fields | Yes | `pdfbat-form-fill`, `src/pdf/forms.ts` | Shipped. Text, checkbox, radio, dropdown, list box, button and signature state. |
+| Save filled form | Yes | Form fill writes a new PDF | Shipped. Save a copy, or use Save edits in place when enabled. |
+| Flatten form fields | Yes | `pdfbat-form-flatten` | Shipped. Answers become page content and fields are removed. |
+| Reset form | No | - | Later. Needs default-value restoration for every field type. |
+| Import form data | No | - | Later. Needs FDF/XFDF or CSV mapping. |
+| Export form data | No | - | Later. Needs FDF/XFDF or CSV mapping. |
+| Create form fields | Yes | `pdfbat-form-builder` | Shipped. Text, checkbox, radio, dropdown, list box, button and signature. |
+| Auto-recognize form fields | No | - | Later. Needs a field-detection heuristic over page geometry and labels; it would guess, so it must be reviewed. |
+| Validate fields | Partial | Number and date validation in form fill | Shipped for `AFNumber_Format` and `AFDate_Format(Ex)`. No calculation or custom validation script. |
+| Field calculations | No | - | Cannot: Acrobat calculations are PDF JavaScript. PDFBat never runs it. |
+| XFA form fill / save | No | `pdfbat-xfa` read-only | Cannot: needs Adobe's XFA layout engine. Reading keeps the XFA packets and never strips them. |
+| Request signatures | No | - | Cannot: network signing service. |
+| Barcode fields | No | - | Later. Needs a barcode encoder and field appearance support. |
+| Form accessibility / tab order | No | - | Later. Needs a form structure editor; basic tab order follows field order only. |
+
+## Tools and All tools
+
+| Action | Status | Evidence | Plan and reason |
+|---|---|---|---|
+| Combine files | Yes | `pdfbat-merge` | Shipped. PDF-only. |
+| Organize pages | Yes | Duplicate, reorder, rotate, delete, insert, extract, split | Shipped. |
+| Optimize / Reduce size | Partial | `pdfbat-compress` | Shipped for JPEG re-encoding and downsampling. Full optimiser later. |
+| Scan & OCR | Partial | `pdfbat-ocr`, `pdfbat-scan-cleanup` | Shipped as two tools. OCR is optional, desktop-only and six Latin languages. |
+| Redact | Partial | `pdfbat-redact` | Shipped for text. Area and image redaction later. |
+| Protect | Partial | `pdfbat-protect` | Shipped as add-only AES-256. No password removal. |
+| PDF standards / PDF/A | Partial | `pdfbat-pdfa` | Shipped as image-only PDF/A-2b. |
+| Preflight | No | - | Cannot in this release. Needs licensed profiles and a colour/preflight engine. |
+| Print production | Partial | Impose, page boxes | Later for marks, bleed and trapping. |
+| Output preview / separation preview | No | Overprint settings parse; Limits and `docs/reading.md` | Cannot without a separation and ICC pipeline. Overprint Preview is not simulated; ordinary viewing paints the top object. |
+| Accessibility | No | - | Cannot: no tag tree or reading-order editor. |
+| Action Wizard | No | - | Cannot: no JavaScript/action engine. |
+| JavaScript | No | - | Cannot by design. Inspection and removal only. |
+| Multimedia | No | - | Cannot: no media codec or player. |
+| 3D | No | - | Cannot: no 3D renderer. |
+| Measure | No | - | Later. Needs calibration, scale and measurement annotations. |
+| Read out loud | No | - | Later only if host speech is reliable; not a renderer feature. |
+| Compare files | Yes | `pdfbat-compare` | Shipped, page-level. |
+| Create a form | Yes | `pdfbat-form-builder` | Shipped. |
+| Fill & Sign | Partial | Form fill plus visual signature | Shipped as two tools. |
+| Certificates | Partial | Certificate signing and verification | Shipped but every signature is reported untrusted; no trust chain. |
+| Sanitize document | Yes | `pdfbat-cleanup` | Shipped. Removes actions, attachments, forms, annotations and metadata from a copy. |
+| Search PDFs | Yes | Find, folder search | Shipped. |
+| Snapshot | No | - | Later; host clipboard image path needed. |
+| Create from Office | No | - | Cannot: needs an Office layout engine. |
+| Export to Word / Excel / PowerPoint | No | - | Cannot: needs Office layout reconstruction, not text extraction. |
+| Mobile app | Partial | Obsidian mobile support | Later for wider modal and tool parity. The same plugin runs on mobile; OCR is desktop-only. |
+| Cloud / Document Cloud | No | - | Cannot: no network service or account. |
+| AI Assistant | No | - | Cannot by design. PDFBat never sends a PDF or a question about it to an AI service. |
+
+## What 0.27.0 adds now
+
+Only **Resize pages** is new in this audit. It sets a chosen page size and scales the page
+content, annotations and custom page boxes so the page is not cropped or padded silently.
+The other actions named in the request already existed before this audit: page numbering,
+headers and footers, text watermark, crop, split, attachments, page-image export,
+annotation flattening, comments and highlights, AcroForm fill/save, and document
+properties.
+
+## Deferred and refused work
+
+The largest ordinary-PDF gaps left after 0.27.0 are:
+
+1. **Area and image redaction.** Text-run redaction is real, but marks cannot yet be drawn
+   over a picture or an arbitrary region.
+2. **Replace pages and full Organize Pages.** Page splicing exists; replacement needs
+   link, field, destination and label repair.
+3. **Image watermark and background.** Text watermark works. Behind-content insertion and
+   image watermarks are not built.
+4. **Comment threads, import/export and print summaries.** The annotation model is
+   present, but XFDF/FDF and reply trees are not.
+5. **Form data import/export, reset, calculations and field auto-detection.** Filling,
+   validation, flattening and creation are present.
+6. **Accessibility tagging, preflight, measurement and full print production.** Each
+   needs a specialist engine or editor, not a command over the existing page tree.
+
+The refusals are deliberate: Office conversion, cloud review and signing, AI, PDF
+JavaScript, XFA layout, 3D/multimedia playback, certificate trust chains and OS
+print/scan drivers. None of them can be made honest by adding a button that does not do
+the work.

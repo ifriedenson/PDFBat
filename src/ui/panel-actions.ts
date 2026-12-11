@@ -10,6 +10,7 @@ export type PanelActionId =
 	| "duplicate"
 	| "rotate"
 	| "crop"
+	| "resize"
 	| "extract-text"
 	| "export-pages"
 	| "extract-images"
@@ -86,6 +87,7 @@ export const PANEL_ACTION_GROUPS: PanelActionGroup[] = [
 			{ id: "duplicate", label: "Duplicate pages", description: "Copy pages into a new copy" },
 			{ id: "rotate", label: "Rotate pages", description: "Turn pages in a new copy" },
 			{ id: "crop", label: "Crop pages", description: "Shrink the visible area of pages" },
+			{ id: "resize", label: "Resize pages", description: "Fit or stretch pages to a new page size" },
 		],
 	},
 	{

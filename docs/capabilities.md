@@ -77,9 +77,10 @@ signature fields, and renaming cannot move a field between dotted groups. Links 
 The reading view renders with the bundled pdf.js: two-up facing pages (cover alone, then
 2–3, 4–5), fit width and fit page, 25–1600% zoom with 512 px tiles from 300%, and a dark
 chrome that never inverts page colours unless **Invert page** is pressed. Right-to-left
-Arabic and Hebrew render through pdf.js. The 0.26.0 work closes bitmap colour fonts and
-the checked soft-mask, transfer-function and nested-blend cases; they are described in the
-next section. Those limits are stated in the view's **Limits** button, in Settings and in
+Arabic and Hebrew render through pdf.js. The 0.26.0 work closes bitmap colour fonts; the
+0.27.0 work widens the checked soft-mask, transfer-function, blend-mode, nesting and
+clipping cases and adds page resizing. They are described in the next sections. Those
+limits are stated in the view's **Limits** button, in Settings and in
 [reading.md](reading.md).
 
 Save edits in place appends changed objects and a new xref/trailer after the original
@@ -92,7 +93,7 @@ form fields interactive, preserve layer defaults, attachments and applied redact
 free text and stamps are drawn into page content rather than added as annotations. The
 byte numbers and window evidence are in [incremental-save.md](incremental-save.md).
 
-## Rendering and XFA (0.26.0)
+## Rendering, transparency and XFA (0.27.0)
 
 Vertical CJK now uses pdf.js's vertical writing mode: the glyphs stay upright, each cell
 advances by the embedded font's `vmtx` metrics, and columns run right to left. A real
@@ -108,18 +109,39 @@ The fixtures cover Twemoji COLR/CPAL with empty base glyphs, Noto Color Emoji CB
 with no outline tables at all, and the same three emoji in sbix. A font that stores only
 outlines has no colour to paint, and PDFBat does not synthesise a colour table.
 
-Soft masks over an image, a multiply transparency group and an axial shading are checked
-against computed reference pixels. A Type 4 PostScript transfer function on a luminosity
-mask and a Screen blend nested inside a Multiply group are also checked. Overprint
-settings parse and ordinary viewing paints the top object, as Acrobat does outside
-Overprint Preview; that preview mode is not simulated, and device-specific ICC colour can
-still differ.
+Soft masks over an image, a Multiply transparency group and an axial shading are checked
+against computed reference pixels. The 0.27.0 fixtures add a Type 0 sampled transfer
+function, a Type 2 exponential function, a Type 4 function with arithmetic and `abs`, all
+16 PDF blend modes, a HardLight group nested inside a Screen group inside a Multiply
+group, and a clip inside a soft-mask form. Each expected colour comes from the PDF
+formula, not from the renderer. Overprint settings parse, and ordinary viewing paints the
+top object, as Acrobat does outside Overprint Preview. Overprint Preview itself is named
+separately in the Limits list: it needs CMYK and spot-colour separation plates, so PDFBat
+does not simulate it. Device-specific ICC colour can still differ.
 
 The optional font data pack installs pdf.js's CMaps and standard-14 font programs into
 the plugin's `fonts` folder with one click and a pinned SHA-256. pdf.js reads them through
 local factories. With the pack installed, a standard-14 font or a CJK CMap no longer
 shows the missing-font warning; without it, the 0.24.0 behaviour is unchanged. The pack
 adds no code to `main.js` and no network request at load.
+
+## Page resizing and Acrobat parity (0.27.0)
+
+**Resize pages** puts selected pages on A4, Letter, Legal or a custom width and height.
+**Fit** uses one scale on both axes and centres the content with white margins;
+**stretch** uses independent x/y scales and fills the page. Content, annotations and any
+custom CropBox, BleedBox, TrimBox or ArtBox are scaled and moved together. Rotation, other
+pages and the source bytes are unchanged. Text is not reflowed or edited.
+
+The menu audit in [acrobat-parity.md](acrobat-parity.md) covers 178 ordinary-PDF actions
+across File, Edit, View, Document, Comments, Forms and Tools. Every row gives a yes, no or
+partial answer and a plan of add now, later or cannot, with the reason. Resize pages is
+the only action this release adds; the other named page, stamp, form, comment, attachment,
+export and property tools already existed. The audit names the remaining gaps instead of
+hiding them: area and image redaction, replace pages, image watermark and background,
+comment threads and XFDF, form data import/export, accessibility tagging, measurement and
+full print production. Office conversion, cloud review, AI, PDF JavaScript, XFA layout,
+3D/multimedia playback and certificate trust chains remain deliberate refusals.
 
 XFA forms are read-only. **Read XFA form data** lists the fields, values and template
 types from the file's own packets and renders the flattened page content. PDFBat cannot

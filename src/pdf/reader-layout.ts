@@ -212,7 +212,13 @@ export const READER_LIMIT_ITEMS: ReadonlyArray<ReaderLimitItem> = [
 		status: "works",
 		title: "Soft masks, transparency groups and shadings",
 		detail:
-			"pdf.js composites Alpha and Luminosity soft masks, including a Type 4 PostScript transfer function, and nested Multiply/Screen groups in the checked fixtures. Overprint preview is not simulated: ordinary viewing paints the top object, as Acrobat does outside Overprint Preview. Device-specific ICC colour can still differ.",
+			"pdf.js composites Alpha and Luminosity soft masks, including Type 0 sampled, Type 2 exponential and Type 4 PostScript transfer functions, all 16 blend modes, nested transparency groups and clipping inside a mask in the checked fixtures. Device-specific ICC colour can still differ.",
+	},
+	{
+		status: "unsupported",
+		title: "Overprint Preview",
+		detail:
+			"PDFBat reads overprint settings and ordinary viewing paints the top object, as Acrobat does outside Overprint Preview. It does not build CMYK or spot-colour separation plates or simulate ink overprint; that needs a separation pipeline.",
 	},
 	{
 		status: "pack",

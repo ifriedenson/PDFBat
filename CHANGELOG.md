@@ -3,6 +3,36 @@
 All notable changes to PDFBat. Every entry is a released version; the detailed
 capability contract lives in [docs/plan.md](docs/plan.md).
 
+## 0.27.0
+
+Wider transparency coverage, page resizing and an Acrobat menu audit.
+
+- **Transfer functions.** Three new luminosity-mask fixtures cover a Type 0 sampled
+  function, a Type 2 exponential function and a Type 4 PostScript function with
+  `{ 2 mul 1 sub abs }`, so the checks no longer stop at the 0.26.0 invert.
+- **Blend modes and nesting.** One fixture covers all 16 PDF blend modes with computed
+  reference RGB for every band. Another nests a HardLight group inside a Screen group
+  inside a Multiply group, and a third puts a clip inside a soft-mask form so the mask,
+  not the page, is clipped.
+- **Overprint Preview is named separately.** The reader's **Limits** list and the docs now
+  say that PDFBat reads overprint settings but does not build CMYK or spot-colour
+  separation plates or simulate ink overprint. Ordinary viewing paints the top object.
+- **Resize pages.** `pdfbat-resize` puts selected pages on A4, Letter, Legal or a custom
+  size. Fit keeps proportions and adds white margins; stretch fills the page. Content,
+  annotations and custom page boxes scale and move together, rotation stays, and text is
+  not reflowed.
+- **Acrobat parity audit.** `docs/acrobat-parity.md` covers 178 ordinary-PDF actions
+  across File, Edit, View, Document, Comments, Forms and Tools. Every row gives yes, no or
+  partial, plus add now, later or cannot with the reason. Resize pages is the only new tool
+  this release; the other named page, stamp, form, comment, attachment, export and
+  property tools already existed.
+- **Pure and deterministic.** No AI layer, no PDF JavaScript execution, and reading keeps
+  XFA packets intact. No new network service or renderer was added.
+- Tests: 542 tests in 63 files. Full suite green. `main.js` is 3,667,991 bytes
+  (SHA-256 `e139a127169a8dbc9a46939c2e6648b607409f85200ee859239138ffe0689fe2`).
+- Real-window checks at 1280 (desktop flag) and 390 (mobile flag) cover every fixture,
+  the new resize tool, and the Limits and XFA dialogs, with no console errors.
+
 ## 0.26.0
 
 Bitmap colour fonts and the remaining checked transparency cases.

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Builds the 0.25.0 and 0.26.0 rendering fixtures. Development only:
+ * Builds the 0.25.0-0.27.0 rendering fixtures. Development only:
  * `npm run check` does not run it, and the generated PDFs are committed.
  *
  * Inputs are four open fonts, downloaded once into /tmp/fonts:
@@ -270,6 +270,160 @@ q /GS1 gs 1 0 0 rg 0 0 100 100 re f Q
 	]);
 }
 
+function buildGradientMask(name, transferDict, samples = null) {
+	const gradient = grayImage(100, 1, (x) => Math.round((x / 99) * 255));
+	const content = `1 1 1 rg 0 0 100 100 re f
+q /GS1 gs 1 0 0 rg 0 0 100 100 re f Q
+`;
+	const objects = [
+		stream("/Type /Catalog /Pages 2 0 R", null),
+		stream("/Type /Pages /Kids [3 0 R] /Count 1", null),
+		stream(
+			"/Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << /ExtGState << /GS1 7 0 R >> >> /Contents 4 0 R",
+			null,
+		),
+		stream("", content),
+		stream(
+			"/Type /XObject /Subtype /Image /Width 100 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8",
+			gradient,
+		),
+		stream(
+			"/Type /XObject /Subtype /Form /BBox [0 0 100 100] /Group << /Type /Group /S /Transparency /CS /DeviceGray /I true >> /Resources << /XObject << /Grad 5 0 R >> >>",
+			"q 100 0 0 100 0 0 cm /Grad Do Q\n",
+		),
+		stream("/Type /ExtGState /SMask << /G 6 0 R /S /Luminosity /TR 8 0 R >>", null),
+	];
+	if (samples) objects.push(stream(transferDict, samples));
+	else objects.push(stream(transferDict, null));
+	return { name, bytes: pdf(objects) };
+}
+
+function buildSampledTransferMask() {
+	// Type 0 samples: 255 at x=0, 0 at x=1. On the gradient mask this gives
+	// alpha 0.75 at x=25, 0.5 at x=50 and 0.25 at x=75.
+	return buildGradientMask(
+		"sampled-transfer-mask.pdf",
+		"/FunctionType 0 /Domain [0 1] /Range [0 1] /Size [2] /BitsPerSample 8 /Order 1 /Encode [0 1] /Decode [0 1]",
+		Buffer.from([0xff, 0x00]),
+	);
+}
+
+function buildExponentialTransferMask() {
+	// Type 2 exponential: alpha = x^2 on the gradient mask.
+	return buildGradientMask(
+		"exponential-transfer-mask.pdf",
+		"/FunctionType 2 /Domain [0 1] /C0 [0] /C1 [1] /N 2",
+	);
+}
+
+function buildOperatorTransferMask() {
+	// Type 4 with more operators than the 0.26.0 invert: abs(2x - 1).
+	return buildGradientMask(
+		"operator-transfer-mask.pdf",
+		"/FunctionType 4 /Domain [0 1] /Range [0 1]",
+		Buffer.from("{ 2 mul 1 sub abs }\n", "latin1"),
+	);
+}
+
+function buildBlendModes() {
+	const modes = [
+		"Normal",
+		"Multiply",
+		"Screen",
+		"Overlay",
+		"Darken",
+		"Lighten",
+		"ColorDodge",
+		"ColorBurn",
+		"HardLight",
+		"SoftLight",
+		"Difference",
+		"Exclusion",
+		"Hue",
+		"Saturation",
+		"Color",
+		"Luminosity",
+	];
+	let content = "1 1 1 rg 0 0 100 320 re f\n";
+	for (let index = 0; index < modes.length; index += 1) {
+		const y = index * 20;
+		content += `0.2 0.4 0.6 rg 0 ${y} 100 20 re f\n`;
+		content += `q /GS${index + 1} gs 0.6 0.4 0.2 rg 0 ${y} 100 20 re f Q\n`;
+	}
+	const objects = [
+		stream("/Type /Catalog /Pages 2 0 R", null),
+		stream("/Type /Pages /Kids [3 0 R] /Count 1", null),
+	];
+	const gsNames = modes.map((_, index) => `/GS${index + 1} ${5 + index} 0 R`).join(" ");
+	objects.push(
+		stream(
+			`/Type /Page /Parent 2 0 R /MediaBox [0 0 100 320] /Resources << /ExtGState << ${gsNames} >> >> /Contents 4 0 R`,
+			null,
+		),
+		stream("", content),
+	);
+	for (const mode of modes) {
+		objects.push(stream(`/Type /ExtGState /BM /${mode} /CA 1 /ca 1`, null));
+	}
+	return { name: "blend-modes.pdf", bytes: pdf(objects) };
+}
+
+function buildDeepBlendGroup() {
+	const content = `0 1 1 rg 0 0 300 100 re f
+/GSMultiply gs /FmOuter Do
+`;
+	// Page cyan -> outer red group Multiply -> middle blue group Screen ->
+	// inner green group HardLight. The three visible inner regions compute to
+	// black (red only), blue (magenta mid) and green (HardLight inner).
+	return pdf([
+		stream("/Type /Catalog /Pages 2 0 R", null),
+		stream("/Type /Pages /Kids [3 0 R] /Count 1", null),
+		stream(
+			"/Type /Page /Parent 2 0 R /MediaBox [0 0 300 100] /Resources << /XObject << /FmOuter 5 0 R >> /ExtGState << /GSMultiply 8 0 R >> >> /Contents 4 0 R",
+			null,
+		),
+		stream("", content),
+		stream(
+			"/Type /XObject /Subtype /Form /BBox [0 0 300 100] /Group << /Type /Group /S /Transparency /CS /DeviceRGB /I true >> /Resources << /XObject << /FmMid 6 0 R >> /ExtGState << /GSScreen 9 0 R >> >>",
+			"1 0 0 rg 50 10 200 80 re f\n/GSScreen gs /FmMid Do\n",
+		),
+		stream(
+			"/Type /XObject /Subtype /Form /BBox [0 0 300 100] /Group << /Type /Group /S /Transparency /CS /DeviceRGB /I true >> /Resources << /XObject << /FmInner 7 0 R >> /ExtGState << /GSHardLight 10 0 R >> >>",
+			"0 0 1 rg 100 30 100 40 re f\n/GSHardLight gs /FmInner Do\n",
+		),
+		stream(
+			"/Type /XObject /Subtype /Form /BBox [0 0 300 100] /Group << /Type /Group /S /Transparency /CS /DeviceRGB /I true >> /Resources << >>",
+			"0 1 0 rg 125 40 50 20 re f\n",
+		),
+		stream("/Type /ExtGState /BM /Multiply /CA 1 /ca 1", null),
+		stream("/Type /ExtGState /BM /Screen /CA 1 /ca 1", null),
+		stream("/Type /ExtGState /BM /HardLight /CA 1 /ca 1", null),
+	]);
+}
+
+function buildClippedMask() {
+	const content = `1 1 1 rg 0 0 100 100 re f
+q /GS1 gs 1 0 0 rg 0 0 100 100 re f Q
+`;
+	// The mask is black everywhere, then a white fill is clipped to the right
+	// half. Outside the clip the mask stays black (transparent); inside it is
+	// white (opaque). The clip is inside the mask form, not on the page.
+	return pdf([
+		stream("/Type /Catalog /Pages 2 0 R", null),
+		stream("/Type /Pages /Kids [3 0 R] /Count 1", null),
+		stream(
+			"/Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << /ExtGState << /GS1 6 0 R >> >> /Contents 4 0 R",
+			null,
+		),
+		stream("", content),
+		stream(
+			"/Type /XObject /Subtype /Form /BBox [0 0 100 100] /Group << /Type /Group /S /Transparency /CS /DeviceRGB /I true >> /Resources << >>",
+			"0 g 0 0 100 100 re f\nq 50 0 50 100 re W n 1 g 0 0 100 100 re f Q\n",
+		),
+		stream("/Type /ExtGState /SMask << /G 5 0 R /S /Luminosity >>", null),
+	]);
+}
+
 function buildNestedBlend() {
 	const content = `0 1 1 rg 0 0 300 100 re f
 /GS1 gs /FmOuter Do
@@ -408,6 +562,11 @@ const emojiFont = readFileSync(EMOJI_FONT);
 const cbdtFont = readFileSync(CBDT_FONT);
 const sbixFont = readFileSync(SBIX_FONT);
 mkdirSync("tests/fixtures", { recursive: true });
+const gradientMasks = [
+	buildSampledTransferMask(),
+	buildExponentialTransferMask(),
+	buildOperatorTransferMask(),
+];
 const outputs = {
 	"tests/fixtures/vertical-cjk.pdf": buildVertical(jpFont, jpPairs),
 	"tests/fixtures/colour-emoji.pdf": buildEmoji(emojiFont, emojiPairs),
@@ -415,6 +574,12 @@ const outputs = {
 	"tests/fixtures/sbix-emoji.pdf": buildEmoji(sbixFont, emojiPairs, "PDFBatSBIX"),
 	"tests/fixtures/soft-mask.pdf": buildSoftMask(),
 	"tests/fixtures/transfer-mask.pdf": buildTransferMask(),
+	"tests/fixtures/sampled-transfer-mask.pdf": gradientMasks[0].bytes,
+	"tests/fixtures/exponential-transfer-mask.pdf": gradientMasks[1].bytes,
+	"tests/fixtures/operator-transfer-mask.pdf": gradientMasks[2].bytes,
+	"tests/fixtures/blend-modes.pdf": buildBlendModes().bytes,
+	"tests/fixtures/deep-blend-group.pdf": buildDeepBlendGroup(),
+	"tests/fixtures/clipped-mask.pdf": buildClippedMask(),
 	"tests/fixtures/nested-blend.pdf": buildNestedBlend(),
 	"tests/fixtures/overprint.pdf": buildOverprint(),
 	"tests/fixtures/xfa-form.pdf": buildXfa(),

@@ -260,6 +260,151 @@ describe("soft masks, blend groups and shadings", () => {
 		}
 	});
 
+	it("applies a Type 0 sampled transfer function to a gradient mask", async () => {
+		const pdf = await open("sampled-transfer-mask.pdf");
+		try {
+			const image = await render(pdf, 1, 4);
+			const pixel = (x: number, y: number) => at(image, x, y, 100);
+			// Samples [255, 0] invert a 0..1 mask: alpha is .75, .5 and .25.
+			const quarter = pixel(25, 50);
+			expect(quarter[0]).toBeGreaterThan(245);
+			expect(Math.abs(quarter[1]! - 64)).toBeLessThanOrEqual(5);
+			expect(Math.abs(quarter[2]! - 64)).toBeLessThanOrEqual(5);
+			const half = pixel(50, 50);
+			expect(Math.abs(half[1]! - 128)).toBeLessThanOrEqual(5);
+			expect(Math.abs(half[2]! - 128)).toBeLessThanOrEqual(5);
+			const threeQuarters = pixel(75, 50);
+			expect(Math.abs(threeQuarters[1]! - 191)).toBeLessThanOrEqual(5);
+			expect(Math.abs(threeQuarters[2]! - 191)).toBeLessThanOrEqual(5);
+		} finally {
+			await pdf.destroy();
+		}
+	});
+
+	it("applies a Type 2 exponential transfer function to a gradient mask", async () => {
+		const pdf = await open("exponential-transfer-mask.pdf");
+		try {
+			const image = await render(pdf, 1, 4);
+			const pixel = (x: number, y: number) => at(image, x, y, 100);
+			// alpha = x^2, so the red fill blends with white by 1 - x^2.
+			for (const [x, expected] of [
+				[25, 239],
+				[50, 191],
+				[75, 111],
+				[90, 48],
+			] as Array<[number, number]>) {
+				const colour = pixel(x, 50);
+				expect(colour[0], `x=${x}`).toBeGreaterThan(245);
+				expect(Math.abs(colour[1]! - expected), `x=${x}`).toBeLessThanOrEqual(5);
+				expect(Math.abs(colour[2]! - expected), `x=${x}`).toBeLessThanOrEqual(5);
+			}
+		} finally {
+			await pdf.destroy();
+		}
+	});
+
+	it("applies a Type 4 transfer function with arithmetic operators", async () => {
+		const pdf = await open("operator-transfer-mask.pdf");
+		try {
+			const image = await render(pdf, 1, 4);
+			const pixel = (x: number, y: number) => at(image, x, y, 100);
+			// abs(2x - 1) is 0.8, 0.5, 0, 0.5 and 0.8 at these x positions.
+			for (const [x, expected] of [
+				[10, 51],
+				[25, 128],
+				[50, 255],
+				[75, 128],
+				[90, 51],
+			] as Array<[number, number]>) {
+				const colour = pixel(x, 50);
+				expect(colour[0], `x=${x}`).toBeGreaterThan(245);
+				expect(Math.abs(colour[1]! - expected), `x=${x}`).toBeLessThanOrEqual(5);
+				expect(Math.abs(colour[2]! - expected), `x=${x}`).toBeLessThanOrEqual(5);
+			}
+		} finally {
+			await pdf.destroy();
+		}
+	});
+
+	it("matches computed colours for every PDF blend mode", async () => {
+		const pdf = await open("blend-modes.pdf");
+		try {
+			const image = await render(pdf, 1, 2);
+			// Backdrop (0.2, 0.4, 0.6) and source (0.6, 0.4, 0.2). These are the
+			// PDF blend formulas evaluated by hand, not values read from the render.
+			const expected: Array<[string, [number, number, number]]> = [
+				["Normal", [153, 102, 51]],
+				["Multiply", [31, 41, 31]],
+				["Screen", [173, 163, 173]],
+				["Overlay", [61, 82, 92]],
+				["Darken", [51, 102, 51]],
+				["Lighten", [153, 102, 153]],
+				["ColorDodge", [128, 170, 191]],
+				["ColorBurn", [0, 0, 0]],
+				["HardLight", [92, 82, 61]],
+				["SoftLight", [64, 90, 116]],
+				["Difference", [102, 0, 102]],
+				["Exclusion", [143, 122, 143]],
+				["Hue", [134, 83, 32]],
+				["Saturation", [51, 102, 153]],
+				["Color", [134, 83, 32]],
+				["Luminosity", [70, 121, 172]],
+			];
+			for (const [index, [name, colour]] of expected.entries()) {
+				const y = index * 20 + 10;
+				const actual = at(image, 50, y, 320);
+				for (let channel = 0; channel < 3; channel += 1) {
+					expect(
+						Math.abs(actual[channel]! - colour[channel]!),
+						`${name} channel ${channel}: got ${actual.join(",")}`,
+					).toBeLessThanOrEqual(4);
+				}
+				// Each band must actually put ink on the white page.
+				expect(actual, name).not.toEqual([255, 255, 255]);
+			}
+		} finally {
+			await pdf.destroy();
+		}
+	});
+
+	it("composites a blend group inside two transparency groups", async () => {
+		const pdf = await open("deep-blend-group.pdf");
+		try {
+			const image = await render(pdf, 1, 2);
+			const pixel = (x: number, y: number) => at(image, x, y, 100);
+			// Cyan page. The outer Multiply group is red; the middle Screen group
+			// is blue; the inner HardLight group is green.
+			expect(pixel(25, 50)).toEqual([0, 255, 255]);
+			expect(pixel(75, 50)).toEqual([0, 0, 0]);
+			expect(pixel(110, 50)).toEqual([0, 0, 255]);
+			expect(pixel(150, 50)).toEqual([0, 255, 0]);
+		} finally {
+			await pdf.destroy();
+		}
+	});
+
+	it("clips inside the soft mask, not on the page", async () => {
+		const pdf = await open("clipped-mask.pdf");
+		try {
+			const image = await render(pdf, 1, 4);
+			const pixel = (x: number, y: number) => at(image, x, y, 100);
+			// The mask is black outside its own clip and white inside it. Only the
+			// right half of the red fill is visible.
+			expect(pixel(25, 50)).toEqual([255, 255, 255]);
+			expect(pixel(49, 50)).toEqual([255, 255, 255]);
+			const inside = pixel(75, 50);
+			expect(inside[0]).toBeGreaterThan(245);
+			expect(inside[1]).toBeLessThan(10);
+			expect(inside[2]).toBeLessThan(10);
+			const edge = pixel(51, 50);
+			expect(edge[0]).toBeGreaterThan(245);
+			expect(edge[1]).toBeLessThan(10);
+			expect(edge[2]).toBeLessThan(10);
+		} finally {
+			await pdf.destroy();
+		}
+	});
+
 	it("matches the computed reference colours", async () => {
 		const pdf = await open("soft-mask.pdf");
 		try {

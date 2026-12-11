@@ -21,7 +21,9 @@ closed the last partial rows into one of those two verdicts. 0.22.0 adds the one
 OCR installer described under row 53, without changing any verdict or adding a partial
 row. 0.22.1 fixes the shipped bundle's pdf.js initialization and changes no verdict.
 0.23.0 adds a chosen FreeText size and real Stamp annotations, again without changing a
-verdict. A boundary row is never described as complete in the UI or the README.
+verdict. 0.26.0 closes bitmap colour fonts. 0.27.0 adds Resize pages and widens the
+checked transparency fixtures. A boundary row is never described as complete in the UI or
+the README.
 
 ## Tier 1 - Page operations
 
@@ -121,6 +123,7 @@ verdict. A boundary row is never described as complete in the UI or the README.
 | 73 | Document actions | Boundary | safe subset shipped (0.21.0) | Reads catalog /OpenAction, catalog /AA event actions and page /AA open/close actions, naming destinations and JavaScript without executing anything. It can remove any of those slots or set a safe open-at-page-1 destination, and deliberately cannot author JavaScript, Launch or form-submit actions. |
 | 74 | Optional-content layers (OCGs) | Implementable | shipped (0.21.0) | Lists layers and their default visibility from /OCProperties, toggles visibility in a new copy, and exports an image-only flattened copy with all layers visible at 2x. Flattening loses text, links, forms, annotations and metadata; PDFBat does not claim to flatten while preserving them. |
 | 75 | 3D and portfolio inspection | Implementable | shipped (0.21.0) | Lists 3D annotations with their decoded /3DD or /3DV stream size and view count, reports whether the catalog has a /Collection, and extracts non-PDF embedded assets byte for byte. It never renders, parses or executes 3D content or collection previews. |
+| 77 | Resize pages | Implementable | shipped (0.27.0) | Fits selected pages to A4, Letter, Legal or a custom size. Fit keeps proportions and adds white margins; stretch fills the new page. Content, annotations and custom page boxes scale and move together; rotation, other pages and the source bytes are unchanged. Text is not reflowed. The Acrobat menu audit is in `docs/acrobat-parity.md`. |
 
 ## Tier 6 - From PDF to practice
 
@@ -131,10 +134,10 @@ verdict. A boundary row is never described as complete in the UI or the README.
 
 ## Counts
 
-- **Implementable: 53** (page operations, annotations, ink and shapes, stamps, metadata and initial view, redaction, protection, labels, bookmarks, attachments, comment browser, annotation layers, links, imposition, creation and export, cleanup, comparison, split rules, range merge, transitions, layers, 3D/portfolio inspection, scan cleanup, page rendering, study notes, search, the panel, packaging and reachability)
+- **Implementable: 54** (page operations, annotations, ink and shapes, stamps, metadata and initial view, redaction, protection, labels, bookmarks, attachments, comment browser, annotation layers, links, imposition, creation and export, cleanup, comparison, split rules, range merge, transitions, layers, 3D/portfolio inspection, scan cleanup, page rendering, page resizing, study notes, search, the panel, packaging and reachability)
 - **Partial: 0**
 - **Boundary: 23** (2 of them are closed as **never-do**: rows 23 and 39)
-- 76 rows in total.
+- 77 rows in total.
 
 ## Named refusals
 
@@ -544,9 +547,12 @@ Known gaps that must not be described as working:
 
 - XFA forms can be read but not filled or saved (row 17); only classic AcroForm fields are written.
 - Overprint Preview is not simulated; ordinary screen viewing paints the top object, as
-  Acrobat does outside Overprint Preview. Device-specific ICC colour can still differ.
-  Bitmap-only colour fonts (CBDT/CBLC and sbix) and COLR/CPAL, including base glyphs with
-  no outline, are drawn in colour in 0.26.0.
+  Acrobat does outside Overprint Preview. It needs CMYK and spot-colour separation plates.
+  Device-specific ICC colour can still differ. Bitmap-only colour fonts (CBDT/CBLC and
+  sbix) and COLR/CPAL, including base glyphs with no outline, are drawn in colour since
+  0.26.0.
+- Resize pages scales page content and annotations. It does not reflow text, rewrite
+  form-field positions or change a page's rotation.
 - Date fields are written as ISO `YYYY-MM-DD` strings; the field's own format action
   decides how a viewer displays them.
 - Values that the standard PDF fonts cannot encode (for example Cyrillic, Greek or CJK

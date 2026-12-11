@@ -1,9 +1,13 @@
 # PDFBat
 
 Acrobat-style PDF tools inside Obsidian, so the vault is the only place you need to be.
-Version 0.26.0 draws bitmap-only colour fonts (CBDT/CBLC and sbix) in colour and closes
-the checked transparency edge cases: a Type 4 PostScript transfer function on a
-luminosity soft mask and a Screen blend nested inside a Multiply group. It keeps 0.25.0's
+Version 0.27.0 adds **Resize pages**, covers Type 0 sampled, Type 2 exponential and
+Type 4 PostScript transfer functions, all 16 blend modes, deeper transparency nesting
+and clipping inside a mask, and audits 178 Acrobat menu actions in
+[docs/acrobat-parity.md](docs/acrobat-parity.md). Version 0.26.0 draws bitmap-only colour
+fonts (CBDT/CBLC and sbix) in colour and closes the checked transparency edge cases: a
+Type 4 PostScript transfer function on a luminosity soft mask and a Screen blend nested
+inside a Multiply group. It keeps 0.25.0's
 vertical Japanese and Chinese tategaki, COLR/CPAL colour, one-click **font data pack**
 (pdf.js CMaps and standard-14 font programs, verified by SHA-256 and read from the plugin
 folder) and read-only **Read XFA form data** command, and it shows the remaining limits
@@ -55,7 +59,7 @@ command can be bound in Obsidian's Hotkeys settings. It collects no telemetry; i
 network request is the OCR add-on download you explicitly click. See
 [Privacy](#privacy) and [CHANGELOG.md](CHANGELOG.md).
 
-## Rendering and XFA (0.26.0)
+## Rendering and XFA (0.27.0)
 
 - **Vertical CJK** - Japanese and Chinese written top to bottom render in pdf.js's
   vertical writing mode: upright glyphs, the font's own vertical advance for each cell,
@@ -65,9 +69,11 @@ network request is the OCR add-on download you explicitly click. See
   (Chromium), including glyphs whose base outline is empty. A font that stores only
   outlines still has no colour, and PDFBat does not synthesise one.
 - **Soft masks, blend groups and shadings** - the checked fixtures match their computed
-  reference pixels, including a Type 4 PostScript transfer function and a Screen blend
-  nested inside a Multiply group. Overprint preview is not simulated; ordinary viewing
-  paints the top object, as Acrobat does outside Overprint Preview.
+  reference pixels: Type 0 sampled, Type 2 exponential and Type 4 PostScript transfer
+  functions, all 16 blend modes, a blend group inside two transparency groups, and
+  clipping inside a soft mask. Overprint Preview is not simulated; ordinary viewing
+  paints the top object, as Acrobat does outside that mode. The Limits list now names
+  Overprint Preview separately and explains that it needs a separation pipeline.
 - **Font data pack** - Settings → PDFBat → **Install font data** downloads a 1.5 MB zip
   from PDFBat's own release after the click, verifies the pinned SHA-256, and unpacks 186
   CMap and standard-14 font files into the plugin's `fonts` folder. pdf.js reads them
@@ -120,6 +126,10 @@ Page operations:
 - **Crop pages** - shrink the visible area by a margin or an exact box, for one page or a
   range. The page size, rotation and content do not move; pdf.js renders the cropped
   size. Cropping hides content rather than deleting it, so it is not redaction.
+- **Resize pages** - put selected pages on a chosen size, with A4, Letter, Legal or a
+  custom width and height. **Fit** keeps proportions and adds white margins; **stretch**
+  fills the page and changes proportions. Content, annotations and custom page boxes
+  move and scale together, and rotation is kept. Text is not reflowed.
 - **Insert pages from another PDF** - pick a source PDF, its pages, and where they go.
 
 Forms:
@@ -421,6 +431,7 @@ file menu.
 - **Insert pages from another PDF**
 - **Sign a PDF**
 - **Crop pages**
+- **Resize pages**
 - **Highlight or annotate text**
 - **Extract the outline to a note**
 - **Write a highlights summary note**
@@ -516,8 +527,9 @@ These are the honest limits of what ships today; the reasons are in
   non-embedded standard 14 font or a CJK CMap can show missing glyphs until you click
   **Install font data** in Settings; the pack is 1.5 MB, pinned by SHA-256 and read
   locally. A font that stores only outlines still has no colour, and PDFBat does not
-  synthesise a colour table. Overprint preview is not simulated; ordinary viewing shows
-  the top object.
+  synthesise a colour table. Overprint Preview is not simulated: PDFBat reads overprint
+  settings, but it does not build CMYK or spot-colour separation plates. Ordinary viewing
+  paints the top object, as Acrobat does outside that mode.
 - **A scan needs the optional OCR add-on** (rows 25, 27). The community plugin cannot
   bundle the 14 MB engine and language files, so install it once from PDFBat's settings
   or the missing-files dialog. Until then a scan gets a plain message and Find, text
@@ -679,8 +691,10 @@ These are the honest limits of what ships today; the reasons are in
 
 ## What it can't do yet
 
-This is the final capability statement in [docs/plan.md](docs/plan.md): **76 rows, 53
+This is the final capability statement in [docs/plan.md](docs/plan.md): **77 rows, 54
 implementable and shipped, 0 partial, 23 boundary** (two of those closed as **never-do**).
+The Acrobat menu audit in [docs/acrobat-parity.md](docs/acrobat-parity.md) has 178
+actions, including the resize tool that 0.27.0 adds.
 There is no remaining backlog disguised as a partial feature. The boundaries name a
 concrete loss: image-only PDF/A rather than PDF/X (row 37), one-line text editing
 (row 38), the six Latin OCR packs (rows 25, 27), local-only signature integrity (rows

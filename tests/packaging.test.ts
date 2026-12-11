@@ -245,7 +245,7 @@ describe("Obsidian community-plugin packaging", () => {
 		const section = nextHeading >= 0 ? after.slice(0, nextHeading) : after;
 		const listed = [...section.matchAll(/^- \*\*(.+?)\*\*/gm)].map((match) => match[1]!);
 
-		expect(registered).toHaveLength(66);
+		expect(registered).toHaveLength(67);
 		expect(listed).toEqual(registered);
 	});
 });

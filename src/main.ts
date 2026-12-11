@@ -87,6 +87,8 @@ import {
 	StampPanelTemplates,
 } from "./ui/StampPanelModal";
 import { CropModal, CropValues } from "./ui/CropModal";
+import { ResizeModal } from "./ui/ResizeModal";
+import { resizePages } from "./pdf/resize";
 import { AnnotateModal, AnnotateValues } from "./ui/AnnotateModal";
 import { OutlineModal, OutlineMode } from "./ui/OutlineModal";
 import { FindModal, FindValues } from "./ui/FindModal";
@@ -322,6 +324,11 @@ export default class PdfBatPlugin extends Plugin {
 			id: "pdfbat-crop",
 			name: "Crop pages",
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.crop(file)),
+		});
+		this.addCommand({
+			id: "pdfbat-resize",
+			name: "Resize pages",
+			callback: () => void this.withPdf(this.activePdf(), (file) => this.resize(file)),
 		});
 		this.addCommand({
 			id: "pdfbat-annotate",
@@ -639,6 +646,7 @@ export default class PdfBatPlugin extends Plugin {
 					["Delete pages\u2026", () => void this.deletePagesIn(file)],
 					["Insert pages from another PDF\u2026", () => void this.insert(file)],
 					["Crop pages\u2026", () => void this.crop(file)],
+					["Resize pages\u2026", () => void this.resize(file)],
 				];
 				const contentItems: [string, () => void][] = [
 					["Fill form fields\u2026", () => void this.fillFormFields(file)],
@@ -1454,6 +1462,66 @@ export default class PdfBatPlugin extends Plugin {
 		}
 	}
 
+	private async resize(file: TFile): Promise<void> {
+		try {
+			const bytes = await this.bytes(file);
+			const pageCount = await countPages(bytes);
+			new PagePickerModal(this.app, {
+				title: `Resize pages in ${file.name}`,
+				description: `${pageCount} pages. Pick the pages to put on a new page size; content and annotations scale with the page.`,
+				pageCount,
+				bytes,
+				createCanvas: this.canvasFactory,
+				mode: "select",
+				confirmLabel: "Choose size",
+				onSubmit: (result) => void this.configureResize(file, bytes, result.pages),
+			}).open();
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async configureResize(
+		file: TFile,
+		bytes: Uint8Array,
+		pages: number[],
+	): Promise<void> {
+		try {
+			const geometries = await pageGeometry(bytes);
+			const first = geometries[Math.min(...pages)];
+			if (!first) {
+				new Notice("PDFBat: that page does not exist.");
+				return;
+			}
+			new ResizeModal(this.app, {
+				fileName: file.name,
+				pageCount: geometries.length,
+				selectedPages: pages,
+				initialWidth: first.width,
+				initialHeight: first.height,
+				onSubmit: (values) => void this.runResize(file, bytes, pages, values),
+			}).open();
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async runResize(
+		file: TFile,
+		bytes: Uint8Array,
+		pages: number[],
+		values: { width: number; height: number; mode: "stretch" | "fit" },
+	): Promise<void> {
+		try {
+			const output = await resizePages(bytes, pages, values);
+			const saved = await this.saveEdit(file, `${describePageLabel(pages)} resized`, output);
+			new Notice(`PDFBat: created ${saved.name}`);
+			await this.open(saved);
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
 	private async splitFile(file: TFile): Promise<void> {
 		try {
 			const bytes = await this.bytes(file);
@@ -2186,6 +2254,9 @@ export default class PdfBatPlugin extends Plugin {
 				break;
 			case "crop":
 				void this.crop(file);
+				break;
+			case "resize":
+				void this.resize(file);
 				break;
 			case "extract-text":
 				void this.extractText(file);

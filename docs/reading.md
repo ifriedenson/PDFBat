@@ -24,9 +24,9 @@ pdf.js on a dark chrome around the page; the page itself stays white unless you 
 Tests: `tests/reader-layout.test.ts` (facing pairs, fit scales, zoom clamp, tile coverage
 and visibility), `tests/reader-text.test.ts` (Arabic text extraction, rotated text,
 stated limits) and `tests/reader-rendering.test.ts` (vertical CJK, COLR/CPAL, CBDT/CBLC
-and sbix fonts, and soft-mask and blend reference pixels).
+and sbix fonts, plus every checked soft-mask, transfer, blend and clipping case).
 
-## What is closed in 0.26.0
+## What is closed in 0.27.0
 
 **Vertical CJK (tategaki).** Japanese and Chinese written top to bottom use pdf.js's
 vertical writing mode. Glyphs stay upright, the advance for each cell comes from the
@@ -48,16 +48,32 @@ cover the formats: `colour-emoji.pdf` (Twemoji COLR/CPAL with empty base glyphs)
 colour tables and the empty or absent outlines; the rig measures saturated pixels at
 1280 and 390. A font that stores only outlines cannot gain colour.
 
-**Soft masks, transparency groups and shadings (checked cases).** `soft-mask.pdf` puts a
-soft mask over an image, a multiply blend group over a fill, and an axial shading on one
-page; it matches white then red through the mask, yellow × blue = black, and a red–blue
-shading with a (127, 0, 127) midpoint. `transfer-mask.pdf` applies a Type 4 PostScript
-transfer function (`{ 1 exch sub }`) to a luminosity mask: the red fill is opaque on the
-left and clear on the right. `nested-blend.pdf` paints a Screen blend inside a Multiply
-transparency group: the inner area is green and the rest is black. Overprint settings are
-parsed and ordinary screen viewing paints the top object, as Acrobat does outside
-Overprint Preview; the preview mode itself is not simulated. Device-specific ICC colour
-can still differ from Acrobat.
+**Soft masks, transfer functions, blend modes and clipping.** The fixtures match
+computed reference pixels, not values read back from the renderer:
+
+- `soft-mask.pdf` puts a soft mask over an image, a Multiply group over a fill and an
+  axial shading on one page: white then red through the mask, yellow × blue = black,
+  and a red–blue shading with a (127, 0, 127) midpoint.
+- `sampled-transfer-mask.pdf` applies a Type 0 sampled function (samples 255, 0) to a
+  gradient mask; the expected alpha is 0.75, 0.5 and 0.25 at the checked points.
+- `exponential-transfer-mask.pdf` applies a Type 2 exponential function with `N 2`, so
+  alpha is x²; four positions check the blend with white.
+- `operator-transfer-mask.pdf` applies a Type 4 PostScript function with
+  `{ 2 mul 1 sub abs }`, a V-shaped result that exercises arithmetic and `abs`.
+- `transfer-mask.pdf` keeps the 0.26.0 invert mask `{ 1 exch sub }`.
+- `nested-blend.pdf` paints a Screen blend inside a Multiply group; the inner area is
+  green and the rest is black. `deep-blend-group.pdf` nests a HardLight group inside a
+  Screen group inside a Multiply group and checks four regions.
+- `blend-modes.pdf` has one band for every PDF blend mode, and each expected RGB value
+  comes from the PDF blend formula.
+- `clipped-mask.pdf` puts a clip inside the soft-mask form: outside it the mask stays
+  black and the red fill is transparent; inside it the mask is white and the fill is
+  opaque.
+
+Overprint settings are parsed, and ordinary screen viewing paints the top object, as
+Acrobat does outside Overprint Preview. Overprint Preview is a separate entry in the
+Limits list: PDFBat does not build CMYK or spot-colour separation plates or simulate ink
+overprint. Device-specific ICC colour can still differ from Acrobat.
 
 ## What needs the font data pack
 
@@ -81,9 +97,10 @@ reported. The vault-zip fallback is offline, and Remove deletes only `fonts/`.
 - **PDF JavaScript** is never run. A font that depends on a script to paint Type3 glyphs
   stays undrawn.
 - **3D scenes** are listed but not drawn.
-- Overprint Preview is not simulated. Ordinary viewing paints the top object, as Acrobat
-  does outside that mode; a separation proof can differ. A font with only outline glyphs
-  has no colour to paint.
+- **Overprint Preview** is not simulated. PDFBat reads overprint settings, but ordinary
+  viewing paints the top object, as Acrobat does outside that mode. It does not build a
+  CMYK or spot-colour separation pipeline, so a printed proof can differ. A font with only
+  outline glyphs has no colour to paint.
 
 PDFBat makes no claim beyond what pdf.js draws. If a page looks wrong here, open the
 same file in Acrobat or Preview to compare; PDFBat does not modify the file by reading it.
@@ -93,11 +110,15 @@ same file in Acrobat or Preview to compare; PDFBat does not modify the file by r
 On 2026-12-11 with Obsidian 1.15.1 under Xvfb:
 
 - 1280×800, desktop flag: vertical Japanese, COLR/CPAL (78,019 saturated pixels),
-  CBDT/CBLC (88,342), sbix (88,396), soft mask, Type 4 transfer mask, nested blend,
-  overprint and the XFA form (4 fields, 1 preview page) were opened and screenshotted.
-  The console had no errors and no warnings.
-- 390×800, mobile flag: the same files (COLR/CPAL 7,752 saturated pixels; CBDT/CBLC and
-  sbix 8,899 each) were opened and screenshotted, with no console errors or warnings.
+  CBDT/CBLC (88,342), sbix (88,396), the soft-mask page, the Type 4 invert mask, the
+  nested blend, the sampled, exponential and operator transfer masks, all 16 blend
+  modes, the deep blend group, the clipped mask, overprint and the XFA form (4 fields,
+  1 preview page) were opened and screenshotted. The resize page picker, the resize
+  dialog and the written A4 page were also screenshotted. The console had no errors and
+  no warnings.
+- 390×800, mobile flag: the same files and the resize flow were opened and screenshotted
+  (COLR/CPAL 7,752 saturated pixels; CBDT/CBLC and sbix 8,899 each), with no console
+  errors or warnings.
 
-Screenshots are in `.render-rig/shots/rel026/` in the development rig, not in the
+Screenshots are in `.render-rig/shots/rel027/` in the development rig, not in the
 released plugin.

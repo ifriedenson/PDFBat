@@ -1,0 +1,69 @@
+%PDF-1.7
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 100] /Resources << /XObject << /FmOuter 5 0 R >> /ExtGState << /GSMultiply 8 0 R >> >> /Contents 4 0 R >>
+endobj
+4 0 obj
+<<  /Length 53 >>
+stream
+0 1 1 rg 0 0 300 100 re f
+/GSMultiply gs /FmOuter Do
+
+endstream
+endobj
+5 0 obj
+<< /Type /XObject /Subtype /Form /BBox [0 0 300 100] /Group << /Type /Group /S /Transparency /CS /DeviceRGB /I true >> /Resources << /XObject << /FmMid 6 0 R >> /ExtGState << /GSScreen 9 0 R >> >> /Length 50 >>
+stream
+1 0 0 rg 50 10 200 80 re f
+/GSScreen gs /FmMid Do
+
+endstream
+endobj
+6 0 obj
+<< /Type /XObject /Subtype /Form /BBox [0 0 300 100] /Group << /Type /Group /S /Transparency /CS /DeviceRGB /I true >> /Resources << /XObject << /FmInner 7 0 R >> /ExtGState << /GSHardLight 10 0 R >> >> /Length 56 >>
+stream
+0 0 1 rg 100 30 100 40 re f
+/GSHardLight gs /FmInner Do
+
+endstream
+endobj
+7 0 obj
+<< /Type /XObject /Subtype /Form /BBox [0 0 300 100] /Group << /Type /Group /S /Transparency /CS /DeviceRGB /I true >> /Resources << >> /Length 27 >>
+stream
+0 1 0 rg 125 40 50 20 re f
+
+endstream
+endobj
+8 0 obj
+<< /Type /ExtGState /BM /Multiply /CA 1 /ca 1 >>
+endobj
+9 0 obj
+<< /Type /ExtGState /BM /Screen /CA 1 /ca 1 >>
+endobj
+10 0 obj
+<< /Type /ExtGState /BM /HardLight /CA 1 /ca 1 >>
+endobj
+xref
+0 11
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000121 00000 n 
+0000000290 00000 n 
+0000000394 00000 n 
+0000000688 00000 n 
+0000000994 00000 n 
+0000001204 00000 n 
+0000001268 00000 n 
+0000001330 00000 n 
+trailer
+<< /Size 11 /Root 1 0 R >>
+startxref
+1396
+%%EOF
