@@ -4,17 +4,29 @@ import {
 	TextComparisonReport,
 	textComparisonMarkdown,
 } from "../pdf/compare";
+import { VisualComparisonPage, VisualComparisonReport } from "../pdf/compare-visual";
 
 export interface CompareModalOptions {
 	primaryName: string;
 	pdfs: TFile[];
 	onCompare: (second: TFile) => Promise<TextComparisonReport>;
+	/** Optional: the visual tab is only shown when this is provided. */
+	onCompareVisual?: (second: TFile) => Promise<VisualComparisonReport>;
 	onExport: (markdown: string) => void;
 }
 
 const STATUS_LABELS: Record<TextComparisonPage["status"], string> = {
 	identical: "Identical",
 	"text-changed": "Text changed",
+	"only-in-a": "Only in the first PDF",
+	"only-in-b": "Only in the second PDF",
+};
+
+const VISUAL_STATUS_LABELS: Record<VisualComparisonPage["status"], string> = {
+	identical: "Identical",
+	"text-changed": "Text changed",
+	"pixels-changed": "Pixels changed",
+	"both-changed": "Text and pixels changed",
 	"only-in-a": "Only in the first PDF",
 	"only-in-b": "Only in the second PDF",
 };
@@ -54,16 +66,21 @@ function renderText(
 	}
 }
 
-/** Choose a second PDF and show both texts side by side. No page is rendered. */
+/** Choose a second PDF and show the text view or a rendered visual view. */
 export class CompareModal extends Modal {
 	private options: CompareModalOptions;
 	private selectEl!: HTMLSelectElement;
 	private compareButton!: HTMLButtonElement;
 	private exportButton!: HTMLButtonElement;
 	private statusEl!: HTMLElement;
-	private resultEl!: HTMLElement;
+	private tabsEl: HTMLElement | null = null;
+	private textEl!: HTMLElement;
+	private visualEl!: HTMLElement;
+	private activeTab: "text" | "visual" = "text";
 	private report: TextComparisonReport | null = null;
+	private visual: VisualComparisonReport | null = null;
 	private second: TFile | null = null;
+	private visualLoading = false;
 
 	constructor(app: App, options: CompareModalOptions) {
 		super(app);
@@ -74,11 +91,11 @@ export class CompareModal extends Modal {
 		this.modalEl.addClass("pdfbat-modal");
 		this.modalEl.addClass("pdfbat-modal-wide");
 		this.modalEl.addClass("pdfbat-modal-scroll");
-		this.titleEl.setText("Compare PDFs by text");
+		this.titleEl.setText("Compare PDFs");
 
 		const body = this.contentEl.createDiv({ cls: "pdfbat-modal-body" });
 		body.createEl("p", {
-			text: `Compare ${this.options.primaryName} with another PDF. Only the text layer is compared, in reading order. No page is rendered and no image is compared.`,
+			text: `Compare ${this.options.primaryName} with another PDF. The visual tab renders both pages side by side and marks changed pixels. The text tab compares the text layer in reading order.`,
 			cls: "pdfbat-description",
 		});
 
@@ -97,11 +114,31 @@ export class CompareModal extends Modal {
 		}
 		this.selectEl.onchange = () => {
 			this.second = this.options.pdfs.find((file) => file.path === this.selectEl.value) ?? null;
+			this.visual = null;
+			this.visualEl.empty();
 		};
 		this.second = this.options.pdfs[0] ?? null;
 
+		if (this.options.onCompareVisual) {
+			this.tabsEl = body.createDiv({ cls: "pdfbat-compare-tabs" });
+			for (const [value, labelText] of [
+				["visual", "Visual"],
+				["text", "Text"],
+			] as const) {
+				const tab = this.tabsEl.createEl("button", {
+					text: labelText,
+					cls: "pdfbat-button pdfbat-compare-tab",
+					attr: { type: "button" },
+				});
+				tab.onclick = () => this.setTab(value);
+			}
+		}
+
 		this.statusEl = body.createEl("p", { cls: "pdfbat-description" });
-		this.resultEl = body.createDiv({ cls: "pdfbat-compare-result" });
+		this.textEl = body.createDiv({ cls: "pdfbat-compare-result" });
+		this.visualEl = body.createDiv({ cls: "pdfbat-compare-visual" });
+		this.visualEl.hide();
+		this.setTab("text");
 
 		const footer = this.contentEl.createDiv({ cls: "pdfbat-footer" });
 		const cancel = footer.createEl("button", { text: "Close", cls: "pdfbat-button" });
@@ -134,12 +171,38 @@ export class CompareModal extends Modal {
 		this.contentEl.empty();
 	}
 
+	private setTab(tab: "text" | "visual"): void {
+		this.activeTab = tab;
+		const buttons = Array.from(
+			this.tabsEl?.querySelectorAll<HTMLButtonElement>(".pdfbat-compare-tab") ?? [],
+		);
+		for (const button of buttons) {
+			const active = button.innerText.toLowerCase() === tab;
+			button.toggleClass("is-active", active);
+			button.style.fontWeight = active ? "600" : "";
+			button.style.boxShadow = active ? "inset 0 -2px 0 var(--interactive-accent)" : "";
+		}
+		this.textEl.toggle(tab === "text");
+		this.visualEl.toggle(tab === "visual");
+		if (tab === "visual" && this.options.onCompareVisual && !this.visual && !this.visualLoading) {
+			void this.loadVisual();
+		}
+	}
+
 	private async run(): Promise<void> {
+		if (!this.second) return;
+		if (this.activeTab === "visual" && this.options.onCompareVisual) {
+			await Promise.all([this.runText(), this.loadVisual()]);
+		} else {
+			await this.runText();
+		}
+	}
+
+	private async runText(): Promise<void> {
 		if (!this.second) return;
 		this.compareButton.disabled = true;
 		this.compareButton.setText("Comparing…");
-		this.statusEl.setText("Reading the text layer of every page…");
-		this.resultEl.empty();
+		this.textEl.empty();
 		this.report = null;
 		this.exportButton.disabled = true;
 		try {
@@ -148,7 +211,7 @@ export class CompareModal extends Modal {
 			this.statusEl.setText(
 				report.identical
 					? "The two PDFs have the same text on every page."
-					: `${report.summary.changed} page(s) with text changes, ${report.summary.onlyB} added, ${report.summary.onlyA} removed.`,
+					: `${report.summary.changed} ${report.summary.changed === 1 ? "page" : "pages"} with text changes, ${report.summary.onlyB} added, ${report.summary.onlyA} removed.`,
 			);
 			this.renderReport(report);
 			this.exportButton.disabled = false;
@@ -160,14 +223,39 @@ export class CompareModal extends Modal {
 		}
 	}
 
+	private async loadVisual(): Promise<void> {
+		if (!this.second || !this.options.onCompareVisual || this.visual || this.visualLoading) return;
+		this.visualLoading = true;
+		this.visualEl.empty();
+		this.visualEl.createEl("p", { text: "Rendering both PDFs…", cls: "pdfbat-description" });
+		try {
+			const visual = await this.options.onCompareVisual(this.second);
+			this.visual = visual;
+			this.statusEl.setText(
+				visual.identical
+					? "No page differs."
+					: `${visual.summary.changed} changed ${visual.summary.changed === 1 ? "page" : "pages"}, ${visual.summary.onlyB} added, ${visual.summary.onlyA} removed.`,
+			);
+			this.renderVisual(visual);
+		} catch (error) {
+			this.visualEl.empty();
+			this.visualEl.createEl("p", {
+				text: error instanceof Error ? error.message : String(error),
+				cls: "pdfbat-error",
+			});
+		} finally {
+			this.visualLoading = false;
+		}
+	}
+
 	private renderReport(report: TextComparisonReport): void {
-		this.resultEl.empty();
-		const lists = this.resultEl.createDiv({ cls: "pdfbat-compare-summary" });
+		this.textEl.empty();
+		const lists = this.textEl.createDiv({ cls: "pdfbat-compare-summary" });
 		for (const [label, value] of [
 			["Changed", pageNumbers(report.changedPages)],
 			["Added", pageNumbers(report.addedPages)],
 			["Removed", pageNumbers(report.removedPages)],
-		]) {
+		] as const) {
 			const cell = lists.createDiv({ cls: "pdfbat-compare-stat" });
 			cell.createEl("strong", { text: label });
 			cell.createDiv({ text: value, cls: "pdfbat-description" });
@@ -175,7 +263,7 @@ export class CompareModal extends Modal {
 
 		for (const page of report.pages) {
 			if (page.status === "identical") continue;
-			const section = this.resultEl.createDiv({ cls: "pdfbat-compare-section" });
+			const section = this.textEl.createDiv({ cls: "pdfbat-compare-section" });
 			const heading = section.createDiv({ cls: "pdfbat-compare-page-title" });
 			heading.createEl("strong", { text: `Page ${page.page}` });
 			heading.createSpan({ text: STATUS_LABELS[page.status] });
@@ -206,10 +294,56 @@ export class CompareModal extends Modal {
 		}
 
 		if (report.identical) {
-			this.resultEl.createEl("p", {
+			this.textEl.createEl("p", {
 				text: "No page text differs.",
 				cls: "pdfbat-description",
 			});
+		}
+	}
+
+	private renderVisual(report: VisualComparisonReport): void {
+		this.visualEl.empty();
+		if (report.identical) {
+			this.visualEl.createEl("p", {
+				text: "No page differs.",
+				cls: "pdfbat-description",
+			});
+			return;
+		}
+
+		for (const page of report.pages) {
+			if (page.status === "identical") continue;
+			const section = this.visualEl.createDiv({ cls: "pdfbat-compare-section" });
+			const heading = section.createDiv({ cls: "pdfbat-compare-page-title" });
+			heading.createEl("strong", { text: `Page ${page.page}` });
+			heading.createSpan({ text: VISUAL_STATUS_LABELS[page.status] });
+			const grid = section.createDiv({ cls: "pdfbat-compare-visual-grid" });
+			for (const [label, png] of [
+				["First PDF", page.beforePng],
+				["Second PDF", page.afterPng],
+			] as const) {
+				const figure = grid.createEl("figure", { cls: "pdfbat-compare-side" });
+				figure.createEl("figcaption", { text: label, cls: "pdfbat-file-detail" });
+				const frame = figure.createDiv({ cls: "pdfbat-compare-frame" });
+				if (!png) {
+					frame.createDiv({ text: "(no page)", cls: "pdfbat-muted pdfbat-compare-missing" });
+					continue;
+				}
+				frame.createEl("img", {
+					cls: "pdfbat-compare-image",
+					attr: { src: png, alt: `${label}, page ${page.page}` },
+				});
+				if (page.changeBox) {
+					const box = frame.createSpan({ cls: "pdfbat-compare-box" });
+					box.setAttribute("aria-hidden", "true");
+					box.setCssProps({
+						left: `${page.changeBox.x * 100}%`,
+						top: `${page.changeBox.y * 100}%`,
+						width: `${page.changeBox.width * 100}%`,
+						height: `${page.changeBox.height * 100}%`,
+					});
+				}
+			}
 		}
 	}
 }

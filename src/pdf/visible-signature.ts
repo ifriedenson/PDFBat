@@ -1,14 +1,18 @@
 import {
+	PDFArray,
 	PDFDict,
 	PDFDocument,
 	PDFName,
 	PDFNumber,
+	PDFRef,
 	PDFSignature,
+	PDFStream,
 	PDFString,
 	StandardFonts,
 	degrees,
 	rgb,
 } from "pdf-lib";
+import forge from "node-forge";
 import { PdfOpError, loadPdf } from "./ops";
 import { assertStandardFontText } from "./text";
 
@@ -29,20 +33,73 @@ export interface VisibleSignatureRecord {
 	page: number;
 	name: string;
 	mode: VisibleSignatureMode;
+	/** SHA-256 of the input PDF bytes, lowercase hex. */
+	digest: string;
+	/** Readable list of what this signature changed. */
+	changes: string[];
+	/** Pages changed after signing. Empty right after signing. */
+	changedPages: number[];
 	/** Always true: this is a visible mark, not a certificate-backed signature. */
 	visibleOnly: true;
 }
 
+export interface VisibleSignatureInspection {
+	digest: string;
+	page: number;
+	changedPages: number[];
+	changes: string[];
+	visibleOnly: true;
+}
+
 const V = PDFName.of("V");
+const AP = PDFName.of("AP");
 const SIG_FLAGS = PDFName.of("SigFlags");
 const SIG = PDFName.of("Sig");
 const VISIBLE_ONLY = PDFName.of("PDFBatVisibleSignature");
+const DIGEST = PDFName.of("PDFBatDigest");
+const CHANGES = PDFName.of("PDFBatChanges");
+const PAGE_DIGESTS = PDFName.of("PDFBatPageDigest");
 
 function pdfDate(date: Date): string {
 	const pad = (value: number) => String(value).padStart(2, "0");
 	return `D:${date.getUTCFullYear()}${pad(date.getUTCMonth() + 1)}${pad(
 		date.getUTCDate(),
 	)}${pad(date.getUTCHours())}${pad(date.getUTCMinutes())}${pad(date.getUTCSeconds())}Z`;
+}
+
+function sha256(bytes: Uint8Array): string {
+	const md = forge.md.sha256.create();
+	md.update(forge.util.binary.raw.encode(bytes));
+	return md.digest().toHex();
+}
+
+function concat(parts: Uint8Array[]): Uint8Array {
+	const length = parts.reduce((sum, part) => sum + part.length, 0);
+	const output = new Uint8Array(length);
+	let offset = 0;
+	for (const part of parts) {
+		output.set(part, offset);
+		offset += part.length;
+	}
+	return output;
+}
+
+function streamContents(doc: PDFDocument, value: unknown, seen = new Set<unknown>()): Uint8Array[] {
+	if (value instanceof PDFRef) return streamContents(doc, doc.context.lookup(value), seen);
+	if (value instanceof PDFArray) {
+		if (seen.has(value)) return [];
+		seen.add(value);
+		return value.asArray().flatMap((entry) => streamContents(doc, entry, seen));
+	}
+	if (value instanceof PDFStream) {
+		const contents = (value as unknown as { contents?: Uint8Array }).contents;
+		return [contents ?? new TextEncoder().encode(value.toString())];
+	}
+	return [];
+}
+
+function pageDigests(doc: PDFDocument): string[] {
+	return doc.getPages().map((page) => sha256(concat(streamContents(doc, page.node.Contents()))));
 }
 
 function signatureField(doc: PDFDocument, name: string): PDFSignature {
@@ -82,11 +139,81 @@ function pageNumber(doc: PDFDocument, field: PDFSignature): number {
 	return index < 0 ? 1 : index + 1;
 }
 
+function changeList(fieldName: string, page: number, digest: string, kind: string): string[] {
+	return [
+		`Set the field value /${fieldName} to a visible signature.`,
+		`Wrote the ${kind} appearance stream and pointed the widget /AP /N at it.`,
+		`Drew the visible mark on page ${page} and kept the original page content.`,
+		`Wrote the document digest ${digest.slice(0, 16)}... to the signature dictionary.`,
+		"No certificate, no /ByteRange and no /Contents were written.",
+	];
+}
+
+function textAppearance(
+	doc: PDFDocument,
+	fontRef: PDFRef,
+	width: number,
+	height: number,
+	name: string,
+	size: number,
+	textWidth: number,
+): PDFRef {
+	const escaped = PDFString.of(name).toString();
+	const x = Math.max(1, (width - textWidth) / 2);
+	const y = Math.max(1, (height - size) / 2);
+	const content = new TextEncoder().encode(
+		`q BT /F1 ${size.toFixed(3)} Tf 0.05 0.08 0.2 rg 1 0 0 1 ${x.toFixed(
+			3,
+		)} ${y.toFixed(3)} Tm ${escaped} Tj ET Q`,
+	);
+	const fontDict = doc.context.obj({ F1: fontRef });
+	const resources = doc.context.obj({ Font: fontDict });
+	const stream = doc.context.stream(content, {
+		Type: PDFName.of("XObject"),
+		Subtype: PDFName.of("Form"),
+		FormType: PDFNumber.of(1),
+		BBox: [0, 0, width, height],
+		Resources: resources,
+	});
+	return doc.context.register(stream);
+}
+
+function imageAppearance(
+	doc: PDFDocument,
+	imageRef: PDFRef,
+	width: number,
+	height: number,
+	imageWidth: number,
+	imageHeight: number,
+): PDFRef {
+	const scale = Math.min((width - 2) / imageWidth, (height - 2) / imageHeight);
+	const drawWidth = Math.max(1, imageWidth * scale);
+	const drawHeight = Math.max(1, imageHeight * scale);
+	const x = Math.max(0, (width - drawWidth) / 2);
+	const y = Math.max(0, (height - drawHeight) / 2);
+	const content = new TextEncoder().encode(
+		`q ${drawWidth.toFixed(3)} 0 0 ${drawHeight.toFixed(3)} ${x.toFixed(3)} ${y.toFixed(
+			3,
+		)} cm /Im0 Do Q`,
+	);
+	const xobjects = doc.context.obj({ Im0: imageRef });
+	const resources = doc.context.obj({ XObject: xobjects });
+	const stream = doc.context.stream(content, {
+		Type: PDFName.of("XObject"),
+		Subtype: PDFName.of("Form"),
+		FormType: PDFNumber.of(1),
+		BBox: [0, 0, width, height],
+		Resources: resources,
+	});
+	return doc.context.register(stream);
+}
+
 /**
- * Put a visible name or image in the existing signature field rectangle and
- * set /V to a signature dictionary. This is deliberately not a PKI signature:
- * no certificate, no /ByteRange, no /Contents and no trust chain are written.
- * The source bytes are never changed.
+ * Put a visible name or image in the existing signature field rectangle, build
+ * a real /AP /N appearance XObject, and set /V to a signature dictionary.
+ * The dictionary carries a SHA-256 document digest and per-page digests.
+ * This is deliberately not a PKI signature: no certificate, no /ByteRange,
+ * no /Contents and no trust chain are written. The source bytes are unchanged.
  */
 export async function applyVisibleSignature(
 	bytes: Uint8Array,
@@ -99,6 +226,7 @@ export async function applyVisibleSignature(
 		throw new PdfOpError("Choose typed, drawn or PNG signing.");
 	}
 
+	const digest = sha256(bytes);
 	const doc = await loadPdf(bytes);
 	const field = signatureField(doc, fieldName);
 	const existing = field.acroField.dict.lookup(V);
@@ -112,6 +240,8 @@ export async function applyVisibleSignature(
 	const page = doc.getPage(pageNumber(doc, field) - 1);
 	const padding = Math.min(6, rect.width / 20, rect.height / 10);
 	const name = (options.name ?? "").trim();
+	let appearance: PDFRef;
+	let kind: string;
 
 	if (mode === "typed") {
 		if (!name) throw new PdfOpError("Type the name to show in the signature.");
@@ -130,6 +260,8 @@ export async function applyVisibleSignature(
 			color: rgb(0.05, 0.08, 0.2),
 			rotate: degrees(0),
 		});
+		appearance = textAppearance(doc, font.ref, rect.width, rect.height, name, size, textWidth);
+		kind = "typed-text";
 	} else {
 		const png = options.pngBytes;
 		if (!png || png.length === 0) {
@@ -151,7 +283,12 @@ export async function applyVisibleSignature(
 			width,
 			height,
 		});
+		appearance = imageAppearance(doc, image.ref, rect.width, rect.height, image.width, image.height);
+		kind = "PNG-image";
 	}
+
+	const changes = changeList(fieldName, pageNumber(doc, field), digest, kind);
+	widget.dict.set(AP, doc.context.obj({ N: appearance }));
 
 	const signedAt = new Date();
 	const dictionary = doc.context.obj({
@@ -161,11 +298,30 @@ export async function applyVisibleSignature(
 		Reason: PDFString.of("Visible signature only; no certificate and no trust chain."),
 		M: PDFString.of(pdfDate(signedAt)),
 	});
+	const changeArray = PDFArray.withContext(doc.context);
+	for (const change of changes) changeArray.push(PDFString.of(change));
+	dictionary.set(DIGEST, PDFString.of(digest));
+	dictionary.set(CHANGES, changeArray);
 	dictionary.set(VISIBLE_ONLY, PDFName.of("true"));
 	field.acroField.dict.set(V, dictionary);
 	doc.getForm().acroForm.dict.set(SIG_FLAGS, PDFNumber.of(3));
 
-	const output = await doc.save({ useObjectStreams: false, updateFieldAppearances: false });
+	const draft = await doc.save({ useObjectStreams: false, updateFieldAppearances: false });
+
+	// Store page digests from the saved document, not from the in-memory tree.
+	// A second save only rewrites the signature dictionary, so the page streams
+	// keep these bytes and an immediate inspection reports no changed pages.
+	const finalDoc = await loadPdf(draft);
+	const finalField = signatureField(finalDoc, fieldName);
+	const finalValue = finalField.acroField.dict.lookup(V);
+	if (!(finalValue instanceof PDFDict)) {
+		throw new PdfOpError("The signature dictionary could not be read back, so nothing was written.");
+	}
+	const digests = PDFArray.withContext(finalDoc.context);
+	for (const pageDigest of pageDigests(finalDoc)) digests.push(PDFString.of(pageDigest));
+	finalValue.set(PAGE_DIGESTS, digests);
+	const output = await finalDoc.save({ useObjectStreams: false, updateFieldAppearances: false });
+
 	return {
 		bytes: output,
 		record: {
@@ -173,7 +329,60 @@ export async function applyVisibleSignature(
 			page: pageNumber(doc, field),
 			name: name || "Visible signature",
 			mode,
+			digest,
+			changes,
+			changedPages: [],
 			visibleOnly: true,
 		},
+	};
+}
+
+/**
+ * Read a visible signature and compare current page content with the page
+ * digests stored at signing. This lists later page changes; it does not verify
+ * a certificate, because a visible signature has none.
+ */
+export async function inspectVisibleSignature(
+	bytes: Uint8Array,
+	fieldName: string,
+): Promise<VisibleSignatureInspection> {
+	const doc = await loadPdf(bytes);
+	const field = signatureField(doc, fieldName.trim());
+	const value = field.acroField.dict.lookup(V);
+	if (!(value instanceof PDFDict)) {
+		throw new PdfOpError(`The field "${fieldName}" is not signed.`);
+	}
+	const digestValue = value.lookup(DIGEST);
+	const changesValue = value.lookup(CHANGES);
+	const storedValue = value.lookup(PAGE_DIGESTS);
+	if (!(digestValue instanceof PDFString) || !(storedValue instanceof PDFArray)) {
+		throw new PdfOpError(
+			`The field "${fieldName}" is not a visible signature with a document digest.`,
+		);
+	}
+	const stored = storedValue
+		.asArray()
+		.map((entry) => {
+			const resolved = doc.context.lookup(entry);
+			return resolved instanceof PDFString ? resolved.decodeText() : "";
+		});
+	const current = pageDigests(doc);
+	const changedPages: number[] = [];
+	for (let index = 0; index < Math.max(stored.length, current.length); index++) {
+		if (stored[index] !== current[index]) changedPages.push(index + 1);
+	}
+	const changes =
+		changesValue instanceof PDFArray
+			? changesValue.asArray().flatMap((entry) => {
+					const resolved = doc.context.lookup(entry);
+					return resolved instanceof PDFString ? [resolved.decodeText()] : [];
+				})
+			: [];
+	return {
+		digest: digestValue.decodeText(),
+		page: pageNumber(doc, field),
+		changedPages,
+		changes,
+		visibleOnly: true,
 	};
 }

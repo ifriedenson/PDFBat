@@ -7,6 +7,8 @@ import {
 	MeasureUnit,
 	MeasurementResult,
 	addMeasurement,
+	calibrateFromRuler,
+	distanceInPoints,
 	measureValue,
 } from "../pdf/measure";
 import { PdfDocumentProxy, openPdfDocument } from "../pdf/pdfjs";
@@ -18,7 +20,12 @@ export interface MeasureModalOptions {
 	bytes: Uint8Array;
 	/** 1-based page to open first. */
 	page?: number;
+	/** Saved scale for this document, when one was remembered. */
+	initialUnit?: MeasureUnit;
+	initialPointsPerUnit?: number;
 	onSubmit: (result: MeasurementResult) => void;
+	onRememberScale?: (unit: MeasureUnit, pointsPerUnit: number) => void;
+	onForgetScale?: () => void;
 }
 
 interface Viewport {
@@ -53,9 +60,14 @@ export class MeasureModal extends Modal {
 	private pdf: PdfDocumentProxy | null = null;
 	private page = 1;
 	private kind: MeasureKind = "distance";
-	private unit: MeasureUnit = "mm";
-	private pointsPerUnit = DEFAULT_POINTS_PER_UNIT.mm;
+	private unit: MeasureUnit;
+	private pointsPerUnit: number;
 	private points: MeasurePoint[] = [];
+	private scaleSource: "default" | "ruler" = "default";
+	private rulerPoints: MeasurePoint[] = [];
+	private rulerApplied = false;
+	private scaleAppliedFromRuler = false;
+	private remembered: boolean;
 	private renderToken = 0;
 	private viewport: Viewport | null = null;
 	private pageEl!: HTMLCanvasElement;
@@ -70,6 +82,16 @@ export class MeasureModal extends Modal {
 		super(app);
 		this.options = options;
 		this.page = Math.max(1, Math.min(options.pageCount, options.page ?? 1));
+		this.unit = options.initialUnit ?? "mm";
+		this.pointsPerUnit =
+			options.initialPointsPerUnit && options.initialPointsPerUnit > 0
+				? options.initialPointsPerUnit
+				: DEFAULT_POINTS_PER_UNIT[this.unit];
+		this.remembered = Boolean(options.initialPointsPerUnit && options.initialPointsPerUnit > 0);
+		if (this.remembered) {
+			this.scaleSource = "ruler";
+			this.rulerApplied = true;
+		}
 	}
 
 	override onOpen(): void {
@@ -104,7 +126,13 @@ export class MeasureModal extends Modal {
 			this.unit = (event.target as HTMLSelectElement).value as MeasureUnit;
 			this.pointsPerUnit = DEFAULT_POINTS_PER_UNIT[this.unit];
 			this.calibration.value = String(Number(this.pointsPerUnit.toFixed(4)));
+			this.remembered = false;
+			this.rulerApplied = false;
+			this.rulerPoints = [];
 			this.updateScaleHint();
+			this.updateRemembered();
+			this.updateRulerPanel();
+			this.options.onForgetScale?.();
 			this.redraw();
 			this.updateResult();
 		};
@@ -120,10 +148,69 @@ export class MeasureModal extends Modal {
 		});
 		this.calibration.oninput = () => {
 			this.pointsPerUnit = Number(this.calibration.value);
+			this.remembered = false;
+			this.rulerApplied = false;
 			this.updateScaleHint();
+			this.updateRemembered();
+			this.updateRulerPanel();
 			this.updateResult();
 		};
 		this.scaleEl = body.createEl("p", { cls: "pdfbat-muted" });
+		this.rememberedEl = body.createEl("p", { cls: "pdfbat-note" });
+		this.updateRemembered();
+
+		this.sourceSelect = createLabeledSelect(controls, {
+			label: "Scale source",
+			value: this.scaleSource,
+			choices: [
+				{ value: "default", label: "PDF default" },
+				{ value: "ruler", label: "Ruler on page" },
+			],
+			hint: "Draw a known dimension once, then use that scale for every measurement in this PDF.",
+		});
+		this.sourceSelect.onchange = (event) => {
+			this.scaleSource = (event.target as HTMLSelectElement).value as "default" | "ruler";
+			this.rulerPoints = [];
+			this.rulerApplied = false;
+			this.scaleAppliedFromRuler = false;
+			this.points = [];
+			if (this.scaleSource === "default") {
+				this.pointsPerUnit = DEFAULT_POINTS_PER_UNIT[this.unit];
+				this.calibration.value = String(Number(this.pointsPerUnit.toFixed(4)));
+				this.remembered = false;
+				this.updateScaleHint();
+				this.updateRemembered();
+				this.options.onForgetScale?.();
+			}
+			this.updateRulerPanel();
+			this.redraw();
+			this.updateResult();
+		};
+
+		this.rulerPanel = body.createDiv({ cls: "pdfbat-note pdfbat-ruler-panel" });
+		this.rulerHintEl = this.rulerPanel.createEl("p", { cls: "pdfbat-description" });
+		const rulerRow = this.rulerPanel.createDiv({ cls: "pdfbat-grid-fields" });
+		this.rulerLengthInput = createLabeledInput(rulerRow, {
+			label: "Known length",
+			type: "number",
+			value: 1,
+			min: 0.0001,
+			step: 0.1,
+			hint: "The real length of the line you draw on the page.",
+		});
+		this.rulerApplyButton = this.rulerPanel.createEl("button", {
+			text: "Apply scale",
+			cls: "pdfbat-button pdfbat-ruler-button",
+			attr: { type: "button" },
+		});
+		this.rulerApplyButton.onclick = () => this.applyRulerScale();
+		const resetScale = this.rulerPanel.createEl("button", {
+			text: "Reset to PDF default",
+			cls: "pdfbat-button pdfbat-ruler-button",
+			attr: { type: "button" },
+		});
+		resetScale.onclick = () => this.resetScale();
+		this.updateRulerPanel();
 
 		const stage = body.createDiv({ cls: "pdfbat-ink-stage" });
 		this.pageEl = stage.createEl("canvas", { cls: "pdfbat-ink-page" });
@@ -189,7 +276,90 @@ export class MeasureModal extends Modal {
 		if (pdf) void pdf.destroy();
 	}
 
+	private updateRulerPanel(): void {
+		if (!this.rulerPanel) return;
+		this.rulerPanel.toggle(this.scaleSource === "ruler");
+		if (this.scaleSource !== "ruler") return;
+		if (this.rulerApplied) {
+			this.rulerHintEl.setText(
+				this.scaleAppliedFromRuler
+					? `Scale applied from a ${this.rulerLengthInput.value || "known"} ${this.unit} line. Click the page to measure.`
+					: "Scale remembered for this document. Click the page to measure.",
+			);
+			this.rulerApplyButton.disabled = true;
+			return;
+		}
+		this.rulerHintEl.setText(
+			this.rulerPoints.length === 0
+				? `Click two points on a known dimension. Then type its real length in ${this.unit}.`
+				: this.rulerPoints.length === 1
+					? "Click the end of the known dimension."
+					: "Enter the known length and apply the scale.",
+		);
+		this.rulerApplyButton.disabled = this.rulerPoints.length !== 2;
+	}
+
+	private updateRemembered(): void {
+		if (!this.rememberedEl) return;
+		this.rememberedEl.setText(
+			this.remembered
+				? `Scale for this document: 1 ${this.unit} = ${Number(this.pointsPerUnit.toFixed(4))} PDF points.`
+				: "",
+		);
+		this.rememberedEl.toggle(this.remembered);
+	}
+
+	private applyRulerScale(): void {
+		if (this.rulerPoints.length !== 2) return;
+		const knownLength = Number(this.rulerLengthInput.value);
+		try {
+			const pointsPerUnit = calibrateFromRuler(
+				distanceInPoints(this.rulerPoints[0], this.rulerPoints[1]),
+				knownLength,
+				this.unit,
+			);
+			this.pointsPerUnit = pointsPerUnit;
+			this.calibration.value = String(Number(pointsPerUnit.toFixed(4)));
+			this.rulerApplied = true;
+			this.scaleAppliedFromRuler = true;
+			this.remembered = true;
+			this.updateScaleHint();
+			this.updateRemembered();
+			this.updateRulerPanel();
+			this.options.onRememberScale?.(this.unit, pointsPerUnit);
+			this.points = [];
+			this.redraw();
+			this.updateResult();
+		} catch (error) {
+			this.rulerHintEl.setText(error instanceof Error ? error.message : String(error));
+		}
+	}
+
+	private resetScale(): void {
+		this.pointsPerUnit = DEFAULT_POINTS_PER_UNIT[this.unit];
+		this.calibration.value = String(Number(this.pointsPerUnit.toFixed(4)));
+		this.scaleSource = "default";
+		this.sourceSelect.value = "default";
+		this.rulerPoints = [];
+		this.rulerApplied = false;
+		this.scaleAppliedFromRuler = false;
+		this.points = [];
+		this.remembered = false;
+		this.updateScaleHint();
+		this.updateRemembered();
+		this.updateRulerPanel();
+		this.options.onForgetScale?.();
+		this.redraw();
+		this.updateResult();
+	}
+
 	private calibration!: HTMLInputElement;
+	private rememberedEl!: HTMLElement;
+	private rulerPanel!: HTMLElement;
+	private sourceSelect!: HTMLSelectElement;
+	private rulerHintEl!: HTMLElement;
+	private rulerLengthInput!: HTMLInputElement;
+	private rulerApplyButton!: HTMLButtonElement;
 
 	private updateScaleHint(): void {
 		if (!this.scaleEl) return;
@@ -274,6 +444,14 @@ export class MeasureModal extends Modal {
 	private addPoint(event: MouseEvent): void {
 		const point = this.pointFrom(event);
 		if (!point) return;
+		if (this.scaleSource === "ruler" && !this.rulerApplied) {
+			if (this.rulerPoints.length >= 2) this.rulerPoints = [];
+			this.rulerPoints.push(point);
+			this.updateRulerPanel();
+			this.redraw();
+			this.updateResult();
+			return;
+		}
 		if (this.kind === "distance" && this.points.length >= 2) this.points = [];
 		this.points.push(point);
 		this.redraw();
@@ -285,36 +463,53 @@ export class MeasureModal extends Modal {
 		const context = this.overlayEl.getContext("2d");
 		if (!context) return;
 		context.clearRect(0, 0, this.overlayEl.width, this.overlayEl.height);
-		if (this.points.length === 0) return;
 
-		const display = this.points.map((point) => this.viewport!.convertToViewportPoint(point.x, point.y));
-		context.save();
-		context.lineWidth = 2;
-		context.strokeStyle = "#e03131";
-		context.fillStyle = "rgba(224, 49, 49, 0.14)";
-		context.setLineDash([]);
-		context.beginPath();
-		display.forEach((point, index) => {
-			if (index === 0) context.moveTo(point[0], point[1]);
-			else context.lineTo(point[0], point[1]);
-		});
-		if ((this.kind === "perimeter" || this.kind === "area") && display.length > 2) {
-			context.closePath();
-			if (this.kind === "area") context.fill();
-		}
-		context.stroke();
-		context.setLineDash([4, 4]);
-		for (const point of display) {
+		const drawPoints = (points: MeasurePoint[], color: string, close: boolean, fill: boolean) => {
+			const display = points.map((point) => this.viewport!.convertToViewportPoint(point.x, point.y));
+			context.save();
+			context.lineWidth = 2;
+			context.strokeStyle = color;
+			context.fillStyle = "rgba(224, 49, 49, 0.14)";
+			context.setLineDash(color === "#2f6fed" ? [6, 4] : []);
 			context.beginPath();
-			context.arc(point[0], point[1], 4, 0, Math.PI * 2);
-			context.fillStyle = "#e03131";
-			context.fill();
-		}
-		context.restore();
+			display.forEach((point, index) => {
+				if (index === 0) context.moveTo(point[0], point[1]);
+				else context.lineTo(point[0], point[1]);
+			});
+			if (close && display.length > 2) context.closePath();
+			if (fill) context.fill();
+			context.stroke();
+			context.setLineDash([]);
+			for (const point of display) {
+				context.beginPath();
+				context.arc(point[0], point[1], 4, 0, Math.PI * 2);
+				context.fillStyle = color;
+				context.fill();
+			}
+			context.restore();
+		};
+
+		if (this.rulerPoints.length > 0) drawPoints(this.rulerPoints, "#2f6fed", false, false);
+		if (this.points.length === 0) return;
+		drawPoints(
+			this.points,
+			"#e03131",
+			this.kind === "perimeter" || this.kind === "area",
+			this.kind === "area",
+		);
 	}
 
 	private updateResult(): void {
 		if (!this.resultEl) return;
+		if (this.scaleSource === "ruler" && !this.rulerApplied) {
+			this.resultEl.setText(
+				this.rulerPoints.length === 2
+					? "Enter the known length and apply the scale."
+					: "Draw the known dimension first, then apply the scale.",
+			);
+			if (this.saveButton) this.saveButton.disabled = true;
+			return;
+		}
 		const needed = this.kind === "distance" ? 2 : 3;
 		if (this.points.length < needed) {
 			this.resultEl.setText(
@@ -337,6 +532,10 @@ export class MeasureModal extends Modal {
 
 	private async save(): Promise<void> {
 		if (this.busy) return;
+		if (this.scaleSource === "ruler" && !this.rulerApplied) {
+			this.resultEl.setText("Apply the ruler scale before saving.");
+			return;
+		}
 		this.busy = true;
 		if (this.saveButton) this.saveButton.disabled = true;
 		try {
@@ -347,6 +546,8 @@ export class MeasureModal extends Modal {
 				pointsPerUnit: this.pointsPerUnit,
 				points: this.points,
 			});
+			this.remembered = true;
+			this.options.onRememberScale?.(this.unit, this.pointsPerUnit);
 			this.options.onSubmit(result);
 			this.close();
 		} catch (error) {

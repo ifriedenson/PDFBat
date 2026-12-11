@@ -1,4 +1,5 @@
 import { ItemView, TFile, WorkspaceLeaf } from "obsidian";
+import { localizeTree } from "../i18n";
 import { ANNOTATION_COLORS, AnnotationColor, PdfAnnotationRecord } from "../pdf/annotate";
 import { METADATA_FIELDS } from "../pdf/metadata";
 import { describePdfError } from "../pdf/ops";
@@ -89,6 +90,7 @@ export class PdfPanelView extends ItemView {
 
 		if (!file) {
 			this.renderNoPdf();
+			localizeTree(this.contentEl);
 			return;
 		}
 
@@ -137,6 +139,7 @@ export class PdfPanelView extends ItemView {
 		this.renderOutline(file, info);
 		this.renderAnnotations(file, info);
 		this.renderActions(file);
+		localizeTree(this.contentEl);
 	}
 
 	private renderNoPdf(): void {

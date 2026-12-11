@@ -151,7 +151,7 @@ export class FormModal extends Modal {
 		const filled = this.filledCount();
 		if (this.summaryEl) {
 			this.summaryEl.setText(
-				`${filled} of ${editable} editable field${editable === 1 ? "" : "s"} filled.`,
+				`${filled} of ${editable} editable field${editable === 1 ? "" : "s"} changed.`,
 			);
 		}
 	}

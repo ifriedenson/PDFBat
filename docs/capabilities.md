@@ -33,10 +33,10 @@ with all layers visible and loses text, links, forms, annotations and metadata. 
 and portfolio previews are listed, never rendered or parsed; only embedded non-PDF file
 streams are extracted. Page-picker thumbnails cover the first 60 pages.
 
-Comparison, scanning and signature constraints (0.20.0): comparison is text-only since
-0.30.0. It compares page text in reading order, shows both pages side by side, marks
-added and removed lines, and lists changed, added and removed pages. It does no image
-diff, no moved-page matching and no word-coordinate diff. OCR is desktop-only, offline and
+Comparison, scanning and signature constraints (0.31.0): comparison has a visual tab
+that renders both pages side by side, marks changed pixel regions and lists changed,
+added and removed pages. Its text tab compares the text layer in reading order. It does
+no moved-page matching and no word-coordinate diff. OCR is desktop-only, offline and
 optional: the 14 MB add-on is installed in `ocr/` by the one-click release installer or
 a vault zip; the text layer is invisible Helvetica,
 so only six WinAnsi Latin languages are written and other scripts are skipped and
@@ -146,25 +146,44 @@ each edit. Other scripts are skipped and never executed as JavaScript.
 **Solid colour background** (`pdfbat-color-background`) paints one colour behind the
 selected pages, with opacity. An image background still works.
 
-## Visible signatures, measurement and removable marks (0.30.0)
+## Attachments, page scale and visual comparison (0.31.0)
+
+**Attachments** (`pdfbat-attachments`) open in a persistent sidebar on desktop and in a
+modal on a phone. The list is the PDF's `/Names /EmbeddedFiles` tree, so other readers see
+the same files. Add, extract and delete write a new copy or a vault file; the source PDF
+is never changed.
 
 **Visible signatures** (`pdfbat-sign-visible`) sign an existing `/FT /Sig` field by
 typing a name, drawing with a mouse or finger, or placing a PNG. The mark is drawn into
-the page content inside the field rectangle and the field gets a signature value. This is
-a visible signature only. PDFBat writes no certificate, no `/ByteRange`, no
-cryptographic `/Contents` and no trust chain, so the mark does not prove who signed. That
-sentence appears in the dialog and in these docs.
+the page content inside the field rectangle and a real `/AP /N` appearance is written.
+The signature dictionary also carries a SHA-256 document digest, a per-page digest and a
+plain list of what changed. **Check signed field** compares each page with its stored
+digest and names pages changed after signing. This is a visible signature only. PDFBat
+writes no certificate, no `/ByteRange`, no cryptographic `/Contents` and no trust chain,
+so the mark does not prove who signed. That sentence appears in the dialog and in these
+docs.
 
 **Measurement** (`pdfbat-measure`) measures distance, perimeter or area on a rendered
-page. The user picks millimetres, centimetres, inches, points, feet or metres and sets
-how many PDF points make one unit. The dialog shows the real length or area, and Save
-writes a `/Line`, `/PolyLine` or `/Polygon` annotation with a `/Measure` scale. The
-annotation appears in the comments list like any other comment. No JavaScript is used.
+page. The user picks millimetres, centimetres, inches, points, feet or metres. The scale
+can come from a ruler drawn once on a known dimension; the dialog applies it and remembers
+it for that document, and an explicit reset returns to the PDF default. Save writes a
+`/Line`, `/PolyLine` or `/Polygon` annotation with a `/Measure` scale. No JavaScript is
+used.
 
 **Remove watermark** and **Remove background** (`pdfbat-remove-watermark`,
-`pdfbat-remove-background`) remove only content streams that PDFBat marked when it added
-the layer. Original page content, comments and other objects stay. They cannot identify
-or remove a watermark made by another program.
+`pdfbat-remove-background`) inspect the page content streams and image XObjects. A short
+text repeated on every page is offered as a watermark; a page-covering image band is
+offered as a background. Each candidate shows a preview and a checkbox, and only the
+selected candidates are removed. Layers from other programs are found as well as layers
+PDFBat wrote. Original page content, comments and other objects stay.
+
+**Comparison** (`pdfbat-compare`) has a **Visual** tab that renders both pages side by
+side and marks the changed region with a red box, and a **Text** tab with the existing
+line diff. Both are in one dialog, and the changed, added and removed page lists stay.
+
+**Spanish** covers every UI string added in 0.29.0, 0.30.0 and 0.31.0. The catalog is
+keyed by exact English text, and `tests/i18n.test.ts` fails when a key or its Spanish
+value is missing, so `npm run check` and the build stop on a gap.
 
 ## Redaction, replacement and image watermarks (0.28.0)
 
@@ -195,8 +214,8 @@ pages and the source bytes are unchanged. Text is not reflowed or edited.
 
 The menu audit in [acrobat-parity.md](acrobat-parity.md) covers 180 ordinary-PDF actions
 across File, Edit, View, Document, Comments, Forms and Tools. Every row gives a yes, no or
-partial answer and a plan of add now, later or cannot, with the reason. The 0.30.0 counts
-are 84 yes, 40 partial and 56 no. The audit names the remaining gaps instead of hiding
+partial answer and a plan of add now, later or cannot, with the reason. The 0.31.0 counts
+are 85 yes, 39 partial and 56 no. The audit names the remaining gaps instead of hiding
 them: comment search and print summaries, form auto-detection, accessibility tagging,
 full print production and pixel-level editing inside one image. Office
 conversion, cloud review, AI, PDF JavaScript, XFA layout, 3D/multimedia playback and

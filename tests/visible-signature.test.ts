@@ -1,10 +1,10 @@
 import { createHash } from "node:crypto";
 import { createCanvas } from "@napi-rs/canvas";
-import { PDFDict, PDFDocument, PDFName, StandardFonts } from "pdf-lib";
+import { PDFDict, PDFDocument, PDFName, PDFStream, StandardFonts } from "pdf-lib";
 import { describe, expect, it } from "vitest";
 import { extractPdfText } from "../src/pdf/extract";
 import { createSignatureField, listSignatureFields } from "../src/pdf/signature";
-import { applyVisibleSignature } from "../src/pdf/visible-signature";
+import { applyVisibleSignature, inspectVisibleSignature } from "../src/pdf/visible-signature";
 
 const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 
@@ -50,6 +50,15 @@ describe("visible signature", () => {
 		const doc = await PDFDocument.load(result.bytes);
 		expect(doc.getForm().getTextField("note").getText()).toBeUndefined();
 		expect(doc.getPageCount()).toBe(1);
+		expect(result.record.digest).toMatch(/^[0-9a-f]{64}$/);
+		expect(result.record.digest).toBe(sha256(unsigned));
+		expect(result.record.changes.length).toBeGreaterThan(0);
+		expect(result.record.changedPages).toEqual([]);
+
+		const inspection = await inspectVisibleSignature(result.bytes, "Approval");
+		expect(inspection.digest).toBe(result.record.digest);
+		expect(inspection.changedPages).toEqual([]);
+		expect(inspection.changes).toEqual(result.record.changes);
 	});
 
 	it("writes no certificate, ByteRange or Contents value", async () => {
@@ -70,6 +79,20 @@ describe("visible signature", () => {
 		expect(value.lookup(PDFName.of("Contents"))).toBeUndefined();
 		expect(value.lookup(PDFName.of("Cert"))).toBeUndefined();
 		expect(value.lookup(PDFName.of("PDFBatVisibleSignature"))?.toString()).toBe("/true");
+		expect(value.lookup(PDFName.of("PDFBatDigest"))?.toString()).toMatch(/^\([0-9a-f]{64}\)$/);
+		const changes = value.lookup(PDFName.of("PDFBatChanges"));
+		expect(changes?.toString()).toContain("Set the field value");
+		expect(value.lookup(PDFName.of("PDFBatPageDigest"))?.toString()).toContain("(");
+
+		const widget = field?.acroField.getWidgets()[0];
+		const appearance = widget?.dict.lookup(PDFName.of("AP"));
+		expect(appearance).toBeInstanceOf(PDFDict);
+		if (!(appearance instanceof PDFDict)) throw new Error("missing AP");
+		const normal = appearance.lookup(PDFName.of("N"));
+		const stream = doc.context.lookup(normal);
+		expect(stream).toBeInstanceOf(PDFStream);
+		if (!(stream instanceof PDFStream)) throw new Error("missing AP/N stream");
+		expect(stream.dict.lookup(PDFName.of("BBox"))?.toString()).toContain("[");
 	});
 
 	it("places a PNG as the field appearance", async () => {
@@ -86,7 +109,17 @@ describe("visible signature", () => {
 		});
 		expect((await listSignatureFields(result.bytes))[0]?.signed).toBe(true);
 		const doc = await PDFDocument.load(result.bytes);
-		const resources = doc.getPage(0).node.Resources();
+		const field = doc
+			.getForm()
+			.getFields()
+			.find((entry) => entry.getName() === "Approval");
+		const appearance = field?.acroField.getWidgets()[0]?.dict.lookup(PDFName.of("AP"));
+		expect(appearance).toBeInstanceOf(PDFDict);
+		if (!(appearance instanceof PDFDict)) throw new Error("missing AP");
+		const stream = doc.context.lookup(appearance.lookup(PDFName.of("N")));
+		expect(stream).toBeInstanceOf(PDFStream);
+		if (!(stream instanceof PDFStream)) throw new Error("missing AP/N stream");
+		const resources = stream.dict.lookup(PDFName.of("Resources"), PDFDict);
 		const xobjects = resources?.lookup(PDFName.of("XObject"), PDFDict);
 		expect(xobjects).toBeDefined();
 		expect((xobjects?.keys() ?? []).length).toBeGreaterThan(0);

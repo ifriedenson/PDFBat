@@ -1,0 +1,42 @@
+{
+  "version": "0.31.0",
+  "obsidian": "1.15.1",
+  "displays": [
+    { "width": 1280, "height": 800, "mobile": false },
+    { "width": 390, "height": 844, "mobile": true }
+  ],
+  "themes": ["light", "dark"],
+  "languages": ["en", "es"],
+  "screenshots": 68,
+  "directory": "docs/screenshots/0.31.0/visual",
+  "checks": {
+    "command": "npm run check",
+    "testFiles": 78,
+    "tests": 611,
+    "typecheck": "pass",
+    "lint": "pass",
+    "build": "pass",
+    "bundleScan": "pass"
+  },
+  "audit": {
+    "actions": 180,
+    "yes": 85,
+    "partial": 39,
+    "no": 56
+  },
+  "verified": [
+    "external watermark candidate with preview and removal",
+    "external page-covering background candidate with preview and removal",
+    "visible signature summary, digest and signed page",
+    "desktop attachments sidebar and add flow; phone modal",
+    "visual comparison tab with red changed region, and text tab",
+    "ruler scale applied and remembered on reopen",
+    "form summary counts changed fields",
+    "Spanish labels and dynamic descriptions in the new screens"
+  ],
+  "notes": [
+    "The external watermark and background fixtures were generated outside PDFBat.",
+    "The Spanish catalog covers the 0.29.0-0.31.0 strings; older panel labels can stay English.",
+    "No certificate or trust chain is written by visible signing."
+  ]
+}

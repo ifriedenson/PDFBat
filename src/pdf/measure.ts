@@ -86,6 +86,27 @@ export function checkPointsPerUnit(pointsPerUnit: number): void {
 	}
 }
 
+/**
+ * Derive PDF points per unit from a ruler the user drew. The ruler has a known
+ * real length, so a 100-point line marked 25.4 mm gives 3.937 points per mm.
+ */
+export function calibrateFromRuler(
+	distanceInPoints: number,
+	knownLength: number,
+	unit: MeasureUnit,
+): number {
+	if (!MEASURE_UNITS.includes(unit)) throw new PdfOpError("Choose a supported unit.");
+	if (!Number.isFinite(distanceInPoints) || distanceInPoints <= 0) {
+		throw new PdfOpError("Draw the ruler line before applying the scale.");
+	}
+	if (!Number.isFinite(knownLength) || knownLength <= 0) {
+		throw new PdfOpError("The known length must be a positive number.");
+	}
+	const pointsPerUnit = distanceInPoints / knownLength;
+	checkPointsPerUnit(pointsPerUnit);
+	return pointsPerUnit;
+}
+
 /** Euclidean length in PDF points. */
 export function distanceInPoints(a: MeasurePoint, b: MeasurePoint): number {
 	return Math.hypot(b.x - a.x, b.y - a.y);

@@ -4,6 +4,7 @@ import {
 	VisibleSignatureMode,
 	VisibleSignatureRecord,
 	applyVisibleSignature,
+	inspectVisibleSignature,
 } from "../pdf/visible-signature";
 import { createLabeledInput, createLabeledSelect } from "./controls";
 
@@ -40,7 +41,9 @@ export class VisibleSignatureModal extends Modal {
 	private bodyEl!: HTMLElement;
 	private errorEl!: HTMLElement;
 	private saveButton!: HTMLButtonElement;
+	private cancelButton!: HTMLButtonElement;
 	private canvas: HTMLCanvasElement | null = null;
+	private submitted = false;
 
 	constructor(app: App, options: VisibleSignatureModalOptions) {
 		super(app);
@@ -58,9 +61,9 @@ export class VisibleSignatureModal extends Modal {
 		this.errorEl.hide();
 
 		const footer = this.contentEl.createDiv({ cls: "pdfbat-footer" });
-		const cancel = footer.createEl("button", { text: "Cancel", cls: "pdfbat-button" });
-		cancel.type = "button";
-		cancel.onclick = () => this.close();
+		this.cancelButton = footer.createEl("button", { text: "Cancel", cls: "pdfbat-button" });
+		this.cancelButton.type = "button";
+		this.cancelButton.onclick = () => this.close();
 		this.saveButton = footer.createEl("button", {
 			text: "Apply visible signature",
 			cls: "pdfbat-button mod-cta",
@@ -93,7 +96,11 @@ export class VisibleSignatureModal extends Modal {
 		this.bodyEl.empty();
 		this.bodyEl.createEl("h3", { text: "Signature fields", cls: "pdfbat-order-heading" });
 		this.bodyEl.createEl("p", {
-			text: `${this.options.fileName}: this writes a visible signature only. It is not a certificate and not a cryptographic signature. PDFBat has no certificate and no trust chain.`,
+			text: "No certificate and no trust chain.",
+			cls: "pdfbat-note",
+		});
+		this.bodyEl.createEl("p", {
+			text: `${this.options.fileName}: this writes a visible signature with a document digest. It is not a certificate and not a cryptographic signature.`,
 			cls: "pdfbat-description",
 		});
 
@@ -147,6 +154,12 @@ export class VisibleSignatureModal extends Modal {
 				text: "This field is signed. Its visible mark is in the page; choose an unsigned field to add another signature.",
 				cls: "pdfbat-note",
 			});
+			const check = this.bodyEl.createEl("button", {
+				text: "Check signed field",
+				cls: "pdfbat-button",
+				attr: { type: "button" },
+			});
+			check.onclick = () => void this.inspect(selectedField.name);
 		}
 
 		createLabeledSelect(this.bodyEl, {
@@ -283,6 +296,7 @@ export class VisibleSignatureModal extends Modal {
 	}
 
 	private async submit(): Promise<void> {
+		if (this.submitted) return;
 		const field = this.fields.find((entry) => entry.name === this.selected);
 		if (!field) {
 			this.showError("Choose a signature field first.");
@@ -322,12 +336,64 @@ export class VisibleSignatureModal extends Modal {
 				...(this.mode === "typed" ? { name: this.typedName } : {}),
 				...(pngBytes ? { pngBytes } : {}),
 			});
+			this.submitted = true;
 			this.options.onSubmit(result.bytes, result.record);
-			this.close();
+			this.showSummary(result.record);
 		} catch (error) {
 			this.showError(error);
 			this.busy = false;
 			this.render();
 		}
+	}
+
+	private async inspect(fieldName: string): Promise<void> {
+		try {
+			const result = await inspectVisibleSignature(this.options.bytes, fieldName);
+			this.bodyEl.empty();
+			this.titleEl.setText("Signature check");
+			this.saveButton.hide();
+			this.cancelButton.setText("Close");
+			this.bodyEl.createEl("p", { text: "No certificate and no trust chain.", cls: "pdfbat-note" });
+			const digest = this.bodyEl.createEl("p", { cls: "pdfbat-description" });
+			digest.createSpan({ text: "Document digest (SHA-256): " });
+			digest.createEl("code", { text: result.digest });
+			this.bodyEl.createEl("h4", { text: "Changed after signing" });
+			this.bodyEl.createEl("p", {
+				text:
+					result.changedPages.length === 0
+						? "None. Every page matches the digest stored at signing."
+						: `Pages ${result.changedPages.join(", ")} no longer match the digest stored at signing.`,
+				cls: result.changedPages.length === 0 ? "pdfbat-muted" : "pdfbat-note",
+			});
+			const list = this.bodyEl.createEl("ul", { cls: "pdfbat-compare-changes" });
+			for (const change of result.changes) list.createEl("li", { text: change });
+		} catch (error) {
+			this.showError(error);
+		}
+	}
+
+	private showSummary(record: VisibleSignatureRecord): void {
+		this.bodyEl.empty();
+		this.errorEl.hide();
+		this.titleEl.setText("Visible signature");
+		this.saveButton.hide();
+		this.cancelButton.setText("Close");
+
+		this.bodyEl.createEl("h3", { text: "Visible signature written", cls: "pdfbat-order-heading" });
+		this.bodyEl.createEl("p", { text: "No certificate and no trust chain.", cls: "pdfbat-note" });
+		this.bodyEl.createEl("p", {
+			text: `Field ${record.fieldName} on page ${record.page}. The visible mark and its /AP /N appearance are in the new PDF.`,
+			cls: "pdfbat-description",
+		});
+		const digestLine = this.bodyEl.createEl("p", { cls: "pdfbat-description" });
+		digestLine.createSpan({ text: "Document digest (SHA-256): " });
+		digestLine.createEl("code", { text: record.digest });
+		this.bodyEl.createEl("h4", { text: "Changed when signing" });
+		const list = this.bodyEl.createEl("ul", { cls: "pdfbat-compare-changes" });
+		for (const change of record.changes) list.createEl("li", { text: change });
+		this.bodyEl.createEl("p", {
+			text: "Changed after signing: none. Read the field again to compare each page with its stored digest.",
+			cls: "pdfbat-muted",
+		});
 	}
 }

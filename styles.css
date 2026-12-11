@@ -1325,3 +1325,134 @@
 .pdfbat-reader-page .pdfbat-reader-tile {
 	position: absolute;
 }
+
+/* 0.31: sidebar attachments, layer candidates and visual comparison. */
+.pdfbat-attachments {
+	padding: 12px;
+	overflow-y: auto;
+}
+.pdfbat-attachments .pdfbat-file-list {
+	margin-top: 8px;
+}
+.pdfbat-attachments .pdfbat-file-row {
+	flex-wrap: wrap;
+	align-items: flex-start;
+}
+.pdfbat-attachments .pdfbat-file-row .pdfbat-file-text {
+	flex: 1 1 100%;
+}
+.pdfbat-attachments .pdfbat-file-row .pdfbat-footer {
+	flex: 0 0 100%;
+	justify-content: flex-start;
+	margin-top: 4px;
+}
+.pdfbat-stamp-candidate {
+	display: flex;
+	gap: 12px;
+	align-items: flex-start;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 6px;
+	padding: 10px;
+	margin: 8px 0;
+}
+.pdfbat-stamp-candidate-head {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+.pdfbat-stamp-candidate-label {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	cursor: pointer;
+}
+.pdfbat-stamp-preview {
+	flex: 0 0 auto;
+}
+.pdfbat-compare-tabs {
+	display: flex;
+	gap: 6px;
+	margin: 8px 0;
+}
+.pdfbat-compare-tab.is-active {
+	background: var(--interactive-accent);
+	color: var(--text-on-accent);
+}
+.pdfbat-compare-visual-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+	gap: 12px;
+	align-items: start;
+}
+.pdfbat-compare-side {
+	margin: 0;
+}
+.pdfbat-compare-image {
+	display: block;
+	width: 100%;
+	height: auto;
+}
+.pdfbat-compare-box {
+	position: absolute;
+	border: 2px solid #e03131;
+	box-sizing: border-box;
+	pointer-events: none;
+}
+.pdfbat-stamp-preview {
+	position: relative;
+	width: 72px;
+	height: 96px;
+	background: var(--background-primary);
+	border: 1px solid var(--background-modifier-border);
+}
+.pdfbat-stamp-box {
+	position: absolute;
+	background: rgba(224, 49, 49, 0.25);
+	border: 1px solid #e03131;
+}
+.pdfbat-stamp-text {
+	position: absolute;
+	left: 4px;
+	right: 4px;
+	top: 50%;
+	transform: translateY(-50%);
+	font-size: 7px;
+	text-align: center;
+	overflow: hidden;
+	white-space: nowrap;
+}
+
+.pdfbat-ruler-panel {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+.pdfbat-ruler-button + .pdfbat-ruler-button {
+	margin-left: 8px;
+}
+
+.pdfbat-compare-frame {
+	position: relative;
+	display: block;
+	line-height: 0;
+	background: #fff;
+	border: 1px solid var(--background-modifier-border);
+	box-shadow: 0 1px 3px rgb(0 0 0 / 12%);
+}
+.pdfbat-modal code,
+.pdfbat-compare-changes li {
+	overflow-wrap: anywhere;
+	word-break: break-word;
+}
+@media (max-width: 480px) {
+	.pdfbat-stamp-candidate {
+		flex-direction: column-reverse;
+	}
+	.pdfbat-compare-visual-grid {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 8px;
+	}
+	.pdfbat-ink-modal .pdfbat-footer {
+		padding-bottom: 6px;
+	}
+}

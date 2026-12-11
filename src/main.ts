@@ -1,4 +1,13 @@
-import { Menu, Notice, Plugin, TAbstractFile, TFile, normalizePath } from "obsidian";
+import {
+	Menu,
+	Notice,
+	Platform,
+	Plugin,
+	TAbstractFile,
+	TFile,
+	WorkspaceLeaf,
+	normalizePath,
+} from "obsidian";
 import { PDFDocument } from "pdf-lib";
 import {
 	describePdfError,
@@ -126,6 +135,7 @@ import { PdfAOptions, convertToPdfA2b } from "./pdf/pdfa";
 import { ImposeOptions, imposePdf, setPageBoxes } from "./pdf/imposition";
 import { CleanupOptions, cleanupPdf, inspectCleanup } from "./pdf/cleanup";
 import { compareTexts } from "./pdf/compare";
+import { compareVisuals } from "./pdf/compare-visual";
 import { analyzeScan, cleanupScan, ScanCleanupOptions } from "./pdf/scan-cleanup";
 import {
 	SignatureFieldOptions,
@@ -149,7 +159,7 @@ import { PdfMetadata, readPdfMetadata, writePdfMetadata } from "./pdf/metadata";
 import { reducePdfSize } from "./pdf/compress";
 import { RedactionOptions, RedactionTarget, redactText } from "./pdf/redact";
 import { AreaRedactionTarget, redactArea } from "./pdf/area-redact";
-import { removeBackground, removeWatermark } from "./pdf/unstamp";
+import { findStampCandidates, removeStampCandidates } from "./pdf/unstamp";
 import { replacePages } from "./pdf/replace-pages";
 import { ProtectOptions, protectPdf, readProtection } from "./pdf/encrypt";
 import {
@@ -216,6 +226,10 @@ import { CleanupModal } from "./ui/CleanupModal";
 import { PageBoxInsetValues, PageBoxesModal } from "./ui/PageBoxesModal";
 import { CompareModal } from "./ui/CompareModal";
 import { MeasureModal } from "./ui/MeasureModal";
+import { MeasureUnit } from "./pdf/measure";
+import { StampCandidatesModal } from "./ui/StampCandidatesModal";
+import { AttachmentsView, PDFBAT_ATTACHMENTS_VIEW } from "./ui/AttachmentsView";
+import { startLocalizer } from "./i18n";
 import { VisibleSignatureModal } from "./ui/VisibleSignatureModal";
 import { ScanCleanupModal } from "./ui/ScanCleanupModal";
 import { SignatureFieldModal } from "./ui/SignatureFieldModal";
@@ -248,13 +262,30 @@ export default class PdfBatPlugin extends Plugin {
 	/** Asset release recorded when a verified install succeeded (for Update available). */
 	private ocrRelease: string | null = null;
 	private saveInPlace = false;
+	private measureScales: Record<string, { unit: MeasureUnit; pointsPerUnit: number }> = {};
+	private stopLocalizer: (() => void) | null = null;
 
 	override async onload(): Promise<void> {
 		await this.loadSettings();
 
+		this.stopLocalizer = startLocalizer();
 		this.registerView(
 			PDFBAT_PANEL_VIEW,
 			(leaf) => new PdfPanelView(leaf, this),
+		);
+		this.registerView(
+			PDFBAT_ATTACHMENTS_VIEW,
+			(leaf) =>
+				new AttachmentsView(leaf, {
+					app: this.app,
+					load: async (file) => ({
+						fileName: file.name,
+						attachments: await this.attachmentList(file),
+					}),
+					onAdd: (file) => void this.attachmentAdd(file),
+					onExtract: (file, name) => void this.attachmentExtract(file, name),
+					onDelete: (file, name) => void this.attachmentDelete(file, name),
+				}),
 		);
 		this.ocrInstaller = new OcrInstaller({
 			adapter: this.app.vault.adapter,
@@ -802,6 +833,8 @@ export default class PdfBatPlugin extends Plugin {
 	}
 
 		override onunload(): void {
+		this.stopLocalizer?.();
+		this.stopLocalizer = null;
 		this.statusEl?.remove();
 		this.ocrProgressNotice?.hide();
 		this.ocrProgressNotice = null;
@@ -2066,9 +2099,25 @@ export default class PdfBatPlugin extends Plugin {
 						panelOpenOnPdf?: boolean;
 						ocrInstalledRelease?: string;
 						saveInPlace?: boolean;
+						measureScales?: Record<string, { unit?: string; pointsPerUnit?: number }>;
 				  }
 				| null;
 			this.panelOpenOnPdf = data?.panelOpenOnPdf !== false;
+			if (data?.measureScales && typeof data.measureScales === "object") {
+				for (const [path, scale] of Object.entries(data.measureScales)) {
+					const unit = scale?.unit;
+					const pointsPerUnit = scale?.pointsPerUnit;
+					if (
+						typeof unit === "string" &&
+						["mm", "cm", "in", "pt", "ft", "m"].includes(unit) &&
+						typeof pointsPerUnit === "number" &&
+						Number.isFinite(pointsPerUnit) &&
+						pointsPerUnit > 0
+					) {
+						this.measureScales[path] = { unit: unit as MeasureUnit, pointsPerUnit };
+					}
+				}
+			}
 			this.saveInPlace = data?.saveInPlace === true;
 			this.ocrRelease =
 				typeof data?.ocrInstalledRelease === "string" ? data.ocrInstalledRelease : null;
@@ -2093,6 +2142,7 @@ export default class PdfBatPlugin extends Plugin {
 				panelOpenOnPdf: this.panelOpenOnPdf,
 				...(this.saveInPlace ? { saveInPlace: true } : {}),
 				...(this.ocrRelease ? { ocrInstalledRelease: this.ocrRelease } : {}),
+				measureScales: this.measureScales,
 			});
 		} catch (error) {
 			const message = error instanceof Error ? error.message : String(error);
@@ -3047,6 +3097,10 @@ export default class PdfBatPlugin extends Plugin {
 				pdfs: this.pdfFiles().filter((candidate) => candidate.path !== file.path),
 				onCompare: (second) =>
 					this.bytes(second).then((secondBytes) => compareTexts(bytes, secondBytes)),
+				onCompareVisual: (second) =>
+					this.bytes(second).then((secondBytes) =>
+						compareVisuals(bytes, secondBytes, { createCanvas: this.canvasFactory }),
+					),
 				onExport: (markdown) => void this.writeTextReport(file, "comparison", markdown),
 			}).open();
 		} catch (error) {
@@ -3144,10 +3198,20 @@ export default class PdfBatPlugin extends Plugin {
 		try {
 			const bytes = await this.bytes(file);
 			const pageCount = await countPages(bytes);
+			const savedScale = this.measureScales[file.path];
 			new MeasureModal(this.app, {
 				fileName: file.name,
 				pageCount,
 				bytes,
+				...(savedScale ? { initialUnit: savedScale.unit, initialPointsPerUnit: savedScale.pointsPerUnit } : {}),
+				onRememberScale: (unit, pointsPerUnit) => {
+					this.measureScales[file.path] = { unit, pointsPerUnit };
+					void this.persistSettings();
+				},
+				onForgetScale: () => {
+					delete this.measureScales[file.path];
+					void this.persistSettings();
+				},
 				onSubmit: (result) => void this.saveMeasurement(file, result.bytes, result.label),
 			}).open();
 		} catch (error) {
@@ -3168,11 +3232,40 @@ export default class PdfBatPlugin extends Plugin {
 	private async removeStampLayer(file: TFile, layer: "watermark" | "background"): Promise<void> {
 		try {
 			const bytes = await this.bytes(file);
-			const result =
-				layer === "watermark" ? await removeWatermark(bytes) : await removeBackground(bytes);
+			const candidates = await findStampCandidates(bytes);
+			if (candidates.length === 0) {
+				new Notice(
+					"PDFBat: no watermark or page-covering background was found. Nothing was changed.",
+				);
+				return;
+			}
+			const geometry = (await pageGeometry(bytes))[0];
+			new StampCandidatesModal(this.app, {
+				fileName: file.name,
+				pageWidth: geometry?.width ?? 612,
+				pageHeight: geometry?.height ?? 792,
+				candidates,
+				onSubmit: (ids) =>
+					void this.removeChosenStamps(file, ids, layer),
+			}).open();
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async removeChosenStamps(
+		file: TFile,
+		ids: string[],
+		layer: "watermark" | "background",
+	): Promise<void> {
+		try {
+			const bytes = await this.bytes(file);
+			const result = await removeStampCandidates(bytes, ids);
 			const saved = await this.saveEdit(file, `no-${layer}`, result.bytes);
 			new Notice(
-				`PDFBat: removed the PDFBat ${layer} from ${result.pages.length} page${
+				`PDFBat: removed ${result.streams} layer object${
+					result.streams === 1 ? "" : "s"
+				} from ${result.pages.length} page${
 					result.pages.length === 1 ? "" : "s"
 				} in ${saved.name}. Other page content was left alone.`,
 			);
@@ -4410,15 +4503,71 @@ export default class PdfBatPlugin extends Plugin {
 
 	private async manageAttachments(file: TFile): Promise<void> {
 		try {
-			const bytes = await this.bytes(file);
-			const attachments = await listAttachments(bytes);
-			new AttachmentsModal(this.app, {
-				fileName: file.name,
-				attachments,
-				onExtract: (name) => void this.extractAttachmentToVault(file, bytes, name),
-				onDelete: (name) => void this.removeAttachmentFromPdf(file, bytes, name),
-				onAdd: () => this.pickAttachment(file, bytes),
-			}).open();
+			if (Platform.isMobile) {
+				const bytes = await this.bytes(file);
+				const attachments = await listAttachments(bytes);
+				new AttachmentsModal(this.app, {
+					fileName: file.name,
+					attachments,
+					onExtract: (name) => void this.extractAttachmentToVault(file, bytes, name),
+					onDelete: (name) => void this.removeAttachmentFromPdf(file, bytes, name),
+					onAdd: () => this.pickAttachment(file, bytes),
+				}).open();
+				return;
+			}
+			await this.showAttachments(file);
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async showAttachments(file: TFile): Promise<void> {
+		let leaf: WorkspaceLeaf | null =
+			this.app.workspace.getLeavesOfType(PDFBAT_ATTACHMENTS_VIEW)[0] ?? null;
+		if (!leaf) {
+			leaf = this.app.workspace.getRightLeaf(false) ?? this.app.workspace.getRightLeaf(true);
+			if (!leaf) {
+				const bytes = await this.bytes(file);
+				const attachments = await listAttachments(bytes);
+				new AttachmentsModal(this.app, {
+					fileName: file.name,
+					attachments,
+					onExtract: (name) => void this.extractAttachmentToVault(file, bytes, name),
+					onDelete: (name) => void this.removeAttachmentFromPdf(file, bytes, name),
+					onAdd: () => this.pickAttachment(file, bytes),
+				}).open();
+				return;
+			}
+		}
+		await leaf.setViewState({ type: PDFBAT_ATTACHMENTS_VIEW, active: true });
+		const view = leaf.view;
+		if (view instanceof AttachmentsView) view.setFile(file);
+		void this.app.workspace.revealLeaf(leaf);
+	}
+
+	private async attachmentList(file: TFile): Promise<Awaited<ReturnType<typeof listAttachments>>> {
+		return listAttachments(await this.bytes(file));
+	}
+
+	private async attachmentAdd(file: TFile): Promise<void> {
+		try {
+			this.pickAttachment(file, await this.bytes(file));
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async attachmentExtract(file: TFile, name: string): Promise<void> {
+		try {
+			await this.extractAttachmentToVault(file, await this.bytes(file), name);
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async attachmentDelete(file: TFile, name: string): Promise<void> {
+		try {
+			await this.removeAttachmentFromPdf(file, await this.bytes(file), name);
 		} catch (error) {
 			this.fail(error);
 		}

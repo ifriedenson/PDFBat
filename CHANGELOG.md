@@ -3,6 +3,40 @@
 All notable changes to PDFBat. Every entry is a released version; the detailed
 capability contract lives in [docs/plan.md](docs/plan.md).
 
+## 0.31.0
+
+Generic layer removal, visible signatures with a digest, an attachments sidebar, visual
+comparison, a remembered page scale and a Spanish UI.
+
+- **Remove watermark and Remove background from other programs.** The content streams and
+  image XObjects are inspected for a short text repeated on every page and for a
+  page-covering image band. Each candidate is listed with a preview and a checkbox; only
+  the selected layers are removed. The source PDF is never changed.
+- **Visible signing.** Type, draw or place a PNG in an existing signature field. PDFBat
+  writes a real `/AP /N` appearance, a SHA-256 document digest, per-page digests and a list
+  of what changed. **Check signed field** names pages changed after signing. One plain UI
+  line says there is no certificate and no trust chain.
+- **Attachments sidebar.** Desktop uses a persistent `pdfbat-attachments` panel with
+  list, add, extract and delete; a phone keeps the modal.
+- **Visual comparison.** A **Visual** tab renders both pages side by side and marks the
+  changed region with a red box; the existing text diff is now a **Text** tab.
+- **Page-derived measurement scale.** Draw a ruler once on a known dimension, type its
+  real length, apply the scale, and PDFBat remembers it for the document. Reset returns to
+  the PDF default.
+- **Form summary.** The dialog counts changed editable fields and says so, for example
+  `1 of 10 editable fields changed.`
+- **Spanish UI.** A 205-key Spanish catalog covers every string added in 0.29.0-0.31.0,
+  including dynamic summaries. `tests/i18n.test.ts` fails on a missing key or an
+  untranslated value, so `npm run check` and the build stop on a gap.
+- **Acrobat parity audit.** 180 actions: 85 Yes, 39 Partial and 56 No. Attachments moved
+  from Partial to Yes; the compare and measure rows now describe the visual and page-scale
+  paths.
+- **Visual proof.** Obsidian 1.15.1 under Xvfb at 1280x800 desktop and 390x844 phone, in
+  light and dark, English and Spanish. There are 68 screenshots in
+  `docs/screenshots/0.31.0/visual/`.
+- Pure and deterministic: no AI, no network request while loading and no PDF JavaScript
+  execution.
+
 ## 0.30.0
 
 Visible signatures, attachments, measurement and text-only comparison, after fixing five

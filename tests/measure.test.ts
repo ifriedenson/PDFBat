@@ -6,6 +6,7 @@ import {
 	DEFAULT_POINTS_PER_UNIT,
 	addMeasurement,
 	areaInSquarePoints,
+	calibrateFromRuler,
 	distanceInPoints,
 	measureValue,
 	perimeterInPoints,
@@ -80,6 +81,29 @@ describe("measurement math", () => {
 		);
 		expect(measured.value).toBeCloseTo(1, 6);
 		expect(measured.label).toBe("Distance 1.00 mm");
+	});
+
+	it("derives a page scale from a ruler with a known length", () => {
+		expect(calibrateFromRuler(72, 1, "in")).toBe(72);
+		expect(calibrateFromRuler(100, 25.4, "mm")).toBeCloseTo(3.937007874, 6);
+		expect(calibrateFromRuler(50, 5, "cm")).toBe(10);
+		expect(() => calibrateFromRuler(0, 1, "in")).toThrow(/ruler/);
+		expect(() => calibrateFromRuler(72, 0, "in")).toThrow(/known length/);
+	});
+
+	it("uses a remembered page scale for a real measurement", () => {
+		const pointsPerUnit = calibrateFromRuler(200, 50, "mm");
+		expect(
+			measureValue(
+				"distance",
+				[
+					{ x: 0, y: 0 },
+					{ x: pointsPerUnit * 50, y: 0 },
+				],
+				pointsPerUnit,
+				"mm",
+			).value,
+		).toBeCloseTo(50, 6);
 	});
 
 	it("rejects the wrong number of points and a non-positive scale", () => {

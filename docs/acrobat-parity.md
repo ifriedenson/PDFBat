@@ -1,6 +1,6 @@
 # Acrobat parity audit
 
-This audit compares PDFBat 0.30.0 with the tools Adobe Acrobat Pro exposes for an
+This audit compares PDFBat 0.31.0 with the tools Adobe Acrobat Pro exposes for an
 ordinary PDF. It covers the classic File, Edit, View, Document, Comments, Forms and Tools
 menus, plus the current All tools groups. It does not compare cloud, enterprise,
 Acrobat Sign, AI or server products except where a row is needed to explain a refusal.
@@ -27,11 +27,11 @@ reader is pdf.js. It never runs PDF JavaScript and never asks an AI service abou
 ## Summary
 
 - **180 audited actions** across the seven menus.
-- **84 Yes**, **40 Partial**, **56 No**.
-- **Add now: 0** - Visible signature fields, measurement, text-only comparison and the
-  removal of PDFBat watermarks and backgrounds shipped in 0.30.0. Comment threads, XFDF
-  and FDF interchange, form reset, safe field calculations and solid-colour backgrounds
-  shipped in 0.29.0.
+- **85 Yes**, **39 Partial**, **56 No**.
+- **Add now: 0** - Visible signatures, page-scale measurement, visual comparison and the
+  attachment sidebar shipped in 0.31.0. Generic watermark and background detection now
+  finds layers from other programs. Comment threads, XFDF and FDF interchange, form
+  reset, safe field calculations and solid-colour backgrounds shipped in 0.29.0.
 - **Main deferred gaps** - comment search, checkmark status, tagging, preflight and full
   print production.
 - **Named refusals** - Office-to-PDF and PDF-to-Office, Adobe Sign, cloud review, AI
@@ -88,9 +88,9 @@ reader is pdf.js. It never runs PDF JavaScript and never asks an AI service abou
 | Redact text | Yes | `pdfbat-redact`, `pdfbat-redact-area` | **Shipped in 0.28.0.** Text runs are removed and re-read; area redaction removes text, paths and image objects that touch a dragged box. |
 | Apply redaction marks by area | Partial | `pdfbat-redact-area`, `src/pdf/area-redact.ts` | **Shipped in 0.28.0.** Drag a box on a rendered page. Text runs, painted paths and image objects that touch it are removed, not just covered. A partly covered image is removed whole; pixel-level editing inside one image is not offered. Scans are warned about. |
 | Watermark | Yes | `pdfbat-stamp`, `pdfbat-image-watermark`; `src/pdf/stamp.ts` | **Shipped in 0.28.0.** Text and image watermarks, with opacity, scale, rotation, tiling and all-page controls. |
-| Remove watermark | Yes | `pdfbat-remove-watermark`; `src/pdf/unstamp.ts` | **Shipped in 0.30.0.** Removes only the content streams that PDFBat marked as a watermark; other page content stays. |
+| Remove watermark | Yes | `pdfbat-remove-watermark`; `src/pdf/unstamp.ts` | **Generic in 0.31.0.** Finds repeated short text on every page, including watermarks from other programs, shows each candidate with a preview and removes only the selected content. Other page content stays. |
 | Add background | Yes | `pdfbat-image-watermark`, `pdfbat-color-background` | **Shipped in 0.29.0.** Image or solid-colour backgrounds behind page content; an image can be tiled or placed once. |
-| Remove background | Yes | `pdfbat-remove-background`; `src/pdf/unstamp.ts` | **Shipped in 0.30.0.** Removes only the background streams that PDFBat marked; other page content stays. |
+| Remove background | Yes | `pdfbat-remove-background`; `src/pdf/unstamp.ts` | **Generic in 0.31.0.** Finds a page-covering image band, including backgrounds from other programs, shows each candidate with a preview and removes only the selected content. Other page content stays. |
 | Header and footer | Yes | `pdfbat-header-footer` | Shipped. One line each, seven positions, font size, margin. |
 | Page numbers | Yes | `pdfbat-page-numbers` | Shipped. Template, start page, start number and skip cover. |
 | Bates numbering | No | - | Later. Needs a prefix/suffix/date and incrementing counter written as page content; no legal-records workflow. |
@@ -113,9 +113,9 @@ reader is pdf.js. It never runs PDF JavaScript and never asks an AI service abou
 | Page thumbnails | Yes | PDF panel; page pickers | Shipped. Picker thumbnails cover the first 60 pages. |
 | Bookmarks panel | Yes | PDF panel outline; bookmark editor | Shipped. |
 | Comments panel | Yes | `pdfbat-comments`, `pdfbat-comment-threads` | Shipped. The reader opens a comment list with replies, status and a jump button. |
-| Attachments panel | Partial | `pdfbat-attachments` modal | Later for a persistent panel. The actions exist. |
+| Attachments panel | Yes | `pdfbat-attachments` sidebar; modal on a phone | **Shipped in 0.31.0.** Persistent sidebar on desktop with list, extract, add and delete; the modal stays on a phone. |
 | Layers panel | Yes | `pdfbat-layers` | Shipped. Toggle visibility and flatten; no layer creation. |
-| Compare documents | Yes | `pdfbat-compare` | **Text-only in 0.30.0.** Side-by-side page text, line changes and changed, added or removed page lists. No image diff and no word coordinates. |
+| Compare documents | Yes | `pdfbat-compare` | **Visual and text tabs in 0.31.0.** Side-by-side page images with changed regions marked, plus the text view. No word coordinates. |
 | Overprint preview | No | Limits list and `docs/reading.md` | Cannot without a separation pipeline. PDFBat reads overprint settings but screen viewing paints the top object, as ordinary Acrobat viewing does. |
 | Read out loud | No | - | Later only if the host speech API is dependable on desktop and mobile. It is not a PDF renderer feature. |
 | Reflow text | No | - | Cannot: reflow needs a tagged reading-order model and a text layout engine. |
@@ -158,7 +158,7 @@ reader is pdf.js. It never runs PDF JavaScript and never asks an AI service abou
 | Add signature field | Yes | `pdfbat-signature-field` | Shipped. An empty `/FT /Sig` widget. |
 | Fill & Sign | Partial | `pdfbat-form-fill`, `pdfbat-sign-visible` | Shipped as two steps. Fill and save fields, or sign a signature field with a typed, drawn or PNG mark. The mark is visible only; it is not a certificate and has no trust chain. Not one combined Acrobat flow. |
 | Request e-signatures | No | - | Cannot: needs Adobe Sign or another network signing service and accounts. |
-| Compare documents | Yes | `pdfbat-compare` | **Text-only in 0.30.0.** Side-by-side page text and changed, added or removed page lists. |
+| Compare documents | Yes | `pdfbat-compare` | **Visual and text tabs in 0.31.0.** Side-by-side page images with changed regions marked, plus the text view. |
 | Accessibility setup / action | No | - | Cannot: needs tagging, reading-order and alternate-text editing. |
 | Preflight | No | - | Cannot in this release. Needs licensed preflight profiles and a colour/preflight engine; PDF/A conversion is not preflight. |
 | Print production | Partial | `pdfbat-impose`, `pdfbat-page-boxes` | Later for marks, bleed, trapping, ink manager and output preview. Imposition and boxes exist. |
@@ -188,7 +188,7 @@ reader is pdf.js. It never runs PDF JavaScript and never asks an AI service abou
 | Stamp annotation | Yes | `pdfbat-annotate` | Shipped. Presets and custom text. |
 | Attach file as a comment | No | Document attachments exist | Later. A `/FileAttachment` annotation is not a document-level embedded file. |
 | Audio / video comment | No | - | Cannot: needs codecs and media playback. |
-| Measure | Yes | `pdfbat-measure` | **Shipped in 0.30.0.** Distance, perimeter and area with points, millimetres, centimetres, inches, points, feet or metres, a points-per-unit scale, a real result and a PDF annotation in the comments list. |
+| Measure | Yes | `pdfbat-measure` | **Page scale in 0.31.0.** Distance, perimeter and area in six units, with a scale taken from a ruler drawn once and remembered per document, a real result and a PDF annotation in the comments list. |
 | Comment summary | Partial | `pdfbat-highlights` writes a Markdown summary; comment browser | Shipped as a note. No Acrobat-style printable comment summary. |
 | Reply to a comment | Yes | `pdfbat-comment-threads`, `src/pdf/comment-threads.ts` | **Shipped in 0.29.0.** `/IRT` reply trees, author, date and open/resolved/rejected state. |
 | Mark with checkmark | No | - | Later. Small annotation state addition, not in this release. |
@@ -238,9 +238,9 @@ reader is pdf.js. It never runs PDF JavaScript and never asks an AI service abou
 | JavaScript | No | - | Cannot by design. Inspection and removal only. |
 | Multimedia | No | - | Cannot: no media codec or player. |
 | 3D | No | - | Cannot: no 3D renderer. |
-| Measure | Yes | `pdfbat-measure` | **Shipped in 0.30.0.** Distance, perimeter and area with a calibrated scale and real measurement annotations. |
+| Measure | Yes | `pdfbat-measure` | **Page scale in 0.31.0.** A ruler drawn once sets the scale, which is remembered for the document; distance, perimeter and area are written as real annotations. |
 | Read out loud | No | - | Later only if host speech is reliable; not a renderer feature. |
-| Compare files | Yes | `pdfbat-compare` | **Text-only in 0.30.0.** Side-by-side page text and changed, added or removed page lists. |
+| Compare files | Yes | `pdfbat-compare` | **Visual and text tabs in 0.31.0.** Side-by-side page images with changed regions marked, plus the text view. |
 | Create a form | Yes | `pdfbat-form-builder` | Shipped. |
 | Fill & Sign | Partial | Form fill plus visual signature | Shipped as two tools. |
 | Certificates | Partial | Certificate signing and verification | Shipped but every signature is reported untrusted; no trust chain. |

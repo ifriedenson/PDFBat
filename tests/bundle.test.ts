@@ -150,11 +150,11 @@ function createHarness(bundle: string): Harness {
 	return {
 		async run(bytes, options = {}) {
 			const file = { path: "harness.pdf", name: "harness.pdf", basename: "harness", extension: "pdf", parent: null };
-			let viewFactory: ((leaf: unknown) => { contentEl: FakeElement; refresh(): Promise<void> }) | null = null;
+			const viewFactories = new Map<string, (leaf: unknown) => { contentEl: FakeElement; refresh(): Promise<void> }>();
 			let leaf: {
 				app: unknown;
 				view: { contentEl: FakeElement; refresh(): Promise<void> } | null;
-				setViewState(): Promise<void>;
+				setViewState(state?: { type?: string }): Promise<void>;
 			} | null = null;
 
 			const workspace = {
@@ -164,8 +164,9 @@ function createHarness(bundle: string): Harness {
 					leaf = {
 						app: null,
 						view: null,
-						async setViewState() {
-							if (viewFactory) this.view = viewFactory(this);
+						async setViewState(state?: { type?: string }) {
+							const factory = state?.type ? viewFactories.get(state.type) : undefined;
+							if (factory) this.view = factory(this);
 						},
 					};
 					return leaf;
@@ -192,8 +193,8 @@ function createHarness(bundle: string): Harness {
 			class Plugin {
 				app = app;
 				constructor(_app: unknown, public manifest: unknown) {}
-				registerView(_type: string, factory: typeof viewFactory) {
-					viewFactory = factory;
+				registerView(type: string, factory: (leaf: unknown) => { contentEl: FakeElement; refresh(): Promise<void> }) {
+					viewFactories.set(type, factory);
 				}
 				addCommand() {}
 				addRibbonIcon() {

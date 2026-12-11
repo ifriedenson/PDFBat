@@ -1,11 +1,15 @@
 # PDFBat
 
 Acrobat-style PDF tools inside Obsidian, so the vault is the only place you need to be.
-Version 0.29.0 adds **comment threads** with replies and status, **XFDF and FDF
-interchange** for annotations and form values, **form reset and safe field
-calculations**, and a **solid colour page background**. The Acrobat menu audit in
-[docs/acrobat-parity.md](docs/acrobat-parity.md) now has 178 actions, 79 yes, 41 partial
-and 58 no. Version 0.28.0 added **area and image redaction**, **replace pages** with
+Version 0.31.0 adds **generic watermark and background detection** with a preview and a
+picker, **visible signing** with a real appearance, a SHA-256 document digest and a
+changed-after-signing check, a persistent **attachments sidebar** on desktop, a
+**side-by-side visual comparison** tab, a **page-derived measurement scale** remembered
+per document, and a **Spanish UI** for every string added in 0.29.0-0.31.0, enforced by a
+test. Version 0.30.0 added visible signature fields, attachments, measurement and
+text-only comparison. The Acrobat menu audit in
+[docs/acrobat-parity.md](docs/acrobat-parity.md) now has 180 actions, 85 yes, 39 partial
+and 56 no. Version 0.28.0 added **area and image redaction**, **replace pages** with
 link, field, destination and page-label repair, and **image watermarks and page
 backgrounds** with opacity, scale, rotation and tiling. Version 0.27.0 added **Resize pages**, covered Type 0 sampled, Type 2
 exponential and Type 4 PostScript transfer functions, all 16 blend modes, deeper
@@ -257,10 +261,12 @@ Print preparation and cleanup:
 
 Comparison, scanning and signatures:
 
-- **Compare two PDFs** - per-page line diff with added and removed text, a 72 dpi image
-  diff with a changed-pixel count and bounding box, and moved-page detection by text or
-  identical image fingerprint. The dialog summarises the changes and exports a Markdown
-  report next to the first PDF. Pixel noise below 0.05% is ignored.
+- **Compare two PDFs** - a **Visual** tab renders both pages side by side with the changed
+  region marked, and a **Text** tab keeps the per-page line diff with added and removed
+  text. A 72 dpi pixel diff supplies the changed-pixel count and bounding box, and
+  moved-page detection uses text or an identical image fingerprint. The dialog summarises
+  the changes and exports a Markdown report next to the first PDF. Pixel noise below
+  0.05% is ignored.
 - **Make a scan searchable (OCR)** - renders each page at 288 dpi, runs real
   tesseract.js LSTM recognition entirely offline, and writes each recognised word as an
   invisible Helvetica text layer over the original scan. The scan image, annotations,
