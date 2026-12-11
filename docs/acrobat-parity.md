@@ -14,7 +14,7 @@ Acrobat Sign, AI or server products except where a row is needed to explain a re
 
 **Plan**
 
-- **Shipped** - already works in PDFBat before 0.27.0.
+- **Shipped** - already works in PDFBat before 0.28.0.
 - **Add now** - implemented or being implemented in 0.28.0.
 - **Later** - implementable inside the plugin without a new engine, service or AI model,
   but not in this release.
@@ -151,7 +151,7 @@ reader is pdf.js. It never runs PDF JavaScript and never asks an AI service abou
 | Flatten form fields | Yes | `pdfbat-form-flatten` | Shipped. |
 | Flatten transparency | No | - | Later. This needs a page rasterisation or transparency-flattening pipeline, not annotation flattening. |
 | Secure with password | Partial | `pdfbat-protect` | Shipped as add-only AES-256. Cannot open or remove an existing password. |
-| Certify / lock with DocMDP | No | - | Cannot in 0.27.0. Needs a certification signer, DocMDP dictionaries and enforcement Acrobat accepts. |
+| Certify / lock with DocMDP | No | - | Cannot in 0.28.0. Needs a certification signer, DocMDP dictionaries and enforcement Acrobat accepts. |
 | Sign with certificate | Yes | `pdfbat-sign-digital`, `pdfbat-verify-signatures` | Shipped. Real incremental PKCS#7/CMS signature; verification reports every certificate untrusted because there is no trust store. |
 | Add signature field | Yes | `pdfbat-signature-field` | Shipped. An empty `/FT /Sig` widget. |
 | Fill & Sign | Partial | `pdfbat-form-fill`, `pdfbat-sign` | Shipped as two steps. Fill and save fields, or draw a visual signature; not one combined Acrobat flow. |
