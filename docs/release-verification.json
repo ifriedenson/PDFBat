@@ -1,11 +1,11 @@
 {
   "repository": "ifriedenson/PDFBat",
-  "tag": "0.35.0",
+  "tag": "0.36.0",
   "draft": false,
   "assets": [
     {
       "name": "main.js",
-      "size": 3980179
+      "size": 3996019
     },
     {
       "name": "manifest.json",
@@ -17,10 +17,10 @@
     },
     {
       "name": "styles.css",
-      "size": 30398
+      "size": 31009
     }
   ],
   "unexpectedAssets": [],
   "problems": [],
-  "runUrl": "https://github.com/ifriedenson/PDFBat/actions/runs/48917772053"
+  "runUrl": "https://github.com/ifriedenson/PDFBat/actions/runs/48922377152"
 }
