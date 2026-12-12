@@ -9,6 +9,7 @@ import {
 	PageTransform,
 	addPageText,
 	copyPageObjectAdapted,
+	copyPageObjectText,
 	measureAddText,
 	deletePageObject,
 	editPageObjectText,
@@ -19,6 +20,7 @@ import {
 	reorderPageObject,
 	transformPageObject,
 } from "../pdf/object-edit";
+import type { AddTextEmbeddedFont } from "../pdf/rich-text";
 import { getObjectHistory } from "../pdf/object-history";
 import { PdfDocumentProxy, openPdfDocument } from "../pdf/pdfjs";
 
@@ -159,6 +161,9 @@ export class ObjectEditModal extends Modal {
 		const editText = this.toolsEl.createEl("button", { text: translate("Edit text"), cls: "pdfbat-button" });
 		editText.type = "button";
 		editText.onclick = () => this.openTextEditor();
+		const copyText = this.toolsEl.createEl("button", { text: translate("Copy text"), cls: "pdfbat-button" });
+		copyText.type = "button";
+		copyText.onclick = () => void this.copyText();
 		const rotateLeft = this.toolsEl.createEl("button", { text: translate("Rotate left"), cls: "pdfbat-button" });
 		rotateLeft.type = "button";
 		rotateLeft.onclick = () => void this.applyRotation(-15);
@@ -948,7 +953,9 @@ export class ObjectEditModal extends Modal {
 			this.statusEl.setText(translate("Select a text object first."));
 			return;
 		}
-		new TextObjectModal(this.app, object.label, object.textRuns ?? [], (value) => void this.replaceText(object.id, object.label, object.box, value)).open();
+		new TextObjectModal(this.app, object.label, object.textRuns ?? [], (value, font, writingMode) =>
+			void this.replaceText(object.id, object.label, object.box, value, font, writingMode),
+		).open();
 	}
 
 	private openAddText(box: { x: number; y: number; width: number; height: number }): void {
@@ -986,10 +993,32 @@ export class ObjectEditModal extends Modal {
 		}
 	}
 
-	private async replaceText(id: string, label: string, box: PageObjectInfo["box"], value: string): Promise<void> {
+	private async copyText(): Promise<void> {
+		const object = this.selected();
+		if (!object || object.kind !== "text") {
+			this.statusEl.setText(translate("Select a text object first."));
+			return;
+		}
+		try {
+			const text = await copyPageObjectText(this.bytes, this.page, object.id, this.formName ?? undefined);
+			await navigator.clipboard.writeText(text);
+			this.statusEl.setText(`${translate("Copied text")}: "${text}".`);
+		} catch (error) {
+			this.statusEl.setText(translate(error instanceof Error ? error.message : String(error)));
+		}
+	}
+
+	private async replaceText(
+		id: string,
+		label: string,
+		box: PageObjectInfo["box"],
+		value: string,
+		font?: AddTextEmbeddedFont,
+		writingMode: "horizontal" | "vertical" = "horizontal",
+	): Promise<void> {
 		try {
 			this.beginEdit();
-			this.bytes = await editPageObjectText(this.bytes, this.page, id, value, this.formName ?? undefined);
+			this.bytes = await editPageObjectText(this.bytes, this.page, id, value, this.formName ?? undefined, { font, writingMode });
 			await this.load();
 			this.reselectNearest(label, box);
 			this.statusEl.setText(`${translate("Changed text to")} "${value}".`);
@@ -1213,10 +1242,11 @@ class AddTextModal extends Modal {
 	override onOpen(): void {
 		this.modalEl.addClass("pdfbat-modal");
 		this.modalEl.addClass("pdfbat-add-text-modal");
+		this.modalEl.addClass("pdfbat-modal-scroll");
 		this.titleEl.setText(translate("Add text"));
-		const body = this.contentEl.createDiv({ cls: "pdfbat-body" });
+		const body = this.contentEl.createDiv({ cls: "pdfbat-modal-body pdfbat-body" });
 		body.createEl("p", {
-			text: translate("Text wraps inside the box. Choose a standard or vault font. A vault TTF or OTF is embedded as a subset; a missing glyph is refused."),
+			text: translate("Text wraps inside the box. Choose a standard or vault font. A vault TTF or OTF is embedded as a subset; Arabic, Hebrew, Indic, Thai and vertical CJK are shaped by the font, and a missing glyph, missing shaping table or colour font is refused."),
 			cls: "pdfbat-note",
 		});
 		body.createEl("p", { text: `${Math.round(this.box.width)} × ${Math.round(this.box.height)} pt`, cls: "pdfbat-note" });
@@ -1326,6 +1356,22 @@ class AddTextModal extends Modal {
 		minimumLabel.createSpan({ text: translate("Minimum size") });
 		const minimum = minimumLabel.createEl("input", { cls: "pdfbat-input", type: "number", attr: { "aria-label": translate("Minimum size"), min: "4", max: "144", step: "0.5" } });
 		minimum.value = "6";
+		const writingRow = body.createEl("label", { cls: "pdfbat-add-text-row" });
+		writingRow.createSpan({ text: translate("Writing mode") });
+		const writing = writingRow.createEl("select", { cls: "pdfbat-input", attr: { "aria-label": translate("Writing mode") } });
+		writing.createEl("option", { text: translate("Horizontal"), value: "horizontal" });
+		writing.createEl("option", { text: translate("Vertical CJK column"), value: "vertical" });
+		const directionRow = body.createEl("label", { cls: "pdfbat-add-text-row" });
+		directionRow.createSpan({ text: translate("Text direction") });
+		const direction = directionRow.createEl("select", { cls: "pdfbat-input", attr: { "aria-label": translate("Text direction") } });
+		for (const [value, label] of [["auto", "Auto"], ["ltr", "Left to right"], ["rtl", "Right to left"]] as const) {
+			direction.createEl("option", { text: translate(label), value });
+		}
+		writing.addEventListener("change", () => {
+			fit.disabled = writing.value === "vertical";
+			if (fit.disabled) fit.checked = false;
+			schedulePreview();
+		});
 		const fitStatus = body.createDiv({ cls: "pdfbat-note", attr: { role: "status" } });
 		const addButton = body.createEl("button", { text: translate("Add another run"), cls: "pdfbat-button", attr: { type: "button" } });
 		addButton.onclick = () => {
@@ -1362,6 +1408,7 @@ class AddTextModal extends Modal {
 			}
 			const primary = chosen[0];
 			const firstFont = primary.font.value;
+			const writingMode: "horizontal" | "vertical" = writing.value === "vertical" ? "vertical" : "horizontal";
 			return {
 				text: primary.text.value,
 				size: Number(primary.size.value) || 18,
@@ -1373,6 +1420,8 @@ class AddTextModal extends Modal {
 				lineHeight: Number(lineHeight.value) || 1.2,
 				fitToWidth: fit.checked,
 				minSize: Number(minimum.value) || 6,
+				writingMode,
+				direction: direction.value as "auto" | "ltr" | "rtl",
 			};
 		};
 		const updatePreview = async () => {
@@ -1404,10 +1453,11 @@ class AddTextModal extends Modal {
 			previewTimer = window.setTimeout(() => void updatePreview(), 220);
 		}
 		for (const input of [firstText, firstSize, align, lineHeight, minimum]) input.addEventListener("input", schedulePreview);
+		for (const input of [writing, direction]) input.addEventListener("change", schedulePreview);
 		fit.addEventListener("change", schedulePreview);
 		void updatePreview();
 
-		const footer = this.contentEl.createDiv({ cls: "pdfbat-actions" });
+		const footer = this.contentEl.createDiv({ cls: "pdfbat-actions pdfbat-footer" });
 		const cancel = footer.createEl("button", { text: translate("Cancel"), cls: "pdfbat-button", attr: { type: "button" } });
 		cancel.onclick = () => this.close();
 		const apply = footer.createEl("button", { text: translate("Add text"), cls: "pdfbat-button is-primary", attr: { type: "button" } });
@@ -1433,11 +1483,14 @@ class AddTextModal extends Modal {
 }
 
 class TextObjectModal extends Modal {
+	private applyButton: HTMLButtonElement | null = null;
+	private status: HTMLElement | null = null;
+
 	constructor(
 		app: App,
 		private readonly current: string,
 		private readonly runs: Array<{ font: string; text: string }>,
-		private readonly apply: (value: string) => void,
+		private readonly apply: (value: string, font?: AddTextEmbeddedFont, writingMode?: "horizontal" | "vertical") => void,
 	) {
 		super(app);
 	}
@@ -1446,7 +1499,7 @@ class TextObjectModal extends Modal {
 		this.titleEl.setText(translate("Edit text"));
 		const body = this.contentEl.createDiv({ cls: "pdfbat-body" });
 		body.createEl("p", {
-			text: translate("The whole string is replaced. Each show run keeps the font that replaces its own placement, and position, size and spacing stay as they are."),
+			text: translate("The whole string is replaced. Keep the original font for Latin text, or choose a vault font to shape Arabic, Hebrew, Indic, Thai or a vertical column. Position and size stay as they are."),
 			cls: "pdfbat-note",
 		});
 		if (this.runs.length > 0) {
@@ -1457,24 +1510,52 @@ class TextObjectModal extends Modal {
 		}
 		const input = body.createEl("input", { cls: "pdfbat-input", type: "text", attr: { "aria-label": translate("New text") } });
 		input.value = this.current;
+		const fontRow = body.createEl("label", { cls: "pdfbat-add-text-row" });
+		fontRow.createSpan({ text: translate("Replacement font") });
+		const font = fontRow.createEl("select", { cls: "pdfbat-input", attr: { "aria-label": translate("Replacement font") } });
+		font.createEl("option", { text: translate("Keep the original font"), value: "" });
+		for (const file of this.app.vault.getFiles().filter((entry) => /\.(ttf|otf)$/i.test(entry.path)).sort((left, right) => left.path.localeCompare(right.path))) {
+			font.createEl("option", { text: file.basename ?? file.name.replace(/\.(ttf|otf)$/i, ""), value: `vault:${file.path}` });
+		}
+		const writingRow = body.createEl("label", { cls: "pdfbat-add-text-row" });
+		writingRow.createSpan({ text: translate("Writing mode") });
+		const writingMode = writingRow.createEl("select", { cls: "pdfbat-input", attr: { "aria-label": translate("Writing mode") } });
+		writingMode.createEl("option", { text: translate("Horizontal"), value: "horizontal" });
+		writingMode.createEl("option", { text: translate("Vertical CJK column"), value: "vertical" });
+		this.status = body.createDiv({ cls: "pdfbat-note" });
+		this.status.setAttribute("role", "status");
+		const applyText = () => void this.applyText(input.value, font.value, writingMode.value as "horizontal" | "vertical");
 		input.onkeydown = (event) => {
 			if (event.key === "Enter") {
 				event.preventDefault();
-				this.applyText(input.value);
+				applyText();
 			}
 			if (event.key === "Escape") event.stopPropagation();
 		};
-		const footer = this.contentEl.createDiv({ cls: "pdfbat-actions" });
+		const footer = this.contentEl.createDiv({ cls: "pdfbat-actions pdfbat-footer" });
 		const cancel = footer.createEl("button", { text: translate("Cancel"), cls: "pdfbat-button", attr: { type: "button" } });
 		cancel.onclick = () => this.close();
-		const apply = footer.createEl("button", { text: translate("Apply text"), cls: "pdfbat-button is-primary", attr: { type: "button" } });
-		apply.onclick = () => this.applyText(input.value);
+		this.applyButton = footer.createEl("button", { text: translate("Apply text"), cls: "pdfbat-button is-primary", attr: { type: "button" } });
+		this.applyButton.onclick = applyText;
 		input.focus();
 		input.select();
 	}
 
-	private applyText(value: string): void {
-		this.apply(value);
-		this.close();
+	private async applyText(value: string, selection: string, writingMode: "horizontal" | "vertical"): Promise<void> {
+		if (!selection) {
+			this.apply(value, undefined, writingMode);
+			this.close();
+			return;
+		}
+		try {
+			if (this.applyButton) this.applyButton.disabled = true;
+			const path = selection.slice("vault:".length);
+			const data = new Uint8Array(await this.app.vault.adapter.readBinary(path));
+			this.apply(value, { name: selection, label: path.split("/").pop()?.replace(/\.(ttf|otf)$/i, "") ?? path, data }, writingMode);
+			this.close();
+		} catch (error) {
+			if (this.applyButton) this.applyButton.disabled = false;
+			this.status?.setText(translate(error instanceof Error ? error.message : String(error)));
+		}
 	}
 }

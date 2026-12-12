@@ -18,10 +18,13 @@ import { PdfOpError } from "./ops";
 import {
 	buildRichTextPlan,
 	DEFAULT_FIT_MIN_SIZE,
+	shapeStyledLine,
+	scriptNeedsShaping,
 	type AddTextColor,
 	type AddTextEmbeddedFont,
 	type AddTextRunSpec,
 	type StandardAddFont,
+	type TextDirection,
 } from "./rich-text";
 import {
 	Token,
@@ -88,6 +91,8 @@ export interface PageObjectInfo {
 	fonts?: string[];
 	/** Every show run with the base font that paints it. */
 	textRuns?: Array<{ font: string; text: string }>;
+	/** Logical source text from /ActualText, when PDFBat wrote shaped text. */
+	actualText?: string;
 }
 
 export interface PageObjectView {
@@ -142,6 +147,7 @@ interface RawObject {
 	annotation?: AnnotationTarget;
 	fonts?: string[];
 	textRuns?: Array<{ font: string; text: string }>;
+	actualText?: string;
 }
 
 interface AnnotationTarget {
@@ -323,6 +329,30 @@ function shownWidth(token: Token, size: number): number {
 
 function tokenText(tokens: Token[], start: number, end: number): string {
 	return tokens.slice(start, end + 1).map((token) => token.raw).join("");
+}
+
+function actualTextOf(tokens: Token[]): string {
+	const dict = tokens.find((token) => token.kind === "dict");
+	if (!dict) return "";
+	const hexValue = dict.raw.match(/\/ActualText\s*<([0-9a-fA-F]*)>/)?.[1];
+	if (hexValue === undefined) return "";
+	const clean = hexValue.replace(/^feff/i, "");
+	return hexToUnicode(clean);
+}
+
+function actualTextHex(value: string): string {
+	let hex = "feff";
+	for (const unit of value) {
+		const code = unit.codePointAt(0) ?? 0;
+		if (code > 0xffff) {
+			const high = 0xd800 + ((code - 0x10000) >> 10);
+			const low = 0xdc00 + ((code - 0x10000) & 0x3ff);
+			hex += high.toString(16).padStart(4, "0") + low.toString(16).padStart(4, "0");
+		} else {
+			hex += code.toString(16).padStart(4, "0");
+		}
+	}
+	return hex.toUpperCase();
 }
 
 function textBox(textMatrix: Matrix, ctm: Matrix, width: number, size: number): Box {
@@ -843,6 +873,8 @@ function parsePage(
 		let textBoxValue: Box | null = null;
 		let textCorners: Array<{ x: number; y: number }> = [];
 		let textShows = 0;
+		let textActualText = "";
+		const actualTextStack: string[] = [];
 
 		for (let index = 0; index < tokens.length; index++) {
 			const token = tokens[index];
@@ -897,7 +929,13 @@ function parsePage(
 				continue;
 			}
 
-			if (op === "q") {
+			if (op === "BDC") {
+				actualTextStack.push(textActualText);
+				const found = actualTextOf(operands);
+				if (found) textActualText = found;
+			} else if (op === "EMC") {
+				textActualText = actualTextStack.pop() ?? "";
+			} else if (op === "q") {
 				stack.push(ctm);
 				clipStack.push(clipActive);
 				clipBoxStack.push(clipBox);
@@ -957,7 +995,7 @@ function parsePage(
 						end: index,
 						ctm,
 						box: textBoxValue ?? imageBox(ctm),
-						label: textParts.join(" ").trim(),
+						label: textActualText || textParts.join(" ").trim(),
 						raw,
 						style,
 						clipped: clipActive,
@@ -965,7 +1003,8 @@ function parsePage(
 						namedColour: false,
 						corners: textCorners.length === 4 ? textCorners : undefined,
 						fonts: fontsInText(doc, resources, raw),
-						textRuns,
+						textRuns: textActualText ? [{ font: textFontLabel || "font", text: textActualText }] : textRuns,
+						actualText: textActualText || undefined,
 					});
 				}
 				textOpen = false;
@@ -1003,7 +1042,7 @@ function parsePage(
 				const shown = op === "TJ" ? operands.find((entry) => entry.kind === "array") : operands[operands.length - 1];
 				if (shown) {
 					const width = shownWidth(shown, fontSize);
-					const text = textCodec ? shownDecoded(shown, (bytes) => textCodec!.decode(bytes)) : shownText(shown);
+					const text = textActualText ? "" : textCodec ? shownDecoded(shown, (bytes) => textCodec!.decode(bytes)) : shownText(shown);
 					if (text.trim().length > 0) textParts.push(text.trim());
 					const matrix = multiply(ctm, textMatrix);
 					const corners = [
@@ -1233,6 +1272,7 @@ function toInfo(object: RawObject, page: number, _pageGroup: boolean): PageObjec
 		patternName: object.patternName,
 		fonts: object.fonts,
 		textRuns: object.textRuns,
+		actualText: object.actualText,
 	};
 }
 
@@ -1881,6 +1921,30 @@ function splitTextRuns(runs: TextRunPlan[], text: string): string[] {
 	});
 }
 
+export interface EditTextOptions {
+	/** Use this vault font for the replacement instead of the original font. */
+	font?: AddTextEmbeddedFont;
+	direction?: TextDirection;
+	writingMode?: "horizontal" | "vertical";
+}
+
+function textFontSize(raw: string): number {
+	let size = 10;
+	let operands: Token[] = [];
+	for (const token of tokenize(raw)) {
+		if (token.kind !== "operator") {
+			if (token.kind !== "space" && token.kind !== "comment") operands.push(token);
+			continue;
+		}
+		if (token.raw === "Tf") {
+			const found = numbers(operands).at(-1);
+			if (found !== undefined && Math.abs(found) > 0) size = Math.abs(found);
+		}
+		operands = [];
+	}
+	return size;
+}
+
 /** Replace the whole shown string, keeping each run's own simple font. */
 export async function editPageObjectText(
 	bytes: Uint8Array,
@@ -1888,6 +1952,7 @@ export async function editPageObjectText(
 	objectId: string,
 	newText: string,
 	formName?: string,
+	options: EditTextOptions = {},
 ): Promise<Uint8Array> {
 	if (/[\r\n]/.test(newText)) {
 		throw new PdfOpError("The new text has a line break. PDFBat does not reflow text, so nothing was written.");
@@ -1899,6 +1964,86 @@ export async function editPageObjectText(
 		throw new PdfOpError(`${found.object.annotation.label} is an annotation appearance stream. PDFBat can move or delete it, but cannot edit its contents safely. Nothing was written.`);
 	}
 	if (found.object.kind !== "text") throw new PdfOpError("The selected object is not text. Nothing was written.");
+	if (found.object.actualText && !options.font) {
+		throw new PdfOpError("This shaped text was written by PDFBat. Choose a vault font to reshape the replacement; nothing was written.");
+	}
+	if (scriptNeedsShaping(newText) && !options.font) {
+		throw new PdfOpError("Replacing text with Arabic, Hebrew, Devanagari, Bengali or Thai needs a shaping font. Choose a vault font; nothing was written.");
+	}
+	if (options.font) {
+		const fontSize = textFontSize(found.object.raw);
+		const plan = buildRichTextPlan({
+			runs: [{ text: newText, font: options.font.name, size: fontSize }],
+			fonts: [options.font],
+			width: 0,
+			align: "left",
+			lineHeight: 1.2,
+			direction: options.direction ?? "auto",
+		});
+		if (plan.lines.length !== 1) throw new PdfOpError("Replacement text must be one line. Remove the line break; nothing was written.");
+		const line = plan.lines[0];
+		if (!line) throw new PdfOpError("Type some text before replacing the object. Nothing was written.");
+		const vertical = options.writingMode === "vertical";
+		const visual = shapeStyledLine(line.chars, vertical ? "ltr" : options.direction ?? "auto", vertical);
+		const boxWidth = Math.max(0.01, found.object.box.maxX - found.object.box.minX);
+		if (!vertical && visual.width > boxWidth * (1 + TEXT_WIDTH_TOLERANCE) + 0.01) {
+			throw new PdfOpError("The shaped replacement is wider than the object's box plus 10%. PDFBat does not reflow, so nothing was written.");
+		}
+		const inverseCtm = inverse(found.object.ctm);
+		if (!inverseCtm) throw new PdfOpError("This text has a singular transform. PDFBat cannot replace it safely. Nothing was written.");
+		doc.registerFontkit(fontkit);
+		const resources = found.form?.resources ?? doc.getPage(pageNumber - 1).node.Resources() ?? doc.context.obj({});
+		if (!found.form) doc.getPage(pageNumber - 1).node.set(PDFName.of("Resources"), resources);
+		else found.form.dict.set(PDFName.of("Resources"), resources);
+		const embedded = await doc.embedFont(options.font.data, { subset: true });
+		const resourceName = addResourceFont(doc, resources, embedded.ref);
+		const origin = point(
+			inverseCtm,
+			vertical ? found.object.box.minX + boxWidth / 2 : found.object.box.minX,
+			vertical ? found.object.box.maxY : found.object.box.minY + fontSize * 0.25,
+		);
+		const commands: string[] = [`/Span << /ActualText <${actualTextHex(newText)}> >> BDC`, "BT"];
+		let pen = origin.x;
+		let top = origin.y;
+		for (const run of visual.runs) {
+			if (/^\s+$/u.test(run.text)) {
+				pen += run.width;
+				continue;
+			}
+			commands.push(`/${resourceName} ${numberText(run.size)} Tf`);
+			commands.push(`${numberText(run.color.r)} ${numberText(run.color.g)} ${numberText(run.color.b)} rg`);
+			if (run.glyphs.length > 0) {
+				const codes = glyphCodes(embedded, run.text);
+				if (codes.length !== run.glyphs.length) throw new PdfOpError(`The font ${run.face.label} returned a different number of glyphs for the replacement. Nothing was written.`);
+				for (let index = 0; index < run.glyphs.length; index += 1) {
+					const glyph = run.glyphs[index];
+					const x = vertical ? origin.x : pen + (glyph.xOffset / run.face.unitsPerEm) * run.size;
+					const y = vertical ? top - run.size * 0.88 + (glyph.yOffset / run.face.unitsPerEm) * run.size : origin.y + (glyph.yOffset / run.face.unitsPerEm) * run.size;
+					commands.push(`1 0 0 1 ${numberText(x)} ${numberText(y)} Tm`);
+					commands.push(`<${codes[index]}> Tj`);
+					if (vertical) top -= run.size;
+					else pen += (glyph.xAdvance / run.face.unitsPerEm) * run.size;
+				}
+			} else {
+				commands.push(`1 0 0 1 ${numberText(pen)} ${numberText(origin.y)} Tm`);
+				commands.push(`${embedded.encodeText(run.text).toString()} Tj`);
+				pen += run.width;
+			}
+		}
+		commands.push("ET", "EMC");
+		const replacement = `q\n${found.object.style}${commands.join("\n")}\nQ\n`;
+		const slots = targetSlots(doc, pageNumber - 1, found.form);
+		const slot = slots[found.slot];
+		if (!slot) throw new PdfOpError("The content stream is missing. Nothing was written.");
+		const slotTokens = tokenize(bytesToLatin1(slot.bytes));
+		const nextSlot = [
+			...slotTokens.slice(0, found.object.start).map((token) => token.raw),
+			replacement,
+			...slotTokens.slice(found.object.end + 1).map((token) => token.raw),
+		].join("");
+		writeSlot(doc, pageNumber - 1, found.slot, nextSlot, found.form);
+		return doc.save({ useObjectStreams: true, updateFieldAppearances: false });
+	}
 	const plan = textEditPlan(doc, pageNumber, found.object, found.form);
 	const parts = splitTextRuns(plan.runs, newText);
 	let newWidth = 0;
@@ -1959,6 +2104,10 @@ export interface AddTextOptions {
 	fitToWidth?: boolean;
 	minSize?: number;
 	formName?: string;
+	/** Base direction for a mixed line. Auto uses the first strong character. */
+	direction?: TextDirection;
+	/** Set to vertical for a top-to-bottom CJK column. */
+	writingMode?: "horizontal" | "vertical";
 }
 
 const ADD_TEXT_FONTS: Record<StandardAddFont, StandardFonts> = {
@@ -1988,6 +2137,7 @@ function addTextRuns(options: AddTextOptions): AddTextRunSpec[] {
 function addTextPlan(options: AddTextOptions) {
 	const width = options.width ?? 0;
 	const height = options.height ?? 0;
+	const vertical = options.writingMode === "vertical";
 	if (!Number.isFinite(options.x) || !Number.isFinite(options.y)) {
 		throw new PdfOpError("The text position is not a number. Nothing was written.");
 	}
@@ -1996,6 +2146,9 @@ function addTextPlan(options: AddTextOptions) {
 	}
 	const align = options.align ?? "left";
 	const lineHeight = options.lineHeight ?? 1.2;
+	if (vertical && options.fitToWidth) {
+		throw new PdfOpError("Fit to box width does not apply to a vertical column. Nothing was written.");
+	}
 	const runs = addTextRuns(options).map((run) => ({
 		...run,
 		text: run.text.replace(/\r\n?/g, "\n").replace(/\t/g, " "),
@@ -2003,19 +2156,28 @@ function addTextPlan(options: AddTextOptions) {
 	if (!runs.some((run) => run.text.trim().length > 0)) {
 		throw new PdfOpError("Type some text before adding it. Nothing was written.");
 	}
+	if (vertical && runs.some((run) => run.text.includes("\n"))) {
+		throw new PdfOpError("Vertical text supports one column. Remove the line break; nothing was written.");
+	}
 	const plan = buildRichTextPlan({
 		runs,
 		fonts: options.fonts,
-		width,
+		width: vertical ? 0 : width,
 		align,
 		lineHeight,
-		fitToWidth: options.fitToWidth,
+		fitToWidth: vertical ? false : options.fitToWidth,
 		minSize: options.minSize ?? DEFAULT_FIT_MIN_SIZE,
+		direction: options.direction ?? "auto",
 	});
+	const logical = runs.map((run) => run.text).join("");
+	if (vertical) {
+		plan.needed = Array.from(logical).length * plan.size;
+		plan.maxWidth = plan.size;
+	}
 	if (height > 0 && plan.needed > height + 0.01) {
 		throw new PdfOpError(`The text needs ${plan.needed.toFixed(1)} pt of height but the box is ${height.toFixed(1)} pt. Make the box taller or the text shorter; nothing was written.`);
 	}
-	return { plan, width, height, align, lineHeight };
+	return { plan, width, height, align, lineHeight, vertical, logical };
 }
 
 /** Measure what Add text will write, including the size chosen by auto-fit. */
@@ -2030,12 +2192,23 @@ export function measureAddText(options: AddTextOptions): { size: number; needed:
 }
 
 /** Add wrapped text, with optional embedded fonts and rich runs, as one new BT…ET block. */
+function glyphCodes(font: Awaited<ReturnType<PDFDocument["embedFont"]>>, text: string): string[] {
+	const hex = font.encodeText(text).toString().replace(/[<>]/g, "");
+	if (hex.length % 4 !== 0) throw new PdfOpError("The embedded font returned an invalid glyph code. Nothing was written.");
+	return hex.match(/.{4}/g) ?? [];
+}
+
+function lineStart(lineWidth: number, localWidth: number, align: "left" | "center" | "right", x: number): number {
+	const offset = align === "center" ? Math.max(0, (localWidth - lineWidth) / 2) : align === "right" ? Math.max(0, localWidth - lineWidth) : 0;
+	return x + offset;
+}
+
 export async function addPageText(
 	bytes: Uint8Array,
 	pageNumber: number,
 	options: AddTextOptions,
 ): Promise<Uint8Array> {
-	const { plan, width, height, align } = addTextPlan(options);
+	const { plan, width, height, align, vertical, logical } = addTextPlan(options);
 	const doc = await PDFDocument.load(bytes, { updateMetadata: false });
 	if (pageNumber < 1 || pageNumber > doc.getPageCount()) {
 		throw new PdfOpError(`Page ${pageNumber} does not exist; this PDF has ${doc.getPageCount()} pages.`);
@@ -2065,31 +2238,65 @@ export async function addPageText(
 	const topPage = { x: options.x, y: options.y + (height > 0 ? height : plan.needed) };
 	const localTop = point(inverseMatrix, topPage.x, topPage.y);
 	const localX = localTop.x;
-	const baseline = localTop.y - plan.size;
-	const commands = ["BT"];
-	for (let index = 0; index < plan.lines.length; index += 1) {
-		const line = plan.lines[index];
-		if (line.chars.length === 0) continue;
-		const offset = align === "center" ? Math.max(0, (localWidth - line.width) / 2) : align === "right" ? Math.max(0, localWidth - line.width) : 0;
-		commands.push(`1 0 0 1 ${numberText(localX + offset)} ${numberText(baseline - index * plan.lineGap)} Tm`);
-		let start = 0;
-		while (start < line.chars.length) {
-			const first = line.chars[start];
-			let end = start + 1;
-			while (end < line.chars.length) {
-				const next = line.chars[end];
-				if (next.face.name !== first.face.name || next.size !== first.size || next.color.r !== first.color.r || next.color.g !== first.color.g || next.color.b !== first.color.b) break;
-				end += 1;
-			}
-			const text = line.chars.slice(start, end).map((entry) => entry.char).join("");
-			const target = resolvedFonts.get(first.face.name)!;
-			commands.push(`/${target.name} ${numberText(first.size)} Tf`);
-			commands.push(`${numberText(first.color.r)} ${numberText(first.color.g)} ${numberText(first.color.b)} rg`);
-			commands.push(`${target.font.encodeText(text).toString()} Tj`);
-			start = end;
+	const commands: string[] = [];
+	const shapedBlock = plan.lines.some((line) => scriptNeedsShaping(line.chars.map((entry) => entry.char).join("")));
+	if (shapedBlock || vertical) commands.push(`/Span << /ActualText <${actualTextHex(logical)}> >> BDC`);
+	if (vertical) {
+		const line = plan.lines[0];
+		if (!line || line.chars.length === 0) throw new PdfOpError("Type some text before adding it. Nothing was written.");
+		const visual = shapeStyledLine(line.chars, "ltr", true);
+		const run = visual.runs[0];
+		if (!run) throw new PdfOpError("The vertical text has no glyphs. Nothing was written.");
+		const target = resolvedFonts.get(run.face.name)!;
+		const codes = glyphCodes(target.font, run.text);
+		const glyphs = run.glyphs.filter((glyph) => glyph.name !== null || glyph.id !== 0);
+		if (codes.length !== glyphs.length) throw new PdfOpError("The embedded font did not return one code for every vertical glyph. Nothing was written.");
+		const columnX = lineStart(0, width, align, localX);
+		commands.push("BT");
+		commands.push(`/${target.name} ${numberText(run.size)} Tf`);
+		commands.push(`${numberText(run.color.r)} ${numberText(run.color.g)} ${numberText(run.color.b)} rg`);
+		let top = localTop.y;
+		for (let index = 0; index < codes.length; index += 1) {
+			commands.push(`1 0 0 1 ${numberText(columnX)} ${numberText(top - run.size * 0.88)} Tm`);
+			commands.push(`<${codes[index]}> Tj`);
+			top -= run.size;
 		}
+		commands.push("ET");
+	} else {
+		commands.push("BT");
+		for (let index = 0; index < plan.lines.length; index += 1) {
+			const line = plan.lines[index];
+			if (line.chars.length === 0) continue;
+			const visual = shapeStyledLine(line.chars, options.direction ?? "auto");
+			const baseline = localTop.y - plan.size - index * plan.lineGap;
+			let pen = lineStart(visual.width, localWidth, align, localX);
+			for (const run of visual.runs) {
+				const target = resolvedFonts.get(run.face.name)!;
+				commands.push(`/${target.name} ${numberText(run.size)} Tf`);
+				commands.push(`${numberText(run.color.r)} ${numberText(run.color.g)} ${numberText(run.color.b)} rg`);
+				if (run.glyphs.length > 0) {
+					const codes = glyphCodes(target.font, run.text);
+					if (codes.length !== run.glyphs.length) {
+						throw new PdfOpError(`The font ${run.face.label} returned ${codes.length} glyph codes for ${run.glyphs.length} shaped glyphs. Nothing was written.`);
+					}
+					for (let glyphIndex = 0; glyphIndex < run.glyphs.length; glyphIndex += 1) {
+						const glyph = run.glyphs[glyphIndex];
+						const x = pen + (glyph.xOffset / run.face.unitsPerEm) * run.size;
+						const y = baseline + (glyph.yOffset / run.face.unitsPerEm) * run.size;
+						commands.push(`1 0 0 1 ${numberText(x)} ${numberText(y)} Tm`);
+						commands.push(`<${codes[glyphIndex]}> Tj`);
+						pen += (glyph.xAdvance / run.face.unitsPerEm) * run.size;
+					}
+				} else {
+					commands.push(`1 0 0 1 ${numberText(pen)} ${numberText(baseline)} Tm`);
+					commands.push(`${target.font.encodeText(run.text).toString()} Tj`);
+					pen += run.width;
+				}
+			}
+		}
+		commands.push("ET");
 	}
-	commands.push("ET");
+	if (shapedBlock || vertical) commands.push("EMC");
 	const content = `q\n${commands.join("\n")}\nQ\n`;
 	if (form) {
 		const next = `${bytesToLatin1(form.bytes)}\n${content}`;
@@ -2100,6 +2307,16 @@ export async function addPageText(
 		page.node.addContentStream(ref);
 	}
 	return doc.save({ useObjectStreams: true, updateFieldAppearances: false });
+}
+
+/** Return the logical text of a selected text object, never visual-order glyphs. */
+export async function copyPageObjectText(bytes: Uint8Array, pageNumber: number, objectId: string, formName?: string): Promise<string> {
+	const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+	const found = sourceObject(doc, pageNumber, objectId, formName);
+	if (found.object.kind !== "text") throw new PdfOpError("The selected object is not text. Nothing was copied.");
+	if (found.object.actualText) return found.object.actualText;
+	if (found.object.textRuns?.length) return found.object.textRuns.map((run) => run.text).join("");
+	return found.object.label;
 }
 
 function pageBox(doc: PDFDocument, pageNumber: number): { x: number; y: number; width: number; height: number } {

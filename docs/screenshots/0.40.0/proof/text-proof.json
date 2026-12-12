@@ -1,0 +1,73 @@
+{
+  "version": "0.40.0",
+  "source": "tests/text-proof-040.test.ts",
+  "arabic": {
+    "text": "سلام",
+    "glyphCount": 4,
+    "glyphNames": [
+      "uni0645",
+      "uni0627.fina.rlig.2",
+      "uni0644.medi.rlig",
+      "uni0633.init"
+    ],
+    "joins": [
+      "meem final",
+      "alef final",
+      "lam medial",
+      "seen initial"
+    ],
+    "pageContentGlyphCount": 4,
+    "copyEqualsSource": true,
+    "crop": {
+      "x": 20,
+      "y": 140,
+      "width": 260,
+      "height": 120
+    },
+    "changedPixels": 15778,
+    "beforeInk": 9009,
+    "afterInk": 6806,
+    "before": {
+      "bytes": 2224,
+      "sha256": "aad0cb4ea5a23bf85db0fa70e95d9edc2aaacf63753344b4d0c5a677d0b83549"
+    },
+    "after": {
+      "bytes": 2482,
+      "sha256": "62c692f688b46479532d628f68f5e3142069a877190cc628433b5968db8cf10a"
+    }
+  },
+  "verticalCjk": {
+    "text": "日本語",
+    "clusters": [
+      "日",
+      "本",
+      "語"
+    ],
+    "glyphCount": 3,
+    "baselineYs": [
+      224.8,
+      184.8,
+      144.8
+    ],
+    "advances": [
+      40,
+      40
+    ],
+    "box": {
+      "x": 200,
+      "y": 134.8,
+      "width": 40,
+      "height": 124
+    },
+    "copyEqualsSource": true,
+    "bytes": 2343,
+    "sha256": "e7f18bd766af4527f723983ba0d1582fcdb5270909baa2353a441fe677999554"
+  },
+  "mixedBidi": {
+    "source": "PDFBat 0.40: مرحبا PDF",
+    "copied": "PDFBat 0.40: مرحبا PDF",
+    "copyEqualsSource": true,
+    "bytes": 6971,
+    "sha256": "084d2e32c7f0589582e8131ecd3c68e7c8c7a1d9b82d53920568c0c09fc35db6"
+  }
+}

@@ -159,6 +159,7 @@ describe("mobile-safe source", () => {
 			"pdf-lib",
 			"pdfjs-dist/legacy/build/pdf.mjs",
 			"pdfjs-dist/legacy/build/pdf.worker.mjs",
+			"regenerator-runtime",
 			"tesseract.js",
 		]);
 	});

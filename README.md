@@ -1,12 +1,15 @@
 # PDFBat
 
 Acrobat-style PDF tools inside Obsidian, so the vault is the only place you need to be.
-Version 0.39.0 makes **the object editor reach what is on the page**. It walks Form
-XObjects to any depth with a full breadcrumb and a recursive page list, moves clipped
-paths inside their fixed clip, keeps transparency groups whole, and lists inline images,
-shadings, patterns, other XObject types and annotation appearances as selectable rows.
-One page can take its own copy of a shared form while other pages keep the shared form
-byte for byte. Version 0.38.0 made **Add text use a real font from the vault**, with rich
+Version 0.40.0 makes **text work in every script**. Arabic and Hebrew join and run in the
+right direction, Devanagari, Bengali and Thai marks sit on their base, and Chinese and
+Japanese can be set down a vertical column. **Add text** and **Edit text** shape with the
+font's own GSUB/GPOS tables through fontkit, write positioned glyphs in visual order, and
+keep `/ActualText` so **Copy text** returns the characters the user typed. Colour emoji
+fonts are refused by name. Version 0.39.0 made **the object editor reach what is on the
+page**: Form XObjects to any depth, clipped paths inside a fixed clip, transparency groups
+kept whole, inline images, shadings, patterns and annotation rows, and a per-page copy of
+a shared form. Version 0.38.0 made **Add text use a real font from the vault**, with rich
 runs, automatic width fitting and Type0 replacement.
 Version 0.33.0 makes **redaction remove the pixels inside a scanned image**, not just the
 text objects around it, and makes **OCR work on pages saved at `/Rotate` 90, 180 or 270**.

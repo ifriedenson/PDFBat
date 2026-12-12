@@ -3,6 +3,26 @@
 All notable changes to PDFBat. Every entry is a released version; the detailed
 capability contract lives in [docs/plan.md](docs/plan.md).
 
+## 0.40.0
+
+Shaped text in every script, on screen and in Add text.
+
+- **Arabic, Hebrew and bidi.** The font's own GSUB/GPOS tables shape joining forms and
+  marks; directional runs are ordered for an RTL base, and `auto`, `ltr` and `rtl` are
+  selectable. A shaped block carries `/ActualText`, so **Copy text** returns the logical
+  string, not visual glyph order.
+- **Indic and Thai.** Devanagari, Bengali and Thai marks are reordered and placed at their
+  own offsets. A font with no GSUB table is refused before anything is written.
+- **Vertical CJK.** Add text and replacement can write a one-column vertical CJK run with
+  `vmtx` advances. Punctuation that needs glyph rotation is refused by name.
+- **Colour emoji.** COLR/CPAL, CBDT/CBLC and sbix fonts are refused by name; PDFBat does
+  not draw a monochrome outline and call it colour.
+- **Proof.** Four shaped Arabic glyphs with named joins, a three-cell vertical column at
+  40 pt steps, and an exact mixed Arabic-Latin copy, with before/after pixel crops in
+  `docs/screenshots/0.40.0/proof`.
+- **Kept behaviour.** Embedded fonts, rich runs, auto-fit, Type0 replacement, nested forms,
+  clips, per-page form copy, undo/redo and Spanish keep working.
+
 ## 0.39.0
 
 Nested forms, fixed-frame clips, transparency groups and the previously hidden page objects in the object editor.

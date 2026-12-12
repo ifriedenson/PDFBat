@@ -1,6 +1,6 @@
 {
   "name": "pdf-bat",
-  "version": "0.39.0",
+  "version": "0.40.0",
   "description": "Acrobat-style PDF page tools inside Obsidian.",
   "main": "main.js",
   "scripts": {
@@ -28,6 +28,7 @@
     "node-forge": "^1.4.4",
     "pdf-lib": "^1.17.1",
     "pdfjs-dist": "4.2.67",
+    "regenerator-runtime": "^0.14.1",
     "tesseract.js": "^6.0.1"
   },
   "devDependencies": {

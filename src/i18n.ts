@@ -385,6 +385,22 @@ export const SPANISH: Record<string, string> = {
 	"Line height": "Altura de línea",
 	"Text wraps inside the box. Choose a standard or vault font. A vault TTF or OTF is embedded as a subset; a missing glyph is refused.":
 		"El texto se ajusta dentro del recuadro. Elige una fuente estándar o del cofre. Una TTF u OTF del cofre se incrusta como subconjunto; si falta un glifo, se rechaza.",
+	"Text wraps inside the box. Choose a standard or vault font. A vault TTF or OTF is embedded as a subset; Arabic, Hebrew, Indic, Thai and vertical CJK are shaped by the font, and a missing glyph, missing shaping table or colour font is refused.":
+		"El texto se ajusta dentro del recuadro. Elige una fuente estándar o del cofre. Una TTF u OTF del cofre se incrusta como subconjunto; el árabe, el hebreo, las lenguas índicas, el tailandés y el CJK vertical se moldean con la fuente, y se rechaza un glifo ausente, una tabla de moldeado ausente o una fuente en color.",
+	"Writing mode": "Modo de escritura",
+	"Horizontal": "Horizontal",
+	"Vertical CJK column": "Columna CJK vertical",
+	"Text direction": "Dirección del texto",
+	"Left to right": "De izquierda a derecha",
+	"Right to left": "De derecha a izquierda",
+	"Copy text": "Copiar texto",
+	"Copied text": "Texto copiado",
+	"Replacement font": "Fuente de reemplazo",
+	"Keep the original font": "Mantener la fuente original",
+	"The whole string is replaced. Keep the original font for Latin text, or choose a vault font to shape Arabic, Hebrew, Indic, Thai or a vertical column. Position and size stay as they are.":
+		"Se reemplaza toda la cadena. Mantén la fuente original para el texto latino, o elige una fuente del cofre para moldear árabe, hebreo, lenguas índicas, tailandés o una columna vertical. La posición y el tamaño se mantienen.",
+	"The whole string is replaced. Each show run keeps the font that replaces its own placement, and position, size and spacing stay as they are.":
+		"Se reemplaza toda la cadena. Cada tirada de dibujo conserva la fuente que reemplaza su propia posición, y la posición, el tamaño y el espaciado se mantienen tal como están.",
 	"Vault fonts": "Fuentes del cofre",
 	"Run": "Tirada",
 	"Add another run": "Añadir otra tirada",
@@ -407,8 +423,6 @@ export const SPANISH: Record<string, string> = {
 	"There is no object edit to redo.": "No hay ninguna edición de objeto que rehacer.",
 	"Redid the last object edit.": "Se rehizo la última edición de objeto.",
 	"Undid the last object edit. Press Ctrl/Cmd+Shift+Z to redo.": "Se deshizo la última edición de objeto. Pulsa Ctrl/Cmd+Mayús+Z para rehacer.",
-	"The whole string is replaced. Each show run keeps the font that replaces its own placement, and position, size and spacing stay as they are.":
-		"Se reemplaza toda la cadena. Cada tirada de dibujo conserva la fuente que reemplaza su propia posición, y la posición, el tamaño y el espaciado se mantienen tal como están.",
 	"Runs and fonts:": "Tiradas y fuentes:",
 	"Undo and redo cover object and page edits only. Redaction is not in this history.":
 		"Deshacer y rehacer cubren solo ediciones de objetos y páginas. La censura no está en este historial.",

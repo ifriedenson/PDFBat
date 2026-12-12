@@ -1,6 +1,12 @@
 import fontkit from "@pdf-lib/fontkit";
+import regeneratorRuntime from "regenerator-runtime";
 import { Encodings, Font } from "@pdf-lib/standard-fonts";
 import { PdfOpError } from "./ops";
+
+// The bundled fontkit uses a generator for Indic shaping. Obsidian does not
+// provide this global, so install it before any font layout runs.
+const runtimeHost = globalThis as typeof globalThis & { regeneratorRuntime?: unknown };
+runtimeHost.regeneratorRuntime ??= regeneratorRuntime;
 
 export type StandardAddFont =
 	| "Helvetica"
@@ -41,6 +47,8 @@ export interface AddTextRunSpec {
 	color?: AddTextColor;
 }
 
+export type TextDirection = "auto" | "ltr" | "rtl";
+
 export interface RichTextInput {
 	runs: AddTextRunSpec[];
 	fonts?: AddTextEmbeddedFont[];
@@ -49,6 +57,7 @@ export interface RichTextInput {
 	lineHeight: number;
 	fitToWidth?: boolean;
 	minSize?: number;
+	direction?: TextDirection;
 }
 
 interface StandardGlyph {
@@ -77,6 +86,47 @@ export interface RichLine {
 	chars: StyledChar[];
 	width: number;
 	size: number;
+}
+
+export interface PositionedGlyph {
+	id: number;
+	name: string | null;
+	cluster: number;
+	xAdvance: number;
+	yAdvance: number;
+	xOffset: number;
+	yOffset: number;
+}
+
+export interface VisualRun {
+	text: string;
+	face: ResolvedFace;
+	size: number;
+	color: AddTextColor;
+	rtl: boolean;
+	glyphs: PositionedGlyph[];
+	width: number;
+}
+
+export interface VisualLine {
+	runs: VisualRun[];
+	width: number;
+	logical: string;
+	baseRtl: boolean;
+}
+
+interface LooseLayoutFont {
+	layout(
+		text: string,
+		features?: string[],
+		script?: string,
+		language?: string,
+		direction?: string,
+	): {
+		glyphs: Array<{ id: number; name?: string | null; advanceWidth: number }>;
+		positions: Array<{ xAdvance?: number; yAdvance?: number; xOffset?: number; yOffset?: number; cluster?: number }>;
+	};
+	vmtx?: unknown;
 }
 
 export interface ResolvedRun {
@@ -156,10 +206,170 @@ function glyphWidth(face: ResolvedFace, character: string, size: number): number
 	return glyph ? (glyph.advanceWidth / face.unitsPerEm) * size : 0;
 }
 
+const ARABIC = /[\u0600-\u06ff\u0750-\u077f\u08a0-\u08ff\ufb50-\ufdff\ufe70-\ufeff]/u;
+const HEBREW = /[\u0590-\u05ff\ufb1d-\ufb4f]/u;
+const INDIC = /[\u0900-\u0dff]/u;
+const THAI = /[\u0e00-\u0e7f]/u;
+const CJK = /[\u2e80-\u9fff\uf900-\ufaff\u3040-\u30ff\uac00-\ud7af]/u;
+const VERTICAL = /[\u3000-\u30ff\u3400-\u9fff\uf900-\ufaff\uac00-\ud7af]/u;
+const VERTICAL_UNSAFE = /[\u3001-\u3003\u3008-\u3011\u3014-\u301f\u30fb\u30fc\uff01\uff08\uff09\uff0c\uff0e\uff1a-\uff1f\uff3b-\uff40]/u;
+
+export function scriptNeedsShaping(text: string): boolean {
+	return ARABIC.test(text) || HEBREW.test(text) || INDIC.test(text) || THAI.test(text);
+}
+
+export function isVerticalCjk(text: string): boolean {
+	return CJK.test(text);
+}
+
+export function verticalCharacterRefusal(character: string): string | null {
+	if (VERTICAL_UNSAFE.test(character)) return `The vertical form of "${character}" needs glyph rotation that PDFBat does not write.`;
+	if (character === " " || character === "\u3000") return null;
+	if (!VERTICAL.test(character)) return `"${character}" is not a CJK, Hiragana, Katakana or Hangul character that PDFBat can set in a vertical column.`;
+	return null;
+}
+
+function colourFontName(face: ResolvedFace): string | null {
+	const font = face.fontkitFont as unknown as Record<string, unknown> | undefined;
+	if (!font) return null;
+	if (font.COLR || font.CPAL) return "COLR/CPAL";
+	if (font.CBDT || font.CBLC) return "CBDT/CBLC";
+	if (font.sbix) return "sbix";
+	return null;
+}
+
+function assertFaceSupports(face: ResolvedFace, text: string): void {
+	const colour = colourFontName(face);
+	if (colour) {
+		throw new PdfOpError(
+			`The font ${face.label} is a colour font (${colour}). PDFBat does not draw colour glyphs, so nothing was written. Choose an outline font.`,
+		);
+	}
+	if (!scriptNeedsShaping(text) || face.standardGlyphs) {
+		if (face.standardGlyphs && scriptNeedsShaping(text)) {
+			throw new PdfOpError(`The standard font ${face.label} cannot shape ${text}. Choose an Arabic, Hebrew, Indic or Thai font; nothing was written.`);
+		}
+		return;
+	}
+	const font = face.fontkitFont as unknown as Record<string, unknown> | undefined;
+	if (!font) throw new PdfOpError(`The font ${face.label} has no shaping table. Nothing was written.`);
+	const needsGsub = ARABIC.test(text) || INDIC.test(text) || THAI.test(text);
+	if (needsGsub && !font.GSUB) {
+		throw new PdfOpError(`The font ${face.label} has no GSUB shaping table for this script. Choose another font; nothing was written.`);
+	}
+	if (!needsGsub && !font.GPOS && HEBREW.test(text)) {
+		throw new PdfOpError(`The font ${face.label} has no GPOS shaping table for Hebrew marks. Choose another font; nothing was written.`);
+	}
+}
+
+function strongDirection(character: string): "rtl" | "ltr" | null {
+	if (ARABIC.test(character) || HEBREW.test(character)) return "rtl";
+	if (/[\p{L}\p{N}]/u.test(character)) return "ltr";
+	return null;
+}
+
+function sameStyle(left: StyledChar, right: StyledChar): boolean {
+	return left.face.name === right.face.name && left.size === right.size && left.color.r === right.color.r && left.color.g === right.color.g && left.color.b === right.color.b;
+}
+
+/** Shape one logical line with fontkit, reorder bidi runs and keep logical text for copying. */
+export function shapeStyledLine(chars: StyledChar[], direction: TextDirection = "auto", vertical = false): VisualLine {
+	const logical = chars.map((entry) => entry.char).join("");
+	const firstStrong = chars.map((entry) => strongDirection(entry.char)).find((value): value is "rtl" | "ltr" => value !== null);
+	const baseRtl = direction === "rtl" || (direction === "auto" && firstStrong === "rtl");
+	if (vertical) {
+		if (chars.length === 0) return { runs: [], width: 0, logical, baseRtl };
+		const first = chars[0];
+		if (chars.some((entry) => entry.face.name !== first.face.name || entry.size !== first.size || entry.color.r !== first.color.r || entry.color.g !== first.color.g || entry.color.b !== first.color.b)) {
+			throw new PdfOpError("Vertical text must use one font, size and colour. Nothing was written.");
+		}
+		assertFaceSupports(first.face, logical);
+		const font = first.face.fontkitFont as unknown as LooseLayoutFont | undefined;
+		if (!font?.vmtx) throw new PdfOpError(`The font ${first.face.label} has no vertical metrics (vmtx). Choose a CJK font with vertical forms; nothing was written.`);
+		const glyphs: PositionedGlyph[] = [];
+		let width = 0;
+		for (const entry of chars) {
+			const refusal = verticalCharacterRefusal(entry.char);
+			if (refusal) throw new PdfOpError(refusal + " Nothing was written.");
+			const glyph = first.face.fontkitFont?.glyphForCodePoint(entry.char.codePointAt(0) ?? 0);
+			if (!glyph) throw new PdfOpError(`The font ${first.face.label} has no glyph for "${entry.char}". Nothing was written.`);
+			glyphs.push({ id: glyph.id, name: (glyph as unknown as { name?: string }).name ?? null, cluster: glyphs.length, xAdvance: first.face.unitsPerEm, yAdvance: 0, xOffset: 0, yOffset: 0 });
+			width = Math.max(width, (glyph.advanceWidth / first.face.unitsPerEm) * first.size);
+		}
+		return {
+			runs: [{ text: logical, face: first.face, size: first.size, color: first.color, rtl: false, glyphs, width }],
+			width,
+			logical,
+			baseRtl: false,
+		};
+	}
+
+	interface StyleSegment {
+		text: string;
+		face: ResolvedFace;
+		size: number;
+		color: AddTextColor;
+		rtl: boolean;
+	}
+	const segments: StyleSegment[] = [];
+	let current: StyleSegment | null = null;
+	let currentRtl: boolean | null = null;
+	for (let index = 0; index < chars.length; index += 1) {
+		const entry = chars[index];
+		const previousRtl: boolean = currentRtl ?? baseRtl;
+		if (/\s/u.test(entry.char)) {
+			const nextStrong = chars.slice(index + 1).map((candidate) => strongDirection(candidate.char)).find((value) => value !== null);
+			if (previousRtl || nextStrong === "rtl") {
+				const spaceFace = hasGlyph(entry.face, " ")
+					? entry.face
+					: chars.find((candidate) => hasGlyph(candidate.face, " "))?.face ?? standardFace("Helvetica");
+				segments.push({ text: entry.char, face: spaceFace, size: entry.size, color: entry.color, rtl: false });
+				current = null;
+				currentRtl = null;
+				continue;
+			}
+		}
+		const strong = strongDirection(entry.char);
+		const rtl: boolean = strong === "rtl" || (strong === null && previousRtl);
+		if (!current || !sameStyle(current as unknown as StyledChar, entry) || current.rtl !== rtl) {
+			current = { text: entry.char, face: entry.face, size: entry.size, color: entry.color, rtl };
+			currentRtl = rtl;
+			segments.push(current);
+		} else {
+			current.text += entry.char;
+		}
+	}
+	if (baseRtl) segments.reverse();
+	const runs: VisualRun[] = [];
+	for (const segment of segments) {
+		assertFaceSupports(segment.face, segment.text);
+		let glyphs: PositionedGlyph[] = [];
+		let width = 0;
+		if (!segment.face.standardGlyphs && scriptNeedsShaping(segment.text)) {
+			const shaped = (segment.face.fontkitFont as unknown as LooseLayoutFont).layout(segment.text, undefined, undefined, undefined, segment.rtl ? "rtl" : "ltr");
+			glyphs = shaped.glyphs.map((glyph, index) => ({
+				id: glyph.id,
+				name: glyph.name ?? null,
+				cluster: shaped.positions[index]?.cluster ?? index,
+				xAdvance: shaped.positions[index]?.xAdvance ?? glyph.advanceWidth,
+				yAdvance: shaped.positions[index]?.yAdvance ?? 0,
+				xOffset: shaped.positions[index]?.xOffset ?? 0,
+				yOffset: shaped.positions[index]?.yOffset ?? 0,
+			}));
+			width = glyphs.reduce((sum, glyph) => sum + (glyph.xAdvance / segment.face.unitsPerEm) * segment.size, 0);
+		} else {
+			for (const character of Array.from(segment.text)) {
+				const measured = glyphWidth(segment.face, character, segment.size);
+				width += measured > 0 ? measured : /\s/u.test(character) ? segment.size * 0.25 : 0;
+			}
+		}
+		runs.push({ ...segment, glyphs, width });
+	}
+	return { runs, width: runs.reduce((sum, run) => sum + run.width, 0), logical, baseRtl };
+}
+
 export function textWidth(chars: StyledChar[]): number {
-	let width = 0;
-	for (const entry of chars) width += glyphWidth(entry.face, entry.char, entry.size);
-	return width;
+	return shapeStyledLine(chars).width;
 }
 
 function characterName(character: string): string {
@@ -169,6 +379,7 @@ function characterName(character: string): string {
 }
 
 function validateCharacters(chars: StyledChar[]): void {
+	const checked = new Set<string>();
 	for (const entry of chars) {
 		const codepoint = entry.char.codePointAt(0) ?? 0;
 		if (codepoint < 32) {
@@ -178,6 +389,10 @@ function validateCharacters(chars: StyledChar[]): void {
 			throw new PdfOpError(
 				`The font ${entry.face.label} has no glyph for ${characterName(entry.char)}. Choose another font or character; nothing was written.`,
 			);
+		}
+		if (!checked.has(entry.face.name)) {
+			checked.add(entry.face.name);
+			assertFaceSupports(entry.face, chars.filter((candidate) => candidate.face.name === entry.face.name).map((candidate) => candidate.char).join(""));
 		}
 	}
 }
@@ -264,6 +479,9 @@ function layout(runs: ResolvedRun[], width: number, lineHeight: number): { lines
 }
 
 export function buildRichTextPlan(input: RichTextInput): RichTextPlan {
+	if (input.direction && !["auto", "ltr", "rtl"].includes(input.direction)) {
+		throw new PdfOpError("The text direction is not valid. Nothing was written.");
+	}
 	if (!Array.isArray(input.runs) || input.runs.length === 0) {
 		throw new PdfOpError("Type some text before adding it. Nothing was written.");
 	}
