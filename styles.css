@@ -962,9 +962,17 @@
 }
 .pdfbat-object-breadcrumb {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
-	gap: 8px;
+	gap: 6px;
 	font-size: var(--font-ui-smaller);
+}
+.pdfbat-object-breadcrumb-sep {
+	color: var(--text-muted);
+}
+.pdfbat-object-breadcrumb-level {
+	max-width: 100%;
+	overflow-wrap: anywhere;
 }
 .pdfbat-object-breadcrumb[hidden] {
 	display: none;
@@ -972,8 +980,12 @@
 .pdfbat-object-breadcrumb .pdfbat-button {
 	margin: 0;
 }
-.pdfbat-object-form-open[hidden] {
+.pdfbat-object-form-open[hidden],
+.pdfbat-object-form-copy[hidden] {
 	display: none;
+}
+.pdfbat-object-form-copy {
+	margin-top: 2px;
 }
 .pdfbat-add-text-row {
 	display: flex;

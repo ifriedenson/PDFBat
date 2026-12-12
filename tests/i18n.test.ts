@@ -151,6 +151,29 @@ describe("complete Spanish catalog", () => {
 		setPdfBatLanguageForTests(null);
 	});
 
+	it("covers the 0.39 object rows, breadcrumbs and refusals", () => {
+		for (const key of [
+			"Give this page its own copy",
+			"Give this page its own copy of the shared form",
+			"This page now has its own copy of the form. Other pages keep the shared form.",
+			"Inline image",
+			"Shading",
+			"Pattern",
+			"Annotation",
+			"Other object",
+			"its clipping path is not copied",
+			"an annotation appearance stream cannot be copied",
+			"this XObject type cannot be copied",
+		]) {
+			expect(SPANISH[key]).toBeTruthy();
+			expect(SPANISH[key]).not.toBe(key);
+		}
+		setPdfBatLanguageForTests("es");
+		expect(translate("Form /A/B calls itself or a cyclic form tree. PDFBat stopped before reading it, so nothing was written.")).toContain("cíclico");
+		expect(translate("Annotation /Square is an annotation. PDFBat can move or delete it, but cannot resize or rotate its appearance stream safely. Nothing was written.")).toContain("anotación");
+		setPdfBatLanguageForTests(null);
+	});
+
 	it("switches translation on for Spanish", () => {
 		setPdfBatLanguageForTests("es");
 		expect(translate("Cancel")).toBe("Cancelar");

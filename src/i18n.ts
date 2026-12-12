@@ -107,6 +107,21 @@ export const SPANISH: Record<string, string> = {
 	"Keep": "Mantener",
 
 	"Redact an area or picture": "Censurar un área o una imagen",
+	"Give this page its own copy": "Dar a esta página su propia copia",
+	"Give this page its own copy of the shared form": "Dar a esta página su propia copia del formulario compartido",
+	"This page now has its own copy of the form. Other pages keep the shared form.":
+		"Esta página ahora tiene su propia copia del formulario. Las demás páginas conservan el formulario compartido.",
+	"This page has no text, image, path, form, inline image, shading, pattern or annotation objects in its content stream.":
+		"Esta página no tiene objetos de texto, imagen, trazado, formulario, imagen incrustada, sombreado, patrón o anotación en su flujo de contenido.",
+	"Inline image": "Imagen incrustada",
+	"Shading": "Sombreado",
+	"Pattern": "Patrón",
+	"Annotation": "Anotación",
+	"Other object": "Otro objeto",
+	"ready to move or delete.": "listo para mover o eliminar.",
+	"its clipping path is not copied": "su trazado de recorte no se copia",
+	"an annotation appearance stream cannot be copied": "no se puede copiar el flujo de apariencia de una anotación",
+	"this XObject type cannot be copied": "este tipo de XObject no se puede copiar",
 	"Edit page objects": "Editar objetos de la página",
 	"Select, move, delete or copy text, images and paths": "Seleccionar, mover, eliminar o copiar texto, imágenes y trazados",
 	"Select a text run, image or path, then move, delete, copy or paste it.":
@@ -676,8 +691,20 @@ const PATTERNS: Array<[RegExp, (match: RegExpMatchArray) => string]> = [
 		(m) => `El formulario /${m[1]} no se pinta en la página ${m[2]}. Actualiza la lista de objetos.`,
 	],
 	[
-		/^Form \/(.+) draws nested Form \/(.+)\. This slice can enter one form, not a nested form\.$/,
-		(m) => `El formulario /${m[1]} dibuja el formulario anidado /${m[2]}. Esta entrega puede entrar en un formulario, no en un formulario anidado.`,
+		/^Form \/(.+) calls itself or a cyclic form tree\. PDFBat stopped before reading it, so nothing was written\.$/,
+		(m) => `El formulario /${m[1]} se llama a sí mismo o forma un árbol cíclico. PDFBat se detuvo antes de leerlo, así que no se escribió nada.`,
+	],
+	[
+		/^(.+) is an annotation appearance stream\. PDFBat can move or delete it, but cannot edit its contents safely\. Nothing was written\.$/,
+		(m) => `${m[1]} es un flujo de apariencia de anotación. PDFBat puede moverlo o eliminarlo, pero no puede editar su contenido de forma segura. No se escribió nada.`,
+	],
+	[
+		/^(.+) is an annotation\. PDFBat can move or delete it, but cannot resize or rotate its appearance stream safely\. Nothing was written\.$/,
+		(m) => `${m[1]} es una anotación. PDFBat puede moverla o eliminarla, pero no puede cambiar el tamaño ni girar su flujo de apariencia de forma segura. No se escribió nada.`,
+	],
+	[
+		/^(.+) cannot be copied\. PDFBat can move or delete it on its own page\.$/,
+		(m) => `No se puede copiar ${m[1]}. PDFBat puede moverla o eliminarla en su propia página.`,
 	],
 	[
 		/^Form \/(.+) has no readable content stream\.$/,

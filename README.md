@@ -1,12 +1,13 @@
 # PDFBat
 
 Acrobat-style PDF tools inside Obsidian, so the vault is the only place you need to be.
-Version 0.38.0 makes **Add text use a real font from the vault**: a TTF or OTF is subset and
-embedded as Type0/Identity-H with a `ToUnicode` map and `CIDFontType2` or `CIDFontType0`
-outlines, so Latin accents, Cyrillic and branded faces render, extract and copy correctly.
-One block can mix fonts, sizes and colours, text can fit the dragged box width with the
-resulting size shown, and **Edit text** replaces text through a Type0 map. A missing glyph is
-refused by character name; `.notdef` is never drawn.
+Version 0.39.0 makes **the object editor reach what is on the page**. It walks Form
+XObjects to any depth with a full breadcrumb and a recursive page list, moves clipped
+paths inside their fixed clip, keeps transparency groups whole, and lists inline images,
+shadings, patterns, other XObject types and annotation appearances as selectable rows.
+One page can take its own copy of a shared form while other pages keep the shared form
+byte for byte. Version 0.38.0 made **Add text use a real font from the vault**, with rich
+runs, automatic width fitting and Type0 replacement.
 Version 0.33.0 makes **redaction remove the pixels inside a scanned image**, not just the
 text objects around it, and makes **OCR work on pages saved at `/Rotate` 90, 180 or 270**.
 A partly covered image is re-encoded without the old pixels and the old image object is

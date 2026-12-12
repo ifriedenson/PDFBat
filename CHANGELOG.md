@@ -3,6 +3,27 @@
 All notable changes to PDFBat. Every entry is a released version; the detailed
 capability contract lives in [docs/plan.md](docs/plan.md).
 
+## 0.39.0
+
+Nested forms, fixed-frame clips, transparency groups and the previously hidden page objects in the object editor.
+
+- **Forms at any depth.** Open a form inside a form inside a form. The breadcrumb shows
+  every level, the form page list follows every `Do` at any depth, and an inner edit
+  applies to every page that reaches it. A cyclic tree is refused by form path, never
+  followed.
+- **Clipped paths move.** The clip is the object's fixed frame. Move or resize wraps only
+  the selected object, so the preview shows the clipped result and the clip stays put.
+- **Transparency groups stay whole.** A group form can be moved or copied with its
+  `/Group` dictionary and resources intact.
+- **More rows.** Inline images, shadings, patterns, other XObject types and annotation
+  appearance rows have their own kind, box and move/delete behaviour. Unsafe edits and
+  copies name the object.
+- **Per-page form copy.** One page can take a private copy of a shared top-level form.
+  The shared form and every other page stay byte-identical.
+- **Kept behaviour and Spanish.** Embedded fonts, rich runs, auto-fit, Type0 replacement,
+  form text, undo/redo and the Spanish catalog keep working. New labels and refusals have
+  Spanish keys or patterns.
+
 ## 0.38.0
 
 Embedded vault fonts, rich per-run text, automatic width fit, and Type0 text replacement in the object editor.

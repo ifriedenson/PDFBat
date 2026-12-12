@@ -12,6 +12,7 @@ import {
 	measureAddText,
 	deletePageObject,
 	editPageObjectText,
+	giveFormPageCopy,
 	inspectFormObjects,
 	inspectPageObjects,
 	movePageObject,
@@ -101,6 +102,7 @@ export class ObjectEditModal extends Modal {
 	private statusEl!: HTMLElement;
 	private breadcrumbEl!: HTMLElement;
 	private openFormButton!: HTMLButtonElement;
+	private pageCopyButton!: HTMLButtonElement;
 	private saveButton: HTMLButtonElement | null = null;
 	private toolsEl!: HTMLElement;
 	private drag: DragState | null = null;
@@ -186,6 +188,13 @@ export class ObjectEditModal extends Modal {
 		});
 		this.openFormButton.hidden = true;
 		this.openFormButton.onclick = () => void this.openSelectedForm();
+		this.pageCopyButton = body.createEl("button", {
+			text: translate("Give this page its own copy"),
+			cls: "pdfbat-button pdfbat-object-form-copy",
+			attr: { type: "button", "aria-label": translate("Give this page its own copy of the shared form") },
+		});
+		this.pageCopyButton.hidden = true;
+		this.pageCopyButton.onclick = () => void this.givePageCopy();
 
 		const nav = body.createDiv({ cls: "pdfbat-ink-nav" });
 		const previous = nav.createEl("button", {
@@ -320,11 +329,7 @@ export class ObjectEditModal extends Modal {
 				const pages = this.view.form.pages.join(", ") || String(this.page);
 				this.statusEl.setText(`${translate("Inside form")} /${this.view.form.name}. ${translate("Changes here apply on every page that paints this form:")} ${pages}.`);
 			} else if (this.view.objects.length === 0) {
-				this.statusEl.setText(translate("This page has no text, image or path objects in its content stream."));
-			} else if (this.view.pageGroup) {
-				this.statusEl.setText(
-					translate("Select an object. This page has a transparency group, so copy is refused and move or delete stays on this page."),
-				);
+				this.statusEl.setText(translate("This page has no text, image, path, form, inline image, shading, pattern or annotation objects in its content stream."));
 			} else {
 				this.statusEl.setText(
 					translate("Select an object on the page or in the list. Drag a corner to resize; drag the round handle to rotate. Arrow keys move it by 1 pt; hold Shift for 10 pt."),
@@ -345,22 +350,53 @@ export class ObjectEditModal extends Modal {
 
 	private renderBreadcrumb(): void {
 		this.breadcrumbEl.empty();
-		if (!this.formName) {
+		const path = this.view?.form?.path ?? [];
+		this.pageCopyButton.hidden = !(path.length > 0 && (this.view?.form?.pages.length ?? 0) > 1);
+		if (!this.formName || path.length === 0) {
 			this.breadcrumbEl.hidden = true;
 			return;
 		}
 		this.breadcrumbEl.hidden = false;
-		const back = this.breadcrumbEl.createEl("button", {
-			text: `${translate("Back to page")} ${this.page}`,
+		const page = this.breadcrumbEl.createEl("button", {
+			text: `${translate("Page")} ${this.page}`,
 			cls: "pdfbat-button",
 			attr: { type: "button", "aria-label": translate("Back to the page object list") },
 		});
-		back.onclick = () => {
+		page.onclick = () => {
 			this.formName = null;
 			this.selectedId = null;
 			void this.load();
 		};
-		this.breadcrumbEl.createSpan({ text: `${translate("Form")} /${this.formName}` });
+		for (let index = 0; index < path.length; index += 1) {
+			this.breadcrumbEl.createSpan({ text: " › ", cls: "pdfbat-object-breadcrumb-sep" });
+			const level = this.breadcrumbEl.createEl("button", {
+				text: `/${path[index]}`,
+				cls: "pdfbat-button pdfbat-object-breadcrumb-level",
+				attr: { type: "button", "aria-label": `${translate("Open form")} /${path.slice(0, index + 1).join("/")}` },
+			});
+			if (index === path.length - 1) level.addClass("mod-cta");
+			level.onclick = () => {
+				this.formName = path.slice(0, index + 1).join("/");
+				this.selectedId = null;
+				void this.load();
+			};
+		}
+	}
+
+	private async givePageCopy(): Promise<void> {
+		if (!this.formName) return;
+		try {
+			this.beginEdit();
+			const result = await giveFormPageCopy(this.bytes, this.page, this.formName);
+			this.bytes = result.bytes;
+			this.formName = result.formName;
+			this.selectedId = null;
+			await this.load();
+			this.statusEl.setText(translate("This page now has its own copy of the form. Other pages keep the shared form."));
+		} catch (error) {
+			this.undoStack.pop();
+			this.statusEl.setText(translate(error instanceof Error ? error.message : String(error)));
+		}
 	}
 
 	private renderList(): void {
@@ -398,7 +434,9 @@ export class ObjectEditModal extends Modal {
 				this.redraw();
 				if (object.formName) this.statusEl.setText(translate("This is a Form XObject. Open it to edit the objects inside."));
 				else if (object.blockedReason) this.statusEl.setText(translate(object.blockedReason));
-				else this.statusEl.setText(`${object.label}: ${translate("ready to move, delete or copy.")}`);
+				else if (object.copyBlockedReason) {
+					this.statusEl.setText(`${object.label}: ${translate("ready to move or delete.")} ${this.copyReason(object)}`);
+				} else this.statusEl.setText(`${object.label}: ${translate("ready to move, delete or copy.")}`);
 			};
 		}
 		const selected = this.selected();
@@ -427,6 +465,11 @@ export class ObjectEditModal extends Modal {
 		if (kind === "text") return "Text";
 		if (kind === "image") return "Image";
 		if (kind === "form") return "Form";
+		if (kind === "inline") return "Inline image";
+		if (kind === "shading") return "Shading";
+		if (kind === "pattern") return "Pattern";
+		if (kind === "annotation") return "Annotation";
+		if (kind === "other") return "Other object";
 		return "Path";
 	}
 
@@ -1039,13 +1082,14 @@ export class ObjectEditModal extends Modal {
 
 	private copyReason(object: PageObjectInfo): string {
 		const reasons: string[] = [];
-		if (object.clipped) reasons.push(translate("it is inside a clipping path"));
-		if (this.view?.pageGroup) reasons.push(translate("the page has a transparency group"));
 		const known = object.copyBlockedReason ?? "";
+		if (object.clipped) reasons.push(translate("its clipping path is not copied"));
 		if (known.includes("soft mask") || known.includes("blend mode")) {
 			reasons.push(translate("it uses a soft mask or blend mode"));
 		}
 		if (known.includes("named colour")) reasons.push(translate("it uses a named colour space"));
+		if (known.includes("annotation")) reasons.push(translate("an annotation appearance stream cannot be copied"));
+		if (known.includes("XObject")) reasons.push(translate("this XObject type cannot be copied"));
 		return `${translate("Cannot copy this object:")} ${reasons.join(", ")}.`;
 	}
 

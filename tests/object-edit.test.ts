@@ -13,9 +13,6 @@ import {
 	drawObject as Do,
 	popGraphicsState as Q,
 	pushGraphicsState as q,
-	rectangle,
-	clip,
-	endPath,
 	rgb,
 } from "pdf-lib";
 import {
@@ -25,6 +22,7 @@ import {
 	copyPageObjectAdapted,
 	deletePageObject,
 	editPageObjectText,
+	giveFormPageCopy,
 	inspectFormObjects,
 	inspectPageObjects,
 	movePageObject,
@@ -408,18 +406,50 @@ describe("page object editing", () => {
 		await expect(editPageObjectText(source, 1, move.id, "A".repeat(80))).rejects.toThrow(/10%/);
 	});
 
-	it("refuses an object inside a clip before changing it", async () => {
+	it("moves a clipped path while its clip stays fixed and proves the clipped pixels", async () => {
 		const doc = await PDFDocument.create();
-		const font = await doc.embedFont(StandardFonts.Helvetica);
-		const page = doc.addPage([612, 792]);
-		page.pushOperators(q(), rectangle(20, 20, 300, 300), clip(), endPath(), q());
-		page.drawText("CLIPPED", { x: 40, y: 200, size: 20, font });
-		page.pushOperators(Q(), Q());
+		const page = doc.addPage([300, 300]);
+		const content = "q 50 50 100 100 re W n 0.9 0.1 0.1 rg 60 60 40 60 re f Q\n";
+		const stream = Uint8Array.from(content, (character) => character.charCodeAt(0));
+		page.node.addContentStream(doc.context.register(PDFRawStream.of(doc.context.obj({ Length: stream.length }), stream)));
 		const source = await doc.save();
 		const view = await inspectPageObjects(source, 1);
 		const object = view.objects[0]!;
 		expect(object.clipped).toBe(true);
-		await expect(deletePageObject(source, 1, object.id)).rejects.toThrow(/clipping path/i);
+		const before = await render(source, 1);
+		const output = await movePageObject(source, 1, object.id, 25, 0);
+		const after = await render(output, 1);
+		const moved = (await inspectPageObjects(output, 1)).objects[0]!;
+		expect(moved.box.x).toBeCloseTo(object.box.x + 25, 1);
+		expect(moved.clipped).toBe(true);
+		// Crop 1: the old left edge is inside the fixed clip and the new left edge is not.
+		let beforeCrop = 0;
+		let afterCrop = 0;
+		for (let x = 62; x <= 80; x += 1) {
+			for (let y = 65; y <= 115; y += 1) {
+				const beforePixel = pixel(before, x, y, 300);
+				const afterPixel = pixel(after, x, y, 300);
+				if (beforePixel[0]! > 150 && beforePixel[1]! < 100) beforeCrop += 1;
+				if (afterPixel[0]! > 150 && afterPixel[1]! < 100) afterCrop += 1;
+			}
+		}
+		expect(beforeCrop).toBeGreaterThan(500);
+		expect(afterCrop).toBe(0);
+		// Crop 2: the moved object appears here, still inside the same clip.
+		beforeCrop = 0;
+		afterCrop = 0;
+		for (let x = 110; x <= 128; x += 1) {
+			for (let y = 65; y <= 115; y += 1) {
+				const beforePixel = pixel(before, x, y, 300);
+				const afterPixel = pixel(after, x, y, 300);
+				if (beforePixel[0]! > 150 && beforePixel[1]! < 100) beforeCrop += 1;
+				if (afterPixel[0]! > 150 && afterPixel[1]! < 100) afterCrop += 1;
+			}
+		}
+		expect(beforeCrop).toBe(0);
+		expect(afterCrop).toBeGreaterThan(500);
+		expect(pixel(after, 160, 100, 300)[0]!).toBeGreaterThan(240);
+		await expect(deletePageObject(source, 1, object.id)).resolves.toBeInstanceOf(Uint8Array);
 	});
 
 	it("lists a Form XObject, edits inside it and shows the change on every page", async () => {
@@ -802,6 +832,255 @@ describe("page object editing", () => {
 		expect((await textOf(output, 1)).replace(/\s+/g, " ")).toContain("GAM DELTA");
 		const raw = await pageContentBytes(output, 1);
 		expect(raw.map((entry) => Array.from(entry).map((byte) => String.fromCharCode(byte)).join("")).join("")).toContain(`/${f2} 18 Tf`);
+	});
+
+	it("walks three nested forms, shows every breadcrumb level and edits only the innermost form", async () => {
+		const doc = await PDFDocument.create();
+		const font = await doc.embedFont(StandardFonts.Helvetica);
+		const innerRef = doc.context.register(
+			PDFRawStream.of(
+				doc.context.obj({
+					Type: "XObject",
+					Subtype: "Form",
+					BBox: [0, 0, 200, 80],
+					Resources: doc.context.obj({ Font: doc.context.obj({ F1: font.ref }) }),
+				}),
+				Uint8Array.from("BT /F1 18 Tf 20 40 Td (INNER) Tj ET\n", (character) => character.charCodeAt(0)),
+			),
+		);
+		const middleRef = doc.context.register(
+			PDFRawStream.of(
+				doc.context.obj({
+					Type: "XObject",
+					Subtype: "Form",
+					BBox: [0, 0, 220, 100],
+					Matrix: [1, 0, 0, 1, 5, 5],
+					Resources: doc.context.obj({ XObject: doc.context.obj({ Inner: innerRef }) }),
+				}),
+				Uint8Array.from("/Inner Do\n", (character) => character.charCodeAt(0)),
+			),
+		);
+		const outerRef = doc.context.register(
+			PDFRawStream.of(
+				doc.context.obj({
+					Type: "XObject",
+					Subtype: "Form",
+					BBox: [0, 0, 240, 120],
+					Resources: doc.context.obj({ XObject: doc.context.obj({ Middle: middleRef }) }),
+				}),
+				Uint8Array.from("/Middle Do\n", (character) => character.charCodeAt(0)),
+			),
+		);
+		let outerName = "";
+		for (let index = 0; index < 2; index += 1) {
+			const page = doc.addPage([612, 792]);
+			const name = page.node.newXObject(index === 0 ? "Outer" : "OuterCopy", outerRef);
+			if (index === 0) outerName = name.toString().replace(/^\//, "");
+			page.pushOperators(q(), cm(1, 0, 0, 1, 100, 50), Do(name), Q());
+		}
+		const source = await doc.save();
+		const pageStreams = [await pageContentBytes(source, 1), await pageContentBytes(source, 2)];
+		const pageView = await inspectPageObjects(source, 1);
+		expect(pageView.blocked).toBeUndefined();
+		expect(pageView.objects[0]!.formPath).toEqual([outerName]);
+		const outer = await inspectFormObjects(source, 1, outerName);
+		expect(outer.form?.path).toEqual([outerName]);
+		expect(outer.form?.pages).toEqual([1, 2]);
+		const middleRow = outer.objects.find((object) => object.kind === "form")!;
+		expect(middleRow.formPath).toEqual([outerName, "Middle"]);
+		const middle = await inspectFormObjects(source, 1, middleRow.formName!);
+		expect(middle.form?.pages).toEqual([1, 2]);
+		const innerRow = middle.objects.find((object) => object.kind === "form")!;
+		const inner = await inspectFormObjects(source, 1, innerRow.formName!);
+		expect(inner.form?.path).toEqual([outerName, "Middle", "Inner"]);
+		const text = inner.objects.find((object) => object.kind === "text")!;
+		const edited = await editPageObjectText(source, 1, text.id, "INNER.", inner.form!.name);
+		expect(await pageContentBytes(edited, 1)).toEqual(pageStreams[0]);
+		expect(await pageContentBytes(edited, 2)).toEqual(pageStreams[1]);
+		expect(await textOf(edited, 1)).toContain("INNER.");
+		expect(await textOf(edited, 2)).toContain("INNER.");
+		expect((await inspectFormObjects(edited, 2, inner.form!.name)).form?.pages).toEqual([1, 2]);
+	});
+
+	it("refuses a self-referencing form by name instead of hanging", async () => {
+		const doc = await PDFDocument.create();
+		const dict = doc.context.obj({ Type: "XObject", Subtype: "Form", BBox: [0, 0, 100, 100] });
+		const content = Uint8Array.from("/Loop Do\n", (character) => character.charCodeAt(0));
+		const ref = doc.context.register(PDFRawStream.of(dict, content));
+		dict.set(PDFName.of("Resources"), doc.context.obj({ XObject: doc.context.obj({ Loop: ref }) }));
+		const page = doc.addPage([200, 200]);
+		const name = page.node.newXObject("Loop", ref).toString().replace(/^\//, "");
+		page.pushOperators(q(), Do(PDFName.of(name)), Q());
+		const source = await doc.save();
+		const view = await inspectFormObjects(source, 1, name);
+		expect(view.objects[0]!.formName).toBe(`${name}/Loop`);
+		await expect(inspectFormObjects(source, 1, `${name}/Loop`)).rejects.toThrow(/itself|cyclic/i);
+	});
+
+	it("copies and moves a transparency-group form without breaking the group", async () => {
+		const doc = await PDFDocument.create();
+		const content = "0 0.7 0.2 rg 20 20 80 60 re f\n";
+		const formRef = doc.context.register(
+			PDFRawStream.of(
+				doc.context.obj({
+					Type: "XObject",
+					Subtype: "Form",
+					BBox: [0, 0, 120, 100],
+					Group: doc.context.obj({ S: "Transparency", CS: "DeviceRGB" }),
+				}),
+				Uint8Array.from(content, (character) => character.charCodeAt(0)),
+			),
+		);
+		const page = doc.addPage([300, 300]);
+		const name = page.node.newXObject("Grouped", formRef).toString().replace(/^\//, "");
+		page.pushOperators(q(), cm(1, 0, 0, 1, 100, 100), Do(PDFName.of(name)), Q());
+		doc.addPage([300, 300]);
+		const source = await doc.save();
+		const row = (await inspectPageObjects(source, 1)).objects[0]!;
+		expect(row.group).toBe(true);
+		expect(row.copyBlockedReason).toBeUndefined();
+		const moved = await movePageObject(source, 1, row.id, 40, 20);
+		const movedRow = (await inspectPageObjects(moved, 1)).objects[0]!;
+		expect(movedRow.group).toBe(true);
+		expect(movedRow.box.x).toBeCloseTo(row.box.x + 40, 1);
+		const copied = await copyPageObject(source, 1, row.id, source, 2);
+		const copyRow = (await inspectPageObjects(copied, 2)).objects[0]!;
+		expect(copyRow.kind).toBe("form");
+		expect(copyRow.group).toBe(true);
+		const pixels = await render(copied, 2);
+		expect(pixel(pixels, 150, 150, 300)[1]!).toBeGreaterThan(120);
+	});
+
+	it("lists inline images, shadings, patterns and annotation appearances with move and delete", async () => {
+		const doc = await PDFDocument.create();
+		const page = doc.addPage([300, 300]);
+		const shading = doc.context.register(
+			doc.context.obj({
+				ShadingType: 2,
+				ColorSpace: "DeviceRGB",
+				Coords: [20, 20, 120, 120],
+				Function: doc.context.obj({ FunctionType: 2, Domain: [0, 1], C0: [1, 0, 0], C1: [0, 0, 1], N: 1 }),
+			}),
+		);
+		const pattern = doc.context.register(
+			PDFRawStream.of(
+				doc.context.obj({
+					Type: "Pattern",
+					PatternType: 1,
+					PaintType: 1,
+					TilingType: 1,
+					BBox: [0, 0, 10, 10],
+					XStep: 10,
+					YStep: 10,
+					Resources: doc.context.obj({}),
+				}),
+				Uint8Array.from("0 0 1 rg 0 0 10 10 re f\n", (character) => character.charCodeAt(0)),
+			),
+		);
+		const appearance = doc.context.register(
+			PDFRawStream.of(
+				doc.context.obj({ Type: "XObject", Subtype: "Form", BBox: [0, 0, 60, 40], Resources: doc.context.obj({}) }),
+				Uint8Array.from("0 0 1 rg 0 0 60 40 re f\n", (character) => character.charCodeAt(0)),
+			),
+		);
+		const annot = doc.context.register(
+			doc.context.obj({ Type: "Annot", Subtype: "Square", Rect: [200, 200, 260, 240], AP: doc.context.obj({ N: appearance }) }),
+		);
+		page.node.set(PDFName.of("Resources"), doc.context.obj({
+			Shading: doc.context.obj({ Sh1: shading }),
+			Pattern: doc.context.obj({ P1: pattern }),
+		}));
+		page.node.set(PDFName.of("Annots"), doc.context.obj([annot]));
+		const binary = String.fromCharCode(255, 0, 0, 255, 0, 0, 255, 0, 0, 255, 0, 0);
+		const content = `q 20 0 0 20 20 20 cm BI /W 2 /H 2 /CS /RGB /BPC 8 ID${binary} EI Q\nq /Sh1 sh Q\nq /Pattern cs /P1 scn 40 40 40 40 re f Q\n`;
+		const stream = Uint8Array.from(content, (character) => character.charCodeAt(0));
+		page.node.addContentStream(doc.context.register(PDFRawStream.of(doc.context.obj({ Length: stream.length }), stream)));
+		const source = await doc.save();
+		const view = await inspectPageObjects(source, 1);
+		expect(view.blocked).toBeUndefined();
+		expect(view.objects.map((object) => object.kind)).toEqual(expect.arrayContaining(["inline", "shading", "pattern", "annotation"]));
+		const inline = view.objects.find((object) => object.kind === "inline")!;
+		const shadingRow = view.objects.find((object) => object.kind === "shading")!;
+		const patternRow = view.objects.find((object) => object.kind === "pattern")!;
+		const annotation = view.objects.find((object) => object.kind === "annotation")!;
+		for (const object of [inline, shadingRow, patternRow, annotation]) {
+			expect(object.box.width).toBeGreaterThan(0);
+			expect(object.box.height).toBeGreaterThan(0);
+		}
+		const movedInline = await movePageObject(source, 1, inline.id, 15, 0);
+		const inlineRow = (await inspectPageObjects(movedInline, 1)).objects.find((object) => object.kind === "inline")!;
+		expect(inlineRow.box.x).toBeCloseTo(inline.box.x + 15, 1);
+		const movedShading = await movePageObject(source, 1, shadingRow.id, 10, 0);
+		const shadingAfter = (await inspectPageObjects(movedShading, 1)).objects.find((object) => object.kind === "shading")!;
+		expect(shadingAfter.box.x).toBeCloseTo(shadingRow.box.x + 10, 1);
+		const movedAnnotation = await movePageObject(source, 1, annotation.id, 20, 10);
+		const annotationAfter = (await inspectPageObjects(movedAnnotation, 1)).objects.find((object) => object.kind === "annotation")!;
+		expect(annotationAfter.box.x).toBeCloseTo(annotation.box.x + 20, 1);
+		const movedPattern = await movePageObject(source, 1, patternRow.id, 12, 5);
+		const patternAfter = (await inspectPageObjects(movedPattern, 1)).objects.find((object) => object.kind === "pattern")!;
+		expect(patternAfter.box.x).toBeCloseTo(patternRow.box.x + 12, 1);
+		const deletedPattern = await deletePageObject(source, 1, patternRow.id);
+		expect((await inspectPageObjects(deletedPattern, 1)).objects.some((object) => object.kind === "pattern")).toBe(false);
+		const deletedAnnotation = await deletePageObject(source, 1, annotation.id);
+		expect((await inspectPageObjects(deletedAnnotation, 1)).objects.some((object) => object.kind === "annotation")).toBe(false);
+	});
+
+	it("gives one page its own copy of a shared form and leaves the other page bytes alone", async () => {
+		const doc = await PDFDocument.create();
+		const font = await doc.embedFont(StandardFonts.Helvetica);
+		const formRef = doc.context.register(
+			PDFRawStream.of(
+				doc.context.obj({
+					Type: "XObject",
+					Subtype: "Form",
+					BBox: [0, 0, 200, 80],
+					Resources: doc.context.obj({ Font: doc.context.obj({ F1: font.ref }) }),
+				}),
+				Uint8Array.from("BT /F1 18 Tf 20 40 Td (SHARED) Tj ET\n", (character) => character.charCodeAt(0)),
+			),
+		);
+		let sharedName = "";
+		for (let index = 0; index < 2; index += 1) {
+			const page = doc.addPage([612, 792]);
+			const name = page.node.newXObject(index === 0 ? "Shared" : "SharedB", formRef);
+			if (index === 0) sharedName = name.toString().replace(/^\//, "");
+			page.pushOperators(q(), cm(1, 0, 0, 1, 100, 50), Do(name), Q());
+		}
+		const source = await doc.save();
+		const page2Before = await pageContentBytes(source, 2);
+		const page2FormName = await (async () => {
+			const loaded = await PDFDocument.load(source);
+			const resources = loaded.getPage(1).node.Resources()!;
+			const xobjects = resources.lookup(PDFName.of("XObject")) as PDFDict;
+			return xobjects.entries()[0]![0].asString().replace(/^\//, "");
+		})();
+		const originalBefore = await (async () => {
+			const loaded = await PDFDocument.load(source);
+			const resources = loaded.getPage(1).node.Resources()!;
+			const xobjects = resources.lookup(PDFName.of("XObject")) as PDFDict;
+			const stream = loaded.context.lookup(xobjects.entries()[0]![1]) as PDFStream;
+			return new Uint8Array(stream.getContents());
+		})();
+		const result = await giveFormPageCopy(source, 1, sharedName);
+		expect(result.formName).not.toBe(sharedName);
+		expect(result.pages).toEqual([1]);
+		expect(await pageContentBytes(result.bytes, 2)).toEqual(page2Before);
+		const originalAfter = await (async () => {
+			const loaded = await PDFDocument.load(result.bytes);
+			const resources = loaded.getPage(1).node.Resources()!;
+			const xobjects = resources.lookup(PDFName.of("XObject")) as PDFDict;
+			const stream = loaded.context.lookup(xobjects.entries()[0]![1]) as PDFStream;
+			return new Uint8Array(stream.getContents());
+		})();
+		expect(originalAfter).toEqual(originalBefore);
+		const privateForm = await inspectFormObjects(result.bytes, 1, result.formName);
+		expect(privateForm.form?.pages).toEqual([1]);
+		expect((await inspectFormObjects(result.bytes, 2, page2FormName)).form?.pages).toEqual([2]);
+		const text = privateForm.objects.find((object) => object.kind === "text")!;
+		const edited = await editPageObjectText(result.bytes, 1, text.id, "PRIVATE", result.formName);
+		expect(await textOf(edited, 1)).toContain("PRIVATE");
+		expect(await textOf(edited, 2)).toContain("SHARED");
+		expect(await pageContentBytes(edited, 2)).toEqual(page2Before);
 	});
 
 	it("refuses an ambiguous run mapping and a Type0 font by name", async () => {

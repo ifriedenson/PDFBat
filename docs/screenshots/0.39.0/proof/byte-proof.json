@@ -1,0 +1,99 @@
+{
+  "version": "0.39.0",
+  "source": "tests/object-proof-039.test.ts",
+  "nestedForms": {
+    "depth": 3,
+    "path": [
+      "Outer",
+      "Middle",
+      "Inner"
+    ],
+    "pagesReached": [
+      1,
+      2
+    ],
+    "pageStreamSha256Before": [
+      "1f1938c5109c9643e32274bcdee575c3a1eaaf13a84bfae2a00bde912aad9de3",
+      "c7c1d56805bc42071afc000b6b1f59ad53c7f286a9ae57d0e1a1a055198d2b2a"
+    ],
+    "pageStreamSha256After": [
+      "1f1938c5109c9643e32274bcdee575c3a1eaaf13a84bfae2a00bde912aad9de3",
+      "c7c1d56805bc42071afc000b6b1f59ad53c7f286a9ae57d0e1a1a055198d2b2a"
+    ],
+    "pageStreamsIdentical": true,
+    "textOnPage1": "INNER.",
+    "textOnPage2": "INNER.",
+    "files": {
+      "before": {
+        "name": "nested-forms-before.pdf",
+        "bytes": 1469,
+        "sha256": "daf1c2e0a76e321671ca65ff62d86b6cf49cab506e8ab345f063f02149ad4a56"
+      },
+      "after": {
+        "name": "nested-forms-after.pdf",
+        "bytes": 1477,
+        "sha256": "8951c6382a728da05dbc337eefa95f78458f736e9666387638ee1ee7464cca1e"
+      }
+    }
+  },
+  "clippedPath": {
+    "clip": [
+      50,
+      50,
+      150,
+      150
+    ],
+    "objectXBefore": 60,
+    "objectXAfter": 85,
+    "crop": {
+      "left": 62,
+      "bottom": 65,
+      "right": 80,
+      "top": 115
+    },
+    "redPixelsBefore": 969,
+    "redPixelsAfter": 0,
+    "movedCrop": {
+      "left": 110,
+      "bottom": 65,
+      "right": 128,
+      "top": 115
+    },
+    "movedRedPixelsBefore": 0,
+    "movedRedPixelsAfter": 765,
+    "files": {
+      "before": {
+        "name": "clipped-before.pdf",
+        "bytes": 726,
+        "sha256": "1973e20d125c8b9799e31c0d46d700014f8206821bad6c738cbbbbe5d822a062"
+      },
+      "after": {
+        "name": "clipped-after.pdf",
+        "bytes": 748,
+        "sha256": "8750053bf683de3b45268fec54ecf8d9d637d56b8acc9543633b059ef0ce6336"
+      }
+    }
+  },
+  "perPageCopy": {
+    "sharedName": "Shared-7098480789",
+    "privateName": "PdfBatPageCopy1",
+    "page2StreamSha256Before": "d0814a781d44a85c287cc52ff55b64742960f8d22bb1cde4bc59e48d78cdb8d9",
+    "page2StreamSha256After": "d0814a781d44a85c287cc52ff55b64742960f8d22bb1cde4bc59e48d78cdb8d9",
+    "sharedFormSha256Before": "b0fb952f1ce5af50cee046b7aaf29a3821b07f8756741cb3174833405fc7d718",
+    "sharedFormSha256After": "b0fb952f1ce5af50cee046b7aaf29a3821b07f8756741cb3174833405fc7d718",
+    "page1Text": "PRIVATE",
+    "page2Text": "SHARED",
+    "files": {
+      "before": {
+        "name": "page-copy-before.pdf",
+        "bytes": 1140,
+        "sha256": "cf6e4ca2525d7b04d35be06647e0b1c0068ec2768580f0242c84235b622c3f87"
+      },
+      "after": {
+        "name": "page-copy-after.pdf",
+        "bytes": 1335,
+        "sha256": "a865016d288ddf56e617c54f573081e5efe01ee3ffe2c78ed855078e75ca4cff"
+      }
+    }
+  }
+}

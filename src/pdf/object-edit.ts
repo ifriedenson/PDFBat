@@ -33,7 +33,7 @@ import {
 	tokenize,
 } from "./redact";
 
-export type PageObjectKind = "text" | "image" | "path" | "form";
+export type PageObjectKind = "text" | "image" | "path" | "form" | "inline" | "shading" | "pattern" | "annotation" | "other";
 
 export interface PageObjectBox {
 	x: number;
@@ -78,6 +78,12 @@ export interface PageObjectInfo {
 	corners: Array<{ x: number; y: number }>;
 	/** Set when this row is a Form XObject that can be opened. */
 	formName?: string;
+	/** Full form path from the page, one name per level. */
+	formPath?: string[];
+	/** True when the form is a transparency group. */
+	group?: boolean;
+	/** Pattern resource that paints this row, when it has one. */
+	patternName?: string;
 	/** Base font names used by a text object, in show order and without duplicates. */
 	fonts?: string[];
 	/** Every show run with the base font that paints it. */
@@ -92,7 +98,7 @@ export interface PageObjectView {
 	/** True when the page carries a transparency group. */
 	pageGroup: boolean;
 	/** Set when the view shows the inside of a Form XObject. */
-	form?: { name: string; pages: number[] };
+	form?: { name: string; path: string[]; pages: number[] };
 }
 
 interface Matrix {
@@ -130,8 +136,20 @@ interface RawObject {
 	namedColour: boolean;
 	corners?: Array<{ x: number; y: number }>;
 	formName?: string;
+	formPath?: string[];
+	group?: boolean;
+	patternName?: string;
+	annotation?: AnnotationTarget;
 	fonts?: string[];
 	textRuns?: Array<{ font: string; text: string }>;
+}
+
+interface AnnotationTarget {
+	index: number;
+	ref: PDFRef | null;
+	dict: PDFDict;
+	subtype: string;
+	label: string;
 }
 
 const IDENTITY: Matrix = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
@@ -394,6 +412,32 @@ function formBox(doc: PDFDocument, dict: PDFDict): Box {
 	};
 }
 
+function shadingBox(doc: PDFDocument, value: unknown, ctm: Matrix, fallback: Box): Box {
+	const dict = asDict(doc, value);
+	const type = dict?.get(PDFName.of("ShadingType"));
+	const shadingType = type instanceof PDFNumber ? type.asNumber() : 0;
+	const array = dict ? asArray(doc, dict.get(PDFName.of("Coords"))) : null;
+	if (array && (shadingType === 2 || shadingType === 3) && array.size() >= 4) {
+		const values = array.asArray().map((entry) => (entry instanceof PDFNumber ? entry.asNumber() : 0));
+		const points: Array<{ x: number; y: number }> = [];
+		for (let index = 0; index + 1 < values.length; index += 2) points.push(point(ctm, values[index], values[index + 1]));
+		if (points.length > 0) return boxFromPoints(points);
+	}
+	if (shadingType === 1) {
+		const domain = dict ? asArray(doc, dict.get(PDFName.of("Domain"))) : null;
+		if (domain && domain.size() >= 4) {
+			const values = domain.asArray().map((entry) => (entry instanceof PDFNumber ? entry.asNumber() : 0));
+			return boxFromPoints([
+				point(ctm, values[0], values[2]),
+				point(ctm, values[1], values[2]),
+				point(ctm, values[1], values[3]),
+				point(ctm, values[0], values[3]),
+			]);
+		}
+	}
+	return fallback;
+}
+
 function fontsInText(doc: PDFDocument, resources: PDFDict | undefined, raw: string): string[] {
 	const fonts = resources ? asDict(doc, resources.get(PDFName.of("Font"))) : null;
 	const seen = new Set<string>();
@@ -428,24 +472,198 @@ function cornersOf(box: Box, matrix: Matrix): Array<{ x: number; y: number }> {
 
 interface FormContext {
 	name: string;
+	/** Every form name from the page to the form being shown. */
+	path: string[];
 	ref: PDFRef;
 	dict: PDFDict;
 	bytes: Uint8Array;
 	resources: PDFDict | undefined;
 	matrix: Matrix;
+	/** Page-space matrix at the call to this form, before its own Matrix. */
 	pageCtm: Matrix;
+	group: boolean;
 }
 
-function findFormCall(
+interface FormCall {
+	entry: { dict: PDFDict; ref: PDFRef | null };
+	ctm: Matrix;
+}
+
+function findFormInContent(
 	doc: PDFDocument,
-	pageIndex: number,
+	bytes: Uint8Array,
+	resources: PDFDict | undefined,
+	baseCtm: Matrix,
 	name: string,
 	targetRef?: PDFRef,
-): { entry: { dict: PDFDict; ref: PDFRef | null }; ctm: Matrix } | null {
-	const resources = doc.getPage(pageIndex).node.Resources();
-	const slots = contentSlots(doc, pageIndex);
-	let ctm = IDENTITY;
+): FormCall | null {
+	let ctm = baseCtm;
 	const stack: Matrix[] = [];
+	let operands: Token[] = [];
+	for (const token of tokenize(bytesToLatin1(bytes))) {
+		if (token.kind !== "operator") {
+			if (token.kind !== "space" && token.kind !== "comment") operands.push(token);
+			continue;
+		}
+		const values = numbers(operands);
+		if (token.raw === "q") stack.push(ctm);
+		else if (token.raw === "Q") ctm = stack.pop() ?? ctm;
+		else if (token.raw === "cm" && values.length >= 6) {
+			ctm = multiply(ctm, { a: values[0], b: values[1], c: values[2], d: values[3], e: values[4], f: values[5] });
+		} else if (token.raw === "Do") {
+			const called = nameToken(operands);
+			const entry = called ? resolveXObjectEntry(doc, resources, called) : null;
+			if (!entry || entry.dict.get(PDFName.of("Subtype"))?.toString() !== "/Form") {
+				operands = [];
+				continue;
+			}
+			if (called === name || (targetRef && entry.ref?.toString() === targetRef.toString())) return { entry, ctm };
+		}
+		operands = [];
+	}
+	return null;
+}
+
+interface ResolvedFormPath {
+	levels: FormCall[];
+	refs: PDFRef[];
+}
+
+function formResourcesFor(doc: PDFDocument, entry: { dict: PDFDict }, inherited: PDFDict | undefined): PDFDict | undefined {
+	return asDict(doc, entry.dict.get(PDFName.of("Resources"))) ?? inherited;
+}
+
+function resolvePathOnPage(doc: PDFDocument, pageIndex: number, path: string[]): ResolvedFormPath | null {
+	const page = doc.getPage(pageIndex);
+	const pageResources = page.node.Resources();
+	const slots = contentSlots(doc, pageIndex);
+	let first: FormCall | null = null;
+	for (const slot of slots) {
+		first = findFormInContent(doc, slot.bytes, pageResources, IDENTITY, path[0] ?? "");
+		if (first) break;
+	}
+	if (!first || !first.entry.ref) return null;
+	const levels = [first];
+	const refs = [first.entry.ref];
+	let parent = first;
+	let resources = formResourcesFor(doc, parent.entry, pageResources);
+	for (let level = 1; level < path.length; level += 1) {
+		const parentRef = parent.entry.ref;
+		if (!parentRef) return null;
+		const stream = doc.context.lookup(parentRef);
+		if (!(stream instanceof PDFStream)) throw new PdfOpError(`Form /${path.slice(0, level).join("/")} has no readable content stream.`);
+		const base = multiply(parent.ctm, matrixFrom(doc, parent.entry.dict.get(PDFName.of("Matrix"))));
+		const child = findFormInContent(doc, decodeStream(stream), resources, base, path[level] ?? "");
+		if (!child || !child.entry.ref) return null;
+		if (refs.some((ref) => ref.toString() === child.entry.ref!.toString())) {
+			throw new PdfOpError(`Form /${path.slice(0, level + 1).join("/")} calls itself or a cyclic form tree. PDFBat stopped before reading it, so nothing was written.`);
+		}
+		levels.push(child);
+		refs.push(child.entry.ref);
+		parent = child;
+		resources = formResourcesFor(doc, child.entry, resources);
+	}
+	return { levels, refs };
+}
+
+function resolveRefsOnPage(doc: PDFDocument, pageIndex: number, refs: PDFRef[]): ResolvedFormPath | null {
+	const page = doc.getPage(pageIndex);
+	const pageResources = page.node.Resources();
+	let first: FormCall | null = null;
+	for (const slot of contentSlots(doc, pageIndex)) {
+		first = findFormInContent(doc, slot.bytes, pageResources, IDENTITY, "", refs[0]);
+		if (first) break;
+	}
+	if (!first) return null;
+	const levels = [first];
+	let parent = first;
+	let resources = formResourcesFor(doc, parent.entry, pageResources);
+	for (let level = 1; level < refs.length; level += 1) {
+		const parentRef = parent.entry.ref;
+		if (!parentRef) return null;
+		const stream = doc.context.lookup(parentRef);
+		if (!(stream instanceof PDFStream)) return null;
+		const base = multiply(parent.ctm, matrixFrom(doc, parent.entry.dict.get(PDFName.of("Matrix"))));
+		const child = findFormInContent(doc, decodeStream(stream), resources, base, "", refs[level]);
+		if (!child) return null;
+		levels.push(child);
+		parent = child;
+		resources = formResourcesFor(doc, child.entry, resources);
+	}
+	return { levels, refs };
+}
+
+function formContext(doc: PDFDocument, pageNumber: number, name: string): FormContext {
+	const path = name.split("/").filter(Boolean);
+	if (path.length === 0) throw new PdfOpError("The form path is empty. Refresh the object list.");
+	let resolved = resolvePathOnPage(doc, pageNumber - 1, path);
+	if (!resolved) {
+		let elsewhere: ResolvedFormPath | null = null;
+		for (let pageIndex = 0; pageIndex < doc.getPageCount() && !elsewhere; pageIndex += 1) {
+			if (pageIndex !== pageNumber - 1) elsewhere = resolvePathOnPage(doc, pageIndex, path);
+		}
+		if (elsewhere) resolved = resolveRefsOnPage(doc, pageNumber - 1, elsewhere.refs);
+	}
+	if (!resolved) {
+		throw new PdfOpError(`Form /${name} is not painted on page ${pageNumber}. Refresh the object list.`);
+	}
+	const final = resolved.levels[resolved.levels.length - 1];
+	if (!final.entry.ref) throw new PdfOpError(`Form /${name} has no object reference. PDFBat cannot edit it safely.`);
+	const stream = doc.context.lookup(final.entry.ref);
+	if (!(stream instanceof PDFStream)) throw new PdfOpError(`Form /${name} has no readable content stream.`);
+	const resources = formResourcesFor(doc, final.entry, doc.getPage(pageNumber - 1).node.Resources());
+	return {
+		name: path.join("/"),
+		path,
+		ref: final.entry.ref,
+		dict: final.entry.dict,
+		bytes: decodeStream(stream),
+		resources,
+		matrix: matrixFrom(doc, final.entry.dict.get(PDFName.of("Matrix"))),
+		pageCtm: final.ctm,
+		group: Boolean(final.entry.dict.get(PDFName.of("Group"))),
+	};
+}
+
+export interface FormPageCopy {
+	bytes: Uint8Array;
+	/** Full path of the page's own copy, ready for inspectFormObjects. */
+	formName: string;
+	pages: number[];
+}
+
+/** Give one page a private copy of the top Form XObject that reaches a nested form. */
+export async function giveFormPageCopy(
+	bytes: Uint8Array,
+	pageNumber: number,
+	formName: string,
+): Promise<FormPageCopy> {
+	const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+	if (pageNumber < 1 || pageNumber > doc.getPageCount()) {
+		throw new PdfOpError(`Page ${pageNumber} does not exist; this PDF has ${doc.getPageCount()} pages.`);
+	}
+	const context = formContext(doc, pageNumber, formName);
+	const topName = context.path[0] ?? "";
+	const top = resolvePathOnPage(doc, pageNumber - 1, [topName]);
+	if (!top || !top.levels[0]?.entry.ref) {
+		throw new PdfOpError(`Form /${topName} is not painted on page ${pageNumber}. Refresh the object list.`);
+	}
+	const topRef = top.levels[0].entry.ref;
+	const pages = formPages(doc, topRef);
+	if (pages.length < 2) {
+		throw new PdfOpError(`Form /${topName} is already used only on page ${pageNumber}. PDFBat did not make a copy.`);
+	}
+	const cloned = cloneValue(doc, doc, topRef, new Map()) as PDFRef;
+	const page = doc.getPage(pageNumber - 1);
+	const resources = page.node.Resources() ?? doc.context.obj({});
+	page.node.set(PDFName.of("Resources"), resources);
+	const xobjects = asDict(doc, resources.get(PDFName.of("XObject"))) ?? doc.context.obj({});
+	resources.set(PDFName.of("XObject"), xobjects);
+	const newName = uniqueResourceName(xobjects, "PdfBatPageCopy");
+	xobjects.set(PDFName.of(newName), cloned);
+
+	const slots = contentSlots(doc, pageNumber - 1);
+	let replaced = 0;
 	for (const slot of slots) {
 		const tokens = tokenize(bytesToLatin1(slot.bytes));
 		let operands: Token[] = [];
@@ -454,73 +672,125 @@ function findFormCall(
 				if (token.kind !== "space" && token.kind !== "comment") operands.push(token);
 				continue;
 			}
-			const values = numbers(operands);
-			if (token.raw === "q") stack.push(ctm);
-			else if (token.raw === "Q") ctm = stack.pop() ?? ctm;
-			else if (token.raw === "cm" && values.length >= 6) {
-				ctm = multiply(ctm, { a: values[0], b: values[1], c: values[2], d: values[3], e: values[4], f: values[5] });
-			} else if (token.raw === "Do") {
-				const called = nameToken(operands);
-				if (!called || (called !== name && !targetRef)) continue;
-				const entry = resolveXObjectEntry(doc, resources, called);
-				if (!entry || entry.dict.get(PDFName.of("Subtype"))?.toString() !== "/Form") continue;
-				if (called === name || (targetRef && entry.ref?.toString() === targetRef.toString())) return { entry, ctm };
+			if (token.raw === "Do") {
+				const name = operands.find((entry) => entry.kind === "name");
+				const original = name ? name.raw.replace(/^\//, "") : "";
+				const entry = resolveXObjectEntry(doc, page.node.Resources(), original);
+				if (name && entry?.ref?.toString() === topRef.toString()) {
+					name.raw = `/${newName}`;
+					replaced += 1;
+				}
 			}
 			operands = [];
 		}
+		if (replaced > 0) {
+			const next = latin1ToBytes(tokens.map((token) => token.raw).join(""));
+			doc.context.assign(slot.ref, PDFRawStream.of(cleanedDictFrom(slot, next.length), next));
+		}
 	}
-	return null;
+	if (replaced === 0) {
+		throw new PdfOpError(`Form /${topName} is not painted on page ${pageNumber}. PDFBat did not make a copy.`);
+	}
+	const saved = await doc.save({ useObjectStreams: true, updateFieldAppearances: false });
+	return {
+		bytes: saved,
+		formName: [newName, ...context.path.slice(1)].join("/"),
+		pages: [pageNumber],
+	};
 }
 
-function formContext(doc: PDFDocument, pageNumber: number, name: string): FormContext {
-	let found = findFormCall(doc, pageNumber - 1, name);
-	if (!found) {
-		let ref: PDFRef | undefined;
-		for (let pageIndex = 0; pageIndex < doc.getPageCount() && !ref; pageIndex++) ref = findFormCall(doc, pageIndex, name)?.entry.ref ?? undefined;
-		if (ref) found = findFormCall(doc, pageNumber - 1, name, ref);
+function contentReachesForm(
+	doc: PDFDocument,
+	bytes: Uint8Array,
+	resources: PDFDict | undefined,
+	target: PDFRef,
+	seen: Set<string>,
+): boolean {
+	let operands: Token[] = [];
+	for (const token of tokenize(bytesToLatin1(bytes))) {
+		if (token.kind !== "operator") {
+			if (token.kind !== "space" && token.kind !== "comment") operands.push(token);
+			continue;
+		}
+		if (token.raw === "Do") {
+			const name = nameToken(operands);
+			const entry = name ? resolveXObjectEntry(doc, resources, name) : null;
+			if (entry?.dict.get(PDFName.of("Subtype"))?.toString() === "/Form") {
+				if (entry.ref?.toString() === target.toString()) return true;
+				if (entry.ref) {
+					const key = entry.ref.toString();
+					if (!seen.has(key)) {
+						seen.add(key);
+						const stream = doc.context.lookup(entry.ref);
+						if (stream instanceof PDFStream) {
+							const nested = formResourcesFor(doc, entry, resources);
+							if (contentReachesForm(doc, decodeStream(stream), nested, target, seen)) return true;
+						}
+					}
+				}
+			}
+		}
+		operands = [];
 	}
-	if (!found || !found.entry.ref) {
-		throw new PdfOpError(`Form /${name} is not painted on page ${pageNumber}. Refresh the object list.`);
-	}
-	const stream = doc.context.lookup(found.entry.ref);
-	if (!(stream instanceof PDFStream)) throw new PdfOpError(`Form /${name} has no readable content stream.`);
-	const resources = asDict(doc, found.entry.dict.get(PDFName.of("Resources"))) ?? doc.getPage(pageNumber - 1).node.Resources();
-	return {
-		name,
-		ref: found.entry.ref,
-		dict: found.entry.dict,
-		bytes: decodeStream(stream),
-		resources,
-		matrix: matrixFrom(doc, found.entry.dict.get(PDFName.of("Matrix"))),
-		pageCtm: found.ctm,
-	};
+	return false;
 }
 
 function formPages(doc: PDFDocument, ref: PDFRef): number[] {
 	const pages: number[] = [];
-	for (let pageIndex = 0; pageIndex < doc.getPageCount(); pageIndex++) {
+	for (let pageIndex = 0; pageIndex < doc.getPageCount(); pageIndex += 1) {
 		const resources = doc.getPage(pageIndex).node.Resources();
-		const xobjects = resources ? asDict(doc, resources.get(PDFName.of("XObject"))) : null;
-		if (!xobjects) continue;
-		const names = new Set<string>();
-		for (const [key, value] of xobjects.entries()) {
-			if (value instanceof PDFRef && value.toString() === ref.toString()) names.add(key.toString().replace(/^\//, ""));
+		const seen = new Set<string>();
+		if (contentSlots(doc, pageIndex).some((slot) => contentReachesForm(doc, slot.bytes, resources, ref, seen))) {
+			pages.push(pageIndex + 1);
 		}
-		let painted = false;
-		for (const slot of contentSlots(doc, pageIndex)) {
-			let operands: Token[] = [];
-			for (const token of tokenize(bytesToLatin1(slot.bytes))) {
-				if (token.kind !== "operator") {
-					if (token.kind !== "space" && token.kind !== "comment") operands.push(token);
-					continue;
-				}
-				if (token.raw === "Do" && names.has(nameToken(operands) ?? "")) painted = true;
-				operands = [];
-			}
-		}
-		if (painted) pages.push(pageIndex + 1);
 	}
 	return pages;
+}
+
+function pageAnnotations(doc: PDFDocument, pageIndex: number): RawObject[] {
+	const page = doc.getPage(pageIndex);
+	const list = asArray(doc, page.node.get(PDFName.of("Annots")));
+	if (!list) return [];
+	const objects: RawObject[] = [];
+	for (let index = 0; index < list.size(); index += 1) {
+		const value = list.get(index);
+		const dict = asDict(doc, value);
+		if (!dict) continue;
+		const subtype = dict.get(PDFName.of("Subtype"))?.toString().replace(/^\//, "") ?? "Annotation";
+		const fieldName = dict.get(PDFName.of("T"));
+		const name = fieldName instanceof PDFString ? fieldName.decodeText() : "";
+		const rect = asArray(doc, dict.get(PDFName.of("Rect")));
+		const values = rect?.asArray().map((entry) => (entry instanceof PDFNumber ? entry.asNumber() : 0)) ?? [0, 0, 0, 0];
+		const minX = Math.min(values[0] ?? 0, values[2] ?? 0);
+		const minY = Math.min(values[1] ?? 0, values[3] ?? 0);
+		const maxX = Math.max(values[0] ?? 0, values[2] ?? 0);
+		const maxY = Math.max(values[1] ?? 0, values[3] ?? 0);
+		const appearance = asDict(doc, dict.get(PDFName.of("AP")));
+		const normal = appearance ? appearance.get(PDFName.of("N")) : undefined;
+		const label = `Annotation /${subtype}${name ? ` ${name}` : ""}${normal ? " appearance" : " appearance missing"}`;
+		objects.push({
+			slot: -1,
+			kind: "annotation",
+			start: index,
+			end: index,
+			ctm: IDENTITY,
+			box: { minX, minY, maxX, maxY },
+			label,
+			raw: `% ${label}`,
+			style: "",
+			clipped: false,
+			transparent: false,
+			namedColour: false,
+			corners: [
+				{ x: minX, y: minY },
+				{ x: maxX, y: minY },
+				{ x: maxX, y: maxY },
+				{ x: minX, y: maxY },
+			],
+			annotation: { index, ref: value instanceof PDFRef ? value : null, dict, subtype, label },
+		});
+	}
+	return objects;
 }
 
 function parsePage(
@@ -538,11 +808,19 @@ function parsePage(
 	let ctm = form ? multiply(form.pageCtm, form.matrix) : IDENTITY;
 	const stack: Matrix[] = [];
 	const clipStack: boolean[] = [];
+	const clipBoxStack: Array<Box | null> = [];
 	const blockStack: Array<{ token: number; count: number }> = [];
 	let clipActive = false;
+	let clipBox: Box | null = null;
 	let fillStyle = "";
 	let strokeStyle = "";
 	let lineStyle = "";
+	let fillSpace = "";
+	let strokeSpace = "";
+	let fillPattern = "";
+	let strokePattern = "";
+	const crop = page.getCropBox();
+	const pageBox: Box = { minX: crop.x, minY: crop.y, maxX: crop.x + crop.width, maxY: crop.y + crop.height };
 
 	for (let slotIndex = 0; slotIndex < slots.length; slotIndex++) {
 		const tokens = tokenize(bytesToLatin1(slots[slotIndex].bytes));
@@ -581,16 +859,48 @@ function parsePage(
 			if (FILL_COLOUR.has(op)) fillStyle = opText;
 			else if (STROKE_COLOUR.has(op)) strokeStyle = opText;
 			else if (LINE_STYLE.has(op)) lineStyle = opText;
+			if (op === "cs") {
+				fillSpace = nameToken(operands);
+				fillPattern = "";
+			} else if (op === "CS") {
+				strokeSpace = nameToken(operands);
+				strokePattern = "";
+			} else if (op === "sc" || op === "scn") {
+				const called = nameToken(operands);
+				if (fillSpace === "Pattern" && called) fillPattern = called;
+			} else if (op === "SC" || op === "SCN") {
+				const called = nameToken(operands);
+				if (strokeSpace === "Pattern" && called) strokePattern = called;
+			}
 			const style = `${lineStyle}${strokeStyle}${fillStyle}`;
 
-			if (op === "BI") {
-				blocked = `${where} draws an inline image. This slice cannot edit inline images, so no objects were listed.`;
-				return { objects: [], blocked, pageGroup };
+			if (op.startsWith("BI") && op.includes("ID")) {
+				const width = Number(op.match(/\/W\s+(\d+)/)?.[1] ?? 0);
+				const height = Number(op.match(/\/H\s+(\d+)/)?.[1] ?? 0);
+				objects.push({
+					slot: slotIndex,
+					kind: "inline",
+					start: index,
+					end: index,
+					ctm,
+					box: imageBox(ctm),
+					label: `Inline image${width && height ? ` ${width}×${height}` : ""}`,
+					raw: op,
+					style: "",
+					clipped: clipActive,
+					transparent: false,
+					namedColour: false,
+					corners: [point(ctm, 0, 0), point(ctm, 1, 0), point(ctm, 1, 1), point(ctm, 0, 1)],
+				});
+				operands = [];
+				operandStart = -1;
+				continue;
 			}
 
 			if (op === "q") {
 				stack.push(ctm);
 				clipStack.push(clipActive);
+				clipBoxStack.push(clipBox);
 				blockStack.push({ token: index, count: objects.length });
 			} else if (op === "Q") {
 				if (stack.length === 0) {
@@ -607,6 +917,7 @@ function parsePage(
 				}
 				ctm = stack.pop() as Matrix;
 				clipActive = clipStack.pop() ?? false;
+				clipBox = clipBoxStack.pop() ?? null;
 			} else if (op === "cm" && values.length >= 6) {
 				ctm = multiply(ctm, {
 					a: values[0],
@@ -723,13 +1034,11 @@ function parsePage(
 				const start = operandStart >= 0 ? operandStart : index;
 				const raw = tokenText(tokens, start, index);
 				if (subtype === "/Form") {
-					if (form) {
-						blocked = `Form /${form.name} draws nested Form /${name}. This slice can enter one form, not a nested form.`;
-						return { objects: [], blocked, pageGroup };
-					}
 					const matrix = matrixFrom(doc, xobject.get(PDFName.of("Matrix")));
 					const box = formBox(doc, xobject);
 					const corners = cornersOf(box, multiply(ctm, matrix));
+					const path = [...(form?.path ?? []), name];
+					const group = Boolean(xobject.get(PDFName.of("Group")));
 					objects.push({
 						slot: slotIndex,
 						kind: "form",
@@ -737,22 +1046,40 @@ function parsePage(
 						end: index,
 						ctm,
 						box: boxFromPoints(corners),
-						label: `/${name}`,
+						label: `/${name}${group ? " transparency group" : ""}`,
 						raw,
 						style: "",
 						clipped: clipActive,
 						transparent: transparencyOf(doc, resources, tokenize(raw)),
 						namedColour: false,
 						corners,
-						formName: name,
+						formName: path.join("/"),
+						formPath: path,
+						group,
 					});
 					operands = [];
 					operandStart = -1;
 					continue;
 				}
 				if (subtype !== "/Image") {
-					blocked = `${where} draws XObject /${name} of type ${subtype ?? "unknown"}. This slice can edit only image XObjects.`;
-					return { objects: [], blocked, pageGroup };
+					objects.push({
+						slot: slotIndex,
+						kind: "other",
+						start,
+						end: index,
+						ctm,
+						box: imageBox(ctm),
+						label: `/${name} ${subtype?.replace(/^\//, "") ?? "unknown"}`,
+						raw,
+						style: "",
+						clipped: clipActive,
+						transparent: transparencyOf(doc, resources, tokenize(raw)),
+						namedColour: false,
+						corners: [point(ctm, 0, 0), point(ctm, 1, 0), point(ctm, 1, 1), point(ctm, 0, 1)],
+					});
+					operands = [];
+					operandStart = -1;
+					continue;
 				}
 				objects.push({
 					slot: slotIndex,
@@ -795,28 +1122,62 @@ function parsePage(
 			} else if (op === "W" || op === "W*") {
 				clipPending = true;
 			} else if (op === "n") {
-				if (clipPending) clipActive = true;
+				if (clipPending && path.length > 0) {
+					const next = boxFromPoints(path);
+					clipBox = clipBox
+						? {
+							minX: Math.max(clipBox.minX, next.minX),
+							minY: Math.max(clipBox.minY, next.minY),
+							maxX: Math.min(clipBox.maxX, next.maxX),
+							maxY: Math.min(clipBox.maxY, next.maxY),
+						}
+						: next;
+					clipActive = true;
+				}
 				clipPending = false;
 				path = [];
 				pathLocal = [];
 				pathStart = -1;
+			} else if (op === "sh") {
+				const name = nameToken(operands);
+				const shading = resources ? asDict(doc, resources.get(PDFName.of("Shading"))) : null;
+				const resource = name ? shading?.get(PDFName.of(name)) : null;
+				const exists = Boolean(resource);
+				const box = resource ? shadingBox(doc, resource, ctm, clipBox ?? pageBox) : clipBox ?? pageBox;
+				objects.push({
+					slot: slotIndex,
+					kind: "shading",
+					start: operandStart >= 0 ? operandStart : index,
+					end: index,
+					ctm,
+					box,
+					label: `/Sh${name ? ` /${name}` : ""} shading${exists ? "" : " (resource missing)"}`,
+					raw: opText.trimEnd(),
+					style: "",
+					clipped: clipActive,
+					transparent: false,
+					namedColour: false,
+					corners: cornersOf(box, IDENTITY),
+				});
 			} else if (PAINT.has(op)) {
 				if (pathStart >= 0) {
 					const raw = tokenText(tokens, pathStart, index);
 					const localBox = boxFromPoints(pathLocal);
+					const patternName = fillPattern || strokePattern;
 					objects.push({
 						slot: slotIndex,
-						kind: "path",
+						kind: patternName ? "pattern" : "path",
 						start: pathStart,
 						end: index,
 						ctm,
 						box: boxFromPoints(path),
-						label: `${path.length} pt`,
+						label: patternName ? `Pattern /${patternName}` : `${path.length} pt`,
 						raw,
 						style,
 						clipped: clipActive,
-						transparent: transparencyOf(doc, resources, tokenize(raw)),
+						transparent: transparencyOf(doc, resources, tokenize(style + raw)),
 						namedColour: namedColourOf(tokenize(raw)),
+						patternName: patternName || undefined,
 						corners: cornersOf(localBox, ctm),
 					});
 				}
@@ -839,23 +1200,20 @@ function parsePage(
 		blocked = `${where} has an unbalanced q operator. PDFBat cannot map its objects safely.`;
 		return { objects: [], blocked, pageGroup };
 	}
+	if (!form) objects.push(...pageAnnotations(doc, pageIndex));
 
 	return { objects, blocked, pageGroup };
 }
 
-function toInfo(object: RawObject, page: number, pageGroup: boolean): PageObjectInfo {
-	const blockedReason = object.kind === "form"
-		? "This row is a Form XObject. Open the form to edit the objects inside it."
-		: object.clipped
-		? "This object is inside a clipping path. This slice cannot split a clip, so PDFBat will not move or delete it."
-		: undefined;
+function toInfo(object: RawObject, page: number, _pageGroup: boolean): PageObjectInfo {
 	const copyReasons: string[] = [];
-	if (object.clipped) copyReasons.push("it is inside a clipping path");
+	if (object.clipped) copyReasons.push("its clipping path is not copied");
 	if (object.transparent) copyReasons.push("it uses a soft mask or blend mode");
 	if (object.namedColour) copyReasons.push("it uses a named colour space");
-	if (pageGroup) copyReasons.push("the page has a transparency group");
+	if (object.annotation) copyReasons.push(`annotation ${object.label.replace(/^Annotation /, "")} cannot be copied`);
+	if (object.kind === "other") copyReasons.push(`XObject ${object.label} cannot be copied`);
 	return {
-		id: `s${object.slot}:${object.start}:${object.end}`,
+		id: object.annotation ? `n${object.annotation.index}:0:0` : `s${object.slot}:${object.start}:${object.end}`,
 		page,
 		kind: object.kind,
 		label: object.kind === "text" ? object.label || "Text object" : object.label,
@@ -866,11 +1224,13 @@ function toInfo(object: RawObject, page: number, pageGroup: boolean): PageObject
 			height: Math.max(0.01, object.box.maxY - object.box.minY),
 		},
 		clipped: object.clipped,
-		blockedReason,
 		copyBlockedReason: copyReasons.length > 0 ? `Cannot copy this object: ${copyReasons.join(", ")}.` : undefined,
 		raw: object.raw,
 		corners: object.corners ?? cornersOf(object.box, IDENTITY),
 		formName: object.formName,
+		formPath: object.formPath,
+		group: object.group,
+		patternName: object.patternName,
 		fonts: object.fonts,
 		textRuns: object.textRuns,
 	};
@@ -902,7 +1262,7 @@ export async function inspectFormObjects(bytes: Uint8Array, pageNumber: number, 
 		page: pageNumber,
 		objects,
 		pageGroup: false,
-		form: { name: formName, pages: formPages(doc, context.ref) },
+		form: { name: context.name, path: context.path, pages: formPages(doc, context.ref) },
 	};
 }
 
@@ -917,6 +1277,12 @@ function sourceObject(doc: PDFDocument, pageNumber: number, objectId: string, fo
 	const form = formName ? formContext(doc, pageNumber, formName) : undefined;
 	const parsed = parsePage(doc, pageNumber - 1, form);
 	if (parsed.blocked) throw new PdfOpError(parsed.blocked);
+
+	if (/^n\d+:0:0$/.test(objectId)) {
+		const object = parsed.objects.find((entry) => entry.annotation && `n${entry.annotation.index}:0:0` === objectId);
+		if (!object) throw new PdfOpError("That annotation is no longer on this page. Refresh the object list.");
+		return { slot: -1, object, parsed, form };
+	}
 	const match = objectId.match(/^s(\d+):(\d+):(\d+)$/);
 	if (!match) throw new PdfOpError("That page object is no longer in this PDF. Refresh the object list.");
 	const slot = Number(match[1]);
@@ -924,10 +1290,22 @@ function sourceObject(doc: PDFDocument, pageNumber: number, objectId: string, fo
 	const end = Number(match[3]);
 	const object = parsed.objects.find((entry) => entry.slot === slot && entry.start === start && entry.end === end);
 	if (!object) throw new PdfOpError("That page object is no longer in this PDF. Refresh the object list.");
-	if (object.clipped) {
-		throw new PdfOpError("This object is inside a clipping path. This slice cannot split a clip, so nothing was changed.");
-	}
 	return { slot, object, parsed, form };
+}
+
+function replacePageAnnotations(doc: PDFDocument, pageIndex: number, keep: (entry: unknown, index: number) => boolean): void {
+	const page = doc.getPage(pageIndex);
+	const current = asArray(doc, page.node.get(PDFName.of("Annots")));
+	if (!current) return;
+	const next = PDFArray.withContext(doc.context);
+	current.asArray().forEach((entry, index) => {
+		if (keep(entry, index)) next.push(entry);
+	});
+	page.node.set(PDFName.of("Annots"), next);
+}
+
+function annotationMatrixError(label: string): never {
+	throw new PdfOpError(`${label} is an annotation. PDFBat can move or delete it, but cannot resize or rotate its appearance stream safely. Nothing was written.`);
 }
 
 function targetSlots(doc: PDFDocument, pageIndex: number, form?: FormContext) {
@@ -946,6 +1324,11 @@ function writeSlot(doc: PDFDocument, pageIndex: number, slotIndex: number, text:
 export async function deletePageObject(bytes: Uint8Array, pageNumber: number, objectId: string, formName?: string): Promise<Uint8Array> {
 	const doc = await PDFDocument.load(bytes, { updateMetadata: false });
 	const found = sourceObject(doc, pageNumber, objectId, formName);
+	if (found.object.annotation) {
+		const index = found.object.annotation.index;
+		replacePageAnnotations(doc, pageNumber - 1, (_entry, at) => at !== index);
+		return doc.save({ useObjectStreams: true, updateFieldAppearances: false });
+	}
 	const slots = targetSlots(doc, pageNumber - 1, found.form);
 	const slot = slots[found.slot];
 	if (!slot) throw new PdfOpError("The page content stream is missing. Nothing was written.");
@@ -983,6 +1366,28 @@ export async function transformPageObject(
 ): Promise<Uint8Array> {
 	const doc = await PDFDocument.load(bytes, { updateMetadata: false });
 	const found = sourceObject(doc, pageNumber, objectId, formName);
+	if (found.object.annotation) {
+		const pageTransform = pivot ? aroundPivot(matrix, pivot) : matrix;
+		const translation =
+			Math.abs(pageTransform.a - 1) < 1e-6 &&
+			Math.abs(pageTransform.b) < 1e-6 &&
+			Math.abs(pageTransform.c) < 1e-6 &&
+			Math.abs(pageTransform.d - 1) < 1e-6;
+		if (!translation) annotationMatrixError(found.object.annotation.label);
+		const target = found.object.annotation;
+		const rect = asArray(doc, target.dict.get(PDFName.of("Rect")));
+		const values = rect?.asArray().map((entry) => (entry instanceof PDFNumber ? entry.asNumber() : 0)) ?? [0, 0, 0, 0];
+		target.dict.set(
+			PDFName.of("Rect"),
+			doc.context.obj([
+				(values[0] ?? 0) + pageTransform.e,
+				(values[1] ?? 0) + pageTransform.f,
+				(values[2] ?? 0) + pageTransform.e,
+				(values[3] ?? 0) + pageTransform.f,
+			]),
+		);
+		return doc.save({ useObjectStreams: true, updateFieldAppearances: false });
+	}
 	const inverseCtm = inverse(found.object.ctm);
 	if (!inverseCtm) throw new PdfOpError("This object has a singular transform. PDFBat cannot move it safely.");
 	const pageTransform = pivot
@@ -1018,6 +1423,9 @@ export async function reorderPageObject(
 ): Promise<Uint8Array> {
 	const doc = await PDFDocument.load(bytes, { updateMetadata: false });
 	const found = sourceObject(doc, pageNumber, objectId, formName);
+	if (found.object.annotation) {
+		throw new PdfOpError(`${found.object.annotation.label} is an annotation. PDFBat can move it but cannot reorder it inside the page content stream. Nothing was written.`);
+	}
 	const siblings = found.parsed.objects
 		.filter((entry) => entry.slot === found.slot)
 		.sort((left, right) => left.start - right.start);
@@ -1132,37 +1540,37 @@ function remapRaw(
 	const tokens = tokenize(raw);
 	let operands: Token[] = [];
 	const sourceResources = source.getPage(sourcePage).node.Resources();
-	const sourceFontDict = sourceResources ? asDict(source, sourceResources.get(PDFName.of("Font"))) : null;
-	const sourceXDict = sourceResources ? asDict(source, sourceResources.get(PDFName.of("XObject"))) : null;
+	const resourceDict = (name: string) => (sourceResources ? asDict(source, sourceResources.get(PDFName.of(name))) : null);
+	const sourceFontDict = resourceDict("Font");
+	const sourceXDict = resourceDict("XObject");
+	const sourceGState = resourceDict("ExtGState");
+	const sourceShading = resourceDict("Shading");
+	const sourcePattern = resourceDict("Pattern");
+	const remapEntry = (category: string, dict: PDFDict | null, prefix: string, name: Token | undefined) => {
+		if (!dict || !name) return;
+		const original = name.raw.replace(/^\//, "");
+		const entry = dict.get(PDFName.of(original));
+		if (!entry) return;
+		const cloned = cloneValue(source, target, entry, refs) as PDFRef;
+		const targetResources = isolateTargetResources(target, targetPage);
+		const targetDict = asDict(target, targetResources.get(PDFName.of(category))) ?? target.context.obj({});
+		targetResources.set(PDFName.of(category), targetDict);
+		const newName = uniqueResourceName(targetDict, prefix);
+		targetDict.set(PDFName.of(newName), cloned);
+		name.raw = `/${newName}`;
+	};
 	for (const token of tokens) {
 		if (token.kind !== "operator") {
 			if (token.kind !== "space" && token.kind !== "comment") operands.push(token);
 			continue;
 		}
-		if (token.raw === "Tf") {
-			const name = operands.find((entry) => entry.kind === "name");
-			if (name && sourceFontDict?.get(PDFName.of(name.raw.replace(/^\//, "")))) {
-				const entry = sourceFontDict.get(PDFName.of(name.raw.replace(/^\//, "")));
-				const cloned = cloneValue(source, target, entry, refs) as PDFRef;
-				const targetResources = isolateTargetResources(target, targetPage);
-				const targetFonts = asDict(target, targetResources.get(PDFName.of("Font"))) ?? target.context.obj({});
-				targetResources.set(PDFName.of("Font"), targetFonts);
-				const newName = uniqueResourceName(targetFonts, "PdfBatObjFont");
-				targetFonts.set(PDFName.of(newName), cloned);
-				name.raw = `/${newName}`;
-			}
-		} else if (token.raw === "Do") {
-			const name = operands.find((entry) => entry.kind === "name");
-			if (name && sourceXDict?.get(PDFName.of(name.raw.replace(/^\//, "")))) {
-				const entry = sourceXDict.get(PDFName.of(name.raw.replace(/^\//, "")));
-				const cloned = cloneValue(source, target, entry, refs) as PDFRef;
-				const targetResources = isolateTargetResources(target, targetPage);
-				const targetX = asDict(target, targetResources.get(PDFName.of("XObject"))) ?? target.context.obj({});
-				targetResources.set(PDFName.of("XObject"), targetX);
-				const newName = uniqueResourceName(targetX, "PdfBatObjImage");
-				targetX.set(PDFName.of(newName), cloned);
-				name.raw = `/${newName}`;
-			}
+		const name = operands.find((entry) => entry.kind === "name");
+		if (token.raw === "Tf") remapEntry("Font", sourceFontDict, "PdfBatObjFont", name);
+		else if (token.raw === "Do") remapEntry("XObject", sourceXDict, "PdfBatObjImage", name);
+		else if (token.raw === "gs") remapEntry("ExtGState", sourceGState, "PdfBatObjState", name);
+		else if (token.raw === "sh") remapEntry("Shading", sourceShading, "PdfBatObjShading", name);
+		else if (token.raw === "scn" || token.raw === "SCN" || token.raw === "sc" || token.raw === "SC") {
+			remapEntry("Pattern", sourcePattern, "PdfBatObjPattern", name);
 		}
 		operands = [];
 	}
@@ -1487,6 +1895,9 @@ export async function editPageObjectText(
 	if (!newText.trim()) throw new PdfOpError("Type some text before replacing the object. Nothing was written.");
 	const doc = await PDFDocument.load(bytes, { updateMetadata: false });
 	const found = sourceObject(doc, pageNumber, objectId, formName);
+	if (found.object.annotation) {
+		throw new PdfOpError(`${found.object.annotation.label} is an annotation appearance stream. PDFBat can move or delete it, but cannot edit its contents safely. Nothing was written.`);
+	}
 	if (found.object.kind !== "text") throw new PdfOpError("The selected object is not text. Nothing was written.");
 	const plan = textEditPlan(doc, pageNumber, found.object, found.form);
 	const parts = splitTextRuns(plan.runs, newText);
@@ -1717,10 +2128,11 @@ export async function copyPageObjectAdapted(
 		throw new PdfOpError(`Page ${targetPage} does not exist in the target PDF.`);
 	}
 	const found = sourceObject(source, sourcePage, objectId);
-	if (found.parsed.pageGroup) throw new PdfOpError("This page has a transparency group. This slice cannot copy from it safely.");
-	if (found.object.clipped) throw new PdfOpError("This object is inside a clipping path. This slice cannot split a clip, so nothing was copied.");
-	if (found.object.transparent) throw new PdfOpError("This object uses a soft mask or blend mode. This slice cannot copy it safely.");
-	if (found.object.namedColour) throw new PdfOpError("This object uses a named colour space. This slice cannot copy it safely.");
+	if (found.object.annotation) {
+		throw new PdfOpError(`${found.object.annotation.label} cannot be copied. PDFBat can move or delete it on its own page.`);
+	}
+	if (found.object.clipped) throw new PdfOpError(`${found.object.label} is inside a clipping path. PDFBat moves and resizes it on its page, but cannot copy the clip, so nothing was copied.`);
+	if (found.object.namedColour) throw new PdfOpError(`${found.object.label} uses a named colour space. PDFBat cannot copy it safely, so nothing was copied.`);
 	const sourceBox = pageBox(source, sourcePage);
 	const targetBox = pageBox(target, targetPage);
 	const scaleX = targetBox.width / sourceBox.width;
@@ -1745,8 +2157,9 @@ export async function copyPageObjectAdapted(
 		: baseMap;
 	const refs = new Map<string, PDFRef>();
 	const raw = remapRaw(found.object.raw, source, target, targetPage - 1, sourcePage - 1, refs);
+	const style = remapRaw(found.object.style, source, target, targetPage - 1, sourcePage - 1, refs);
 	const finalMap = multiply(pageMap, found.object.ctm);
-	const content = `q\n${matrixText(finalMap)} cm\n${found.object.style}${raw}\nQ\n`;
+	const content = `q\n${matrixText(finalMap)} cm\n${style}${raw}\nQ\n`;
 	const streamRef = target.context.register(
 		PDFRawStream.of(target.context.obj({ Length: latin1ToBytes(content).length }), latin1ToBytes(content)),
 	);
