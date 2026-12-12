@@ -16,6 +16,7 @@ const SAME_IN_SPANISH = new Set([
 	"Horizontal",
 	"Isaac Friedenson",
 	"Original:",
+	"Magenta",
 	"PDF/A-2b",
 	"PDF",
 	"PDFBat",

@@ -274,6 +274,17 @@ Print preparation and cleanup:
   a saddle-stitch booklet that pads to a multiple of four and lays two pages per side.
   Source pages are embedded into a new sheet document; nothing is flattened or moved in
   the original.
+- **Open print production** - one dialog with five tabs. **Marks** draws crop, bleed and
+  registration marks and a colour bar outside the BleedBox in process black or
+  registration, and removes only the streams PDFBat recorded. **Boxes** reads and edits
+  MediaBox, CropBox, TrimBox, BleedBox and ArtBox per page or for all pages, with a
+  coloured preview and a sentence that names a broken rule. **Creep** previews a shift per
+  sheet and opens booklet or N-up with it. **Ink coverage** reports the maximum total ink
+  from rendered pixels against a chosen limit (default 300%) and states that it is an
+  estimate, not an object-model preflight. **Output preview** tints each of the four inks
+  and lists DeviceRGB images when the PDF has no output intent. Full separation preview
+  with overprint simulation, PDF/X conformance claims and trap analysis need Adobe's
+  licensed preflight profiles and are refused by name.
 - **Set page boxes** - set CropBox, TrimBox, BleedBox and ArtBox by an inset from every
   edge of a uniform-size document, validated to stay inside the MediaBox. Page content
   and the MediaBox are unchanged.
@@ -545,6 +556,7 @@ file menu.
 - **Export to Markdown**
 - **Convert to PDF/A-2b (image-only)**
 - **Prepare for print (booklet or N-up)**
+- **Open print production**
 - **Set page boxes**
 - **Clean up and sanitise**
 - **Split by bookmarks, text or size**

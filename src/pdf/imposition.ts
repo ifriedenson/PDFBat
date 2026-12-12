@@ -16,6 +16,8 @@ export interface ImposeOptions {
 	gap: number;
 	/** `fit` fills the cell; `none` keeps the source size unless it overflows. */
 	scale: "fit" | "none";
+	/** Points each successive sheet moves toward the spine or centre. 0 to 20. */
+	creep?: number;
 }
 
 export interface ImposeResult {
@@ -23,6 +25,9 @@ export interface ImposeResult {
 	/** Physical sheets for a booklet, output pages for N-up. */
 	sheets: number;
 	sourcePages: number;
+	/** Set creep per sheet in points, and the maximum shift of the innermost sheet. */
+	creep: number;
+	totalShift: number;
 }
 
 export interface BoxSpec {
@@ -72,6 +77,10 @@ function checkOptions(options: ImposeOptions, pageCount: number): void {
 	if (options.scale !== "fit" && options.scale !== "none") {
 		throw new PdfOpError("Choose fit or natural size.");
 	}
+	const creep = options.creep ?? 0;
+	if (!Number.isFinite(creep) || creep < 0 || creep > 20) {
+		throw new PdfOpError("Creep must be between 0 and 20 points per sheet.");
+	}
 	if (options.mode === "booklet" && options.sheetSize === "source") {
 		throw new PdfOpError("A booklet needs A4 or Letter sheets, not the source page size.");
 	}
@@ -92,6 +101,11 @@ function checkOptions(options: ImposeOptions, pageCount: number): void {
  * that has no source page gets null. For eight pages this is
  * [[7,0],[1,6],[5,2],[3,4]]: print duplex, fold, and the pages read in order.
  */
+/** Shift of one sheet in a stack. The outer sheet has no shift. */
+export function creepShift(sheetIndex: number, creep: number): number {
+	return Math.max(0, sheetIndex) * Math.max(0, creep);
+}
+
 export function bookletOrder(pageCount: number): Array<Array<number | null>> {
 	if (!Number.isInteger(pageCount) || pageCount <= 0) return [];
 	const padded = Math.ceil(pageCount / 4) * 4;
@@ -192,13 +206,24 @@ export async function imposePdf(
 		const halfWidth = (sheetWidth - options.margin * 2 - options.gap) / 2;
 		const halfHeight = sheetHeight - options.margin * 2;
 		if (halfWidth <= 0) throw new PdfOpError("The margin and gutter leave no room for two pages.");
+		const creep = options.creep ?? 0;
+		const maxShift = creepShift(order.length / 2 - 1, creep);
+		if (maxShift >= halfWidth / 2) {
+			throw new PdfOpError(
+				`The creep reaches ${maxShift.toFixed(1)} pt on the innermost sheet, but each page half is only ${(
+					halfWidth / 2
+				).toFixed(1)} pt wide. Reduce the creep or the gutter.`,
+			);
+		}
 
-		for (const side of order) {
+		order.forEach((side, sideIndex) => {
 			const page = output.addPage([sheetWidth, sheetHeight]);
+			const shift = creepShift(Math.floor(sideIndex / 2), creep);
 			side.forEach((sourceIndex, column) => {
 				if (sourceIndex === null) return;
 				const source = sourcePages[sourceIndex];
-				const centreX = options.margin + halfWidth / 2 + column * (halfWidth + options.gap);
+				const baseX = options.margin + halfWidth / 2 + column * (halfWidth + options.gap);
+				const centreX = baseX + (column === 0 ? shift : -shift);
 				drawInto(
 					page,
 					source,
@@ -209,11 +234,13 @@ export async function imposePdf(
 					halfHeight,
 				);
 			});
-		}
+		});
 		return {
 			bytes: await output.save({ useObjectStreams: true, updateFieldAppearances: false }),
 			sheets: order.length / 2,
 			sourcePages: sourcePages.length,
+			creep,
+			totalShift: maxShift,
 		};
 	}
 
@@ -235,14 +262,25 @@ export async function imposePdf(
 
 	const perSheet = options.rows * options.cols;
 	const sheetCount = Math.ceil(sourcePages.length / perSheet);
+	const creep = options.creep ?? 0;
+	const maxShift = creepShift(sheetCount - 1, creep);
+	if (creep > 0 && options.cols > 1 && maxShift >= cellWidth / 2) {
+		throw new PdfOpError(
+			`The creep reaches ${maxShift.toFixed(1)} pt, but each cell is only ${cellWidth.toFixed(
+				1,
+			)} pt wide. Reduce the creep or the columns.`,
+		);
+	}
 	for (let sheetIndex = 0; sheetIndex < sheetCount; sheetIndex++) {
 		const page = output.addPage([sheetWidth, sheetHeight]);
+		const shift = options.cols > 1 ? creepShift(sheetIndex, creep) : 0;
 		for (let cell = 0; cell < perSheet; cell++) {
 			const sourceIndex = sheetIndex * perSheet + cell;
 			if (sourceIndex >= sourcePages.length) break;
 			const row = Math.floor(cell / options.cols);
 			const column = cell % options.cols;
-			const centreX = options.margin + cellWidth / 2 + column * (cellWidth + options.gap);
+			const baseX = options.margin + cellWidth / 2 + column * (cellWidth + options.gap);
+			const centreX = baseX + (baseX < sheetWidth / 2 ? shift : -shift);
 			const centreY =
 				options.margin + cellHeight / 2 + (options.rows - 1 - row) * (cellHeight + options.gap);
 			drawInto(
@@ -261,6 +299,8 @@ export async function imposePdf(
 		bytes: await output.save({ useObjectStreams: true, updateFieldAppearances: false }),
 		sheets: sheetCount,
 		sourcePages: sourcePages.length,
+		creep,
+		totalShift: maxShift,
 	};
 }
 

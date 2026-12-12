@@ -1,0 +1,140 @@
+{
+  "before": [
+    {
+      "page": 1,
+      "media": {
+        "x": -100,
+        "y": -100,
+        "width": 800,
+        "height": 700
+      },
+      "crop": {
+        "x": 20,
+        "y": 20,
+        "width": 560,
+        "height": 460
+      },
+      "trim": {
+        "x": 40,
+        "y": 40,
+        "width": 520,
+        "height": 420
+      },
+      "bleed": {
+        "x": 20,
+        "y": 20,
+        "width": 560,
+        "height": 460
+      },
+      "art": {
+        "x": 40,
+        "y": 40,
+        "width": 520,
+        "height": 420
+      }
+    },
+    {
+      "page": 2,
+      "media": {
+        "x": -100,
+        "y": -100,
+        "width": 800,
+        "height": 700
+      },
+      "crop": {
+        "x": 20,
+        "y": 20,
+        "width": 560,
+        "height": 460
+      },
+      "trim": {
+        "x": 40,
+        "y": 40,
+        "width": 520,
+        "height": 420
+      },
+      "bleed": {
+        "x": 20,
+        "y": 20,
+        "width": 560,
+        "height": 460
+      },
+      "art": {
+        "x": 40,
+        "y": 40,
+        "width": 520,
+        "height": 420
+      }
+    }
+  ],
+  "after": [
+    {
+      "page": 1,
+      "media": {
+        "x": -100,
+        "y": -100,
+        "width": 800,
+        "height": 700
+      },
+      "crop": {
+        "x": 20,
+        "y": 20,
+        "width": 560,
+        "height": 460
+      },
+      "trim": {
+        "x": 40,
+        "y": 40,
+        "width": 520,
+        "height": 420
+      },
+      "bleed": {
+        "x": 20,
+        "y": 20,
+        "width": 560,
+        "height": 460
+      },
+      "art": {
+        "x": 40,
+        "y": 40,
+        "width": 520,
+        "height": 420
+      }
+    },
+    {
+      "page": 2,
+      "media": {
+        "x": -100,
+        "y": -100,
+        "width": 800,
+        "height": 700
+      },
+      "crop": {
+        "x": 20,
+        "y": 20,
+        "width": 560,
+        "height": 460
+      },
+      "trim": {
+        "x": 30,
+        "y": 30,
+        "width": 540,
+        "height": 440
+      },
+      "bleed": {
+        "x": 20,
+        "y": 20,
+        "width": 560,
+        "height": 460
+      },
+      "art": {
+        "x": 40,
+        "y": 40,
+        "width": 520,
+        "height": 420
+      }
+    }
+  ],
+  "refusal": "Page 2: The TrimBox must stay inside the BleedBox: trim is left 10.00, bottom 40.00, right 530.00 and top 460.00 pt, while bleed is left 20.00, bottom 20.00, right 580.00 and top 480.00 pt.",
+  "expectedRule": "The TrimBox must stay inside the BleedBox"
+}

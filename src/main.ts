@@ -235,6 +235,7 @@ import { AreaRedactModal } from "./ui/AreaRedactModal";
 import { ObjectEditModal } from "./ui/ObjectEditModal";
 import { AccessibilityModal } from "./ui/AccessibilityModal";
 import { readAccessibility } from "./pdf/accessibility";
+import { PrintProductionModal } from "./ui/PrintProductionModal";
 import { loadStoredHistory, storeObjectHistory } from "./pdf/object-history";
 import { ReplacePagesModal } from "./ui/ReplacePagesModal";
 import { ProtectModal } from "./ui/ProtectModal";
@@ -574,6 +575,11 @@ export default class PdfBatPlugin extends Plugin {
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.prepareForPrint(file)),
 		});
 		this.addCommand({
+			id: "pdfbat-print-production",
+			name: translate("Open print production"),
+			callback: () => void this.withPdf(this.activePdf(), (file) => this.openPrintProduction(file)),
+		});
+		this.addCommand({
 			id: "pdfbat-page-boxes",
 			name: translate("Set page boxes"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.configurePageBoxes(file)),
@@ -874,6 +880,7 @@ export default class PdfBatPlugin extends Plugin {
 					["Redact an area or picture\u2026", () => void this.redactArea(file)],
 					["Edit page objects\u2026", () => void this.editPageObjects(file)],
 					["Check accessibility and document structure\u2026", () => void this.showAccessibility(file)],
+					["Open print production\u2026", () => void this.openPrintProduction(file)],
 					["Protect with a password\u2026", () => void this.protect(file)],
 					["Edit page labels\u2026", () => void this.editPageLabels(file)],
 					["Edit bookmarks\u2026", () => void this.editBookmarks(file)],
@@ -2993,6 +3000,9 @@ export default class PdfBatPlugin extends Plugin {
 			case "object-edit":
 				void this.editPageObjects(file);
 				break;
+			case "print-production":
+				void this.openPrintProduction(file);
+				break;
 			case "accessibility":
 				void this.showAccessibility(file);
 				break;
@@ -3217,15 +3227,40 @@ export default class PdfBatPlugin extends Plugin {
 		}
 	}
 
-	private async prepareForPrint(file: TFile): Promise<void> {
+	private async prepareForPrint(file: TFile, initialCreep = 0): Promise<void> {
 		try {
 			const bytes = await this.bytes(file);
 			const pageCount = await countPages(bytes);
 			new ImposeModal(this.app, {
 				fileName: file.name,
 				pageCount,
+				initialCreep,
 				onSubmit: (options) => void this.writeImposition(file, bytes, options),
 			}).open();
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async openPrintProduction(file: TFile): Promise<void> {
+		try {
+			const bytes = await this.bytes(file);
+			new PrintProductionModal(this.app, {
+				fileName: file.name,
+				bytes,
+				onSave: (output) => void this.savePrintProductionCopy(file, output),
+				onOpenImpose: (creep) => void this.prepareForPrint(file, creep),
+			}).open();
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async savePrintProductionCopy(file: TFile, output: Uint8Array): Promise<void> {
+		try {
+			const saved = await this.saveNextTo(this.folderOf(file), file.basename, "print-production", output);
+			new Notice(`PDFBat: created ${saved.name}. The original file was not changed.`);
+			await this.open(saved);
 		} catch (error) {
 			this.fail(error);
 		}

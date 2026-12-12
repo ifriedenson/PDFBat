@@ -1,0 +1,387 @@
+{
+  "sourceSha256": "cd643541b0dccb6f531cf788695a592b7fa6477b028e7768e7d5b5dc32766445",
+  "sourceUnchanged": true,
+  "options": {
+    "offset": 12,
+    "length": 18,
+    "width": 0.25,
+    "colourSpace": "registration",
+    "marks": {
+      "crop": true,
+      "bleed": true,
+      "registration": true,
+      "color-bar": true
+    }
+  },
+  "geometry": {
+    "media": {
+      "x": -100,
+      "y": -100,
+      "width": 800,
+      "height": 700
+    },
+    "bleed": {
+      "x": 20,
+      "y": 20,
+      "width": 560,
+      "height": 460
+    },
+    "trim": {
+      "x": 40,
+      "y": 40,
+      "width": 520,
+      "height": 420
+    },
+    "lines": [
+      {
+        "kind": "crop",
+        "x1": -10,
+        "y1": 460,
+        "x2": 8,
+        "y2": 460
+      },
+      {
+        "kind": "crop",
+        "x1": -10,
+        "y1": 40,
+        "x2": 8,
+        "y2": 40
+      },
+      {
+        "kind": "crop",
+        "x1": 592,
+        "y1": 460,
+        "x2": 610,
+        "y2": 460
+      },
+      {
+        "kind": "crop",
+        "x1": 592,
+        "y1": 40,
+        "x2": 610,
+        "y2": 40
+      },
+      {
+        "kind": "crop",
+        "x1": 40,
+        "y1": 492,
+        "x2": 40,
+        "y2": 510
+      },
+      {
+        "kind": "crop",
+        "x1": 560,
+        "y1": 492,
+        "x2": 560,
+        "y2": 510
+      },
+      {
+        "kind": "crop",
+        "x1": 40,
+        "y1": -10,
+        "x2": 40,
+        "y2": 8
+      },
+      {
+        "kind": "crop",
+        "x1": 560,
+        "y1": -10,
+        "x2": 560,
+        "y2": 8
+      },
+      {
+        "kind": "bleed",
+        "x1": -34,
+        "y1": 480,
+        "x2": -16,
+        "y2": 480
+      },
+      {
+        "kind": "bleed",
+        "x1": -34,
+        "y1": 20,
+        "x2": -16,
+        "y2": 20
+      },
+      {
+        "kind": "bleed",
+        "x1": 616,
+        "y1": 480,
+        "x2": 634,
+        "y2": 480
+      },
+      {
+        "kind": "bleed",
+        "x1": 616,
+        "y1": 20,
+        "x2": 634,
+        "y2": 20
+      },
+      {
+        "kind": "bleed",
+        "x1": 20,
+        "y1": 516,
+        "x2": 20,
+        "y2": 534
+      },
+      {
+        "kind": "bleed",
+        "x1": 580,
+        "y1": 516,
+        "x2": 580,
+        "y2": 534
+      },
+      {
+        "kind": "bleed",
+        "x1": 20,
+        "y1": -34,
+        "x2": 20,
+        "y2": -16
+      },
+      {
+        "kind": "bleed",
+        "x1": 580,
+        "y1": -34,
+        "x2": 580,
+        "y2": -16
+      },
+      {
+        "kind": "registration",
+        "x1": -42,
+        "y1": 532,
+        "x2": -22,
+        "y2": 532
+      },
+      {
+        "kind": "registration",
+        "x1": -32,
+        "y1": 522,
+        "x2": -32,
+        "y2": 542
+      },
+      {
+        "kind": "registration",
+        "x1": -38,
+        "y1": 526,
+        "x2": -38,
+        "y2": 538
+      },
+      {
+        "kind": "registration",
+        "x1": -38,
+        "y1": 538,
+        "x2": -26,
+        "y2": 538
+      },
+      {
+        "kind": "registration",
+        "x1": -26,
+        "y1": 538,
+        "x2": -26,
+        "y2": 526
+      },
+      {
+        "kind": "registration",
+        "x1": -26,
+        "y1": 526,
+        "x2": -38,
+        "y2": 526
+      },
+      {
+        "kind": "registration",
+        "x1": 622,
+        "y1": 532,
+        "x2": 642,
+        "y2": 532
+      },
+      {
+        "kind": "registration",
+        "x1": 632,
+        "y1": 522,
+        "x2": 632,
+        "y2": 542
+      },
+      {
+        "kind": "registration",
+        "x1": 626,
+        "y1": 526,
+        "x2": 626,
+        "y2": 538
+      },
+      {
+        "kind": "registration",
+        "x1": 626,
+        "y1": 538,
+        "x2": 638,
+        "y2": 538
+      },
+      {
+        "kind": "registration",
+        "x1": 638,
+        "y1": 538,
+        "x2": 638,
+        "y2": 526
+      },
+      {
+        "kind": "registration",
+        "x1": 638,
+        "y1": 526,
+        "x2": 626,
+        "y2": 526
+      },
+      {
+        "kind": "registration",
+        "x1": -42,
+        "y1": -32,
+        "x2": -22,
+        "y2": -32
+      },
+      {
+        "kind": "registration",
+        "x1": -32,
+        "y1": -42,
+        "x2": -32,
+        "y2": -22
+      },
+      {
+        "kind": "registration",
+        "x1": -38,
+        "y1": -38,
+        "x2": -38,
+        "y2": -26
+      },
+      {
+        "kind": "registration",
+        "x1": -38,
+        "y1": -26,
+        "x2": -26,
+        "y2": -26
+      },
+      {
+        "kind": "registration",
+        "x1": -26,
+        "y1": -26,
+        "x2": -26,
+        "y2": -38
+      },
+      {
+        "kind": "registration",
+        "x1": -26,
+        "y1": -38,
+        "x2": -38,
+        "y2": -38
+      },
+      {
+        "kind": "registration",
+        "x1": 622,
+        "y1": -32,
+        "x2": 642,
+        "y2": -32
+      },
+      {
+        "kind": "registration",
+        "x1": 632,
+        "y1": -42,
+        "x2": 632,
+        "y2": -22
+      },
+      {
+        "kind": "registration",
+        "x1": 626,
+        "y1": -38,
+        "x2": 626,
+        "y2": -26
+      },
+      {
+        "kind": "registration",
+        "x1": 626,
+        "y1": -26,
+        "x2": 638,
+        "y2": -26
+      },
+      {
+        "kind": "registration",
+        "x1": 638,
+        "y1": -26,
+        "x2": 638,
+        "y2": -38
+      },
+      {
+        "kind": "registration",
+        "x1": 638,
+        "y1": -38,
+        "x2": 626,
+        "y2": -38
+      }
+    ],
+    "rects": [
+      {
+        "kind": "color-bar",
+        "x": 20,
+        "y": 552,
+        "width": 10,
+        "height": 10
+      },
+      {
+        "kind": "color-bar",
+        "x": 32,
+        "y": 552,
+        "width": 10,
+        "height": 10
+      },
+      {
+        "kind": "color-bar",
+        "x": 44,
+        "y": 552,
+        "width": 10,
+        "height": 10
+      },
+      {
+        "kind": "color-bar",
+        "x": 56,
+        "y": 552,
+        "width": 10,
+        "height": 10
+      },
+      {
+        "kind": "color-bar",
+        "x": 68,
+        "y": 552,
+        "width": 10,
+        "height": 10
+      },
+      {
+        "kind": "color-bar",
+        "x": 80,
+        "y": 552,
+        "width": 10,
+        "height": 10
+      },
+      {
+        "kind": "color-bar",
+        "x": 92,
+        "y": 552,
+        "width": 10,
+        "height": 10
+      },
+      {
+        "kind": "color-bar",
+        "x": 104,
+        "y": 552,
+        "width": 10,
+        "height": 10
+      }
+    ],
+    "allLinesOutsideBleed": true
+  },
+  "record": {
+    "pages": 2,
+    "streams": 2
+  },
+  "afterRemoval": {
+    "pages": 0,
+    "streams": 0
+  },
+  "markedBytes": 4966,
+  "removedBytes": 1069
+}

@@ -59,6 +59,7 @@ export type PanelActionId =
 	| "redact-area"
 	| "object-edit"
 	| "accessibility"
+	| "print-production"
 	| "protect"
 	| "page-labels"
 	| "outline-edit"
@@ -132,6 +133,11 @@ export const PANEL_ACTION_GROUPS: PanelActionGroup[] = [
 			{ id: "export-text", label: "Export text", description: "Write the text layer as plain text" },
 			{ id: "export-markdown", label: "Export Markdown", description: "Write the text layer as Markdown" },
 			{ id: "pdfa", label: "PDF/A-2b", description: "Write an image-only archival copy" },
+			{
+				id: "print-production",
+				label: "Print production",
+				description: "Marks, boxes, creep, ink estimate and output preview",
+			},
 			{ id: "impose", label: "Booklet or N-up", description: "Reorder and combine pages for printing" },
 			{ id: "page-boxes", label: "Page boxes", description: "Set CropBox, TrimBox, BleedBox and ArtBox" },
 			{ id: "cleanup", label: "Clean up", description: "Flatten, strip metadata and remove scripts or forms" },

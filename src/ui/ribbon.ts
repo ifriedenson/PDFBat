@@ -99,6 +99,7 @@ export const RIBBON_GROUPS: RibbonGroup[] = [
 			{ commandId: "pdfbat-export-text", label: "Export to plain text", target: "export-text" },
 			{ commandId: "pdfbat-export-markdown", label: "Export to Markdown", target: "export-markdown" },
 			{ commandId: "pdfbat-pdfa", label: "Convert to PDF/A-2b", target: "pdfa" },
+			{ commandId: "pdfbat-print-production", label: "Open print production", target: "print-production" },
 			{ commandId: "pdfbat-impose", label: "Prepare for print", target: "impose" },
 			{ commandId: "pdfbat-page-boxes", label: "Set page boxes", target: "page-boxes" },
 			{ commandId: "pdfbat-cleanup", label: "Clean up and sanitise", target: "cleanup" },

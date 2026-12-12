@@ -3,6 +3,34 @@
 All notable changes to PDFBat. Every entry is a released version; the detailed
 capability contract lives in [docs/plan.md](docs/plan.md).
 
+## 0.47.0
+
+Print production: marks, editable page boxes, creep, an ink estimate and an output
+preview.
+
+- **Marks.** Crop, bleed, registration marks and a colour bar as real page content
+  outside the BleedBox, in process black or registration, with chosen offset, length
+  and width. Every added stream is recorded in the catalog, so removal takes back only
+  PDFBat's marks. Page content never moves.
+- **Boxes.** Read and edit MediaBox, CropBox, TrimBox, BleedBox and ArtBox per page or
+  for all pages, with a preview that colours each box. Validation names the rule and
+  the edges that break it.
+- **Creep.** A chosen shift per sheet for booklet and N-up output, with a live stack-edge
+  preview and the total shift. The outer sheet does not move.
+- **Ink coverage.** Maximum and mean total ink from rendered pixels, with a limit the
+  user sets (default 300%). The dialog states that this is an estimate, not an
+  object-model preflight.
+- **Output preview.** A tint for each of the four inks and a list of DeviceRGB images
+  when the PDF has no output intent.
+- **Named refusals.** Full separation preview with overprint simulation, PDF/X
+  conformance claims and trap analysis need Adobe's licensed preflight profiles; PDFBat
+  refuses each by name instead of approximating a conformance result.
+- **Proof.** Fixtures and reports are in `docs/screenshots/0.47.0/proof`; 88 screenshots
+  cover 11 panel states in each of 8 modes at 1280×800 and 390×844, light/dark,
+  English/Spanish.
+- **Kept behaviour.** Pure JavaScript, desktop and mobile, no AI, no mcq-tracker
+  tie-in, complete Spanish with no English fallback.
+
 ## 0.46.0
 
 Accessibility and document structure.

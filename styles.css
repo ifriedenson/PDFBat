@@ -2473,3 +2473,167 @@
 		flex-direction: column;
 	}
 }
+
+/* Print production (0.47.0) */
+.pdfbat-print-tabs {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin: 10px 0 12px;
+}
+
+.pdfbat-print-tabs .pdfbat-button[aria-pressed="true"] {
+	background: var(--interactive-accent);
+	color: var(--text-on-accent);
+}
+
+.pdfbat-print-body {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	max-height: min(62vh, 640px);
+	overflow: auto;
+	padding-right: 4px;
+}
+
+.pdfbat-print-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	align-items: center;
+}
+
+.pdfbat-print-checks {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 6px 12px;
+}
+
+.pdfbat-print-preview-panel {
+	display: flex;
+	justify-content: center;
+	background: var(--background-secondary);
+	border-radius: 8px;
+	padding: 6px;
+}
+
+.pdfbat-print-canvas {
+	max-width: 100%;
+	height: auto;
+	border-radius: 5px;
+}
+
+.pdfbat-print-box-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+	gap: 10px;
+}
+
+.pdfbat-print-box-fields {
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 8px;
+	padding: 8px 10px;
+}
+
+.pdfbat-print-box-fields h3 {
+	margin: 0 0 6px;
+	font-size: 0.95em;
+}
+
+.pdfbat-print-result {
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 8px;
+	padding: 8px 10px;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px 14px;
+	align-items: baseline;
+}
+
+.pdfbat-print-result.is-over {
+	border-color: var(--text-error);
+}
+
+.pdfbat-print-result.is-ok {
+	border-color: var(--interactive-success, var(--color-green));
+}
+
+.pdfbat-print-result small {
+	color: var(--text-muted);
+}
+
+.pdfbat-print-results {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.pdfbat-print-inks {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+	gap: 10px;
+}
+
+.pdfbat-print-ink {
+	margin: 0;
+	text-align: center;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 8px;
+	padding: 6px;
+	background: #fff;
+	color: #222;
+}
+
+.pdfbat-print-ink img {
+	display: block;
+	width: 100%;
+	height: auto;
+}
+
+.pdfbat-print-ink figcaption {
+	font-size: 0.85em;
+	margin-top: 4px;
+}
+
+.pdfbat-print-coords {
+	font-family: var(--font-monospace);
+	font-size: 0.8em;
+	overflow-wrap: anywhere;
+}
+
+.pdfbat-creep-panel {
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 8px;
+	padding: 8px 10px;
+}
+
+.pdfbat-creep-preview {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+	min-height: 42px;
+}
+
+.pdfbat-creep-bar {
+	height: 7px;
+	border-radius: 2px;
+	background: var(--interactive-accent);
+}
+
+@media (max-width: 600px) {
+	.pdfbat-print-body {
+		max-height: 56vh;
+	}
+
+	.pdfbat-print-checks {
+		grid-template-columns: 1fr;
+	}
+
+	.pdfbat-print-tabs .pdfbat-button {
+		flex: 1 1 calc(50% - 6px);
+	}
+
+	.pdfbat-print-actions .pdfbat-button {
+		flex: 1 1 100%;
+	}
+}

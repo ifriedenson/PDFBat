@@ -176,7 +176,7 @@ describe("panel actions", () => {
 			"Markup",
 		]);
 		const actions = PANEL_ACTION_GROUPS.flatMap((group) => group.actions);
-		expect(actions).toHaveLength(71);
+		expect(actions).toHaveLength(72);
 		expect(new Set(actions.map((action) => action.id)).size).toBe(actions.length);
 		for (const action of actions) {
 			expect(action.label.trim().length).toBeGreaterThan(0);
@@ -195,6 +195,7 @@ describe("panel actions", () => {
 				"export-text",
 				"export-markdown",
 				"pdfa",
+				"print-production",
 				"impose",
 				"page-boxes",
 				"cleanup",

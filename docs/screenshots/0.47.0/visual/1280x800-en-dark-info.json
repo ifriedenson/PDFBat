@@ -1,0 +1,397 @@
+{
+  "tag": "1280x800-en-dark",
+  "viewport": {
+    "width": 1280,
+    "height": 800,
+    "lang": "en",
+    "theme": "dark"
+  },
+  "panels": [
+    {
+      "name": "01-marks-top",
+      "title": "Print production",
+      "tab": "Marks",
+      "modal": {
+        "x": 260,
+        "y": 60,
+        "w": 760,
+        "h": 680,
+        "sw": 758,
+        "cw": 758,
+        "sh": 678,
+        "ch": 678
+      },
+      "content": {
+        "x": 277,
+        "y": 109.796875,
+        "w": 726,
+        "h": 613.203125,
+        "sw": 726,
+        "cw": 726,
+        "sh": 613,
+        "ch": 613
+      },
+      "controls": 17,
+      "small": [],
+      "cut": [],
+      "doc": {
+        "sw": 1280,
+        "cw": 1280,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Print production\n\nui-fixture-047.pdf: Prepare marks and page boxes, review creep, estimate ink coverage and inspect the output without changing the original file.\n\nMarks\nBoxes\nCreep\nInk coverage\nOutput preview\n\nMarks are drawn outside the BleedBox as real page content. Page content does not move. PDFBat records each stream it adds, so removal takes back only its own marks.\n\nOffset (pt)\nLength (pt)\nLine width (pt)\nMark colour\nProcess black\nRegistration (all inks)\nCrop marks\nBleed marks\nRegistration marks\nColour bar\nAdd marks to all pages\nRemove marks PDFBat added\n\nFirst mark coordinates on page 1: crop (-10.0, 460.0) -> (8.0, 460.0); crop (-10.0, 40.0) -> (8.0, 40.0); crop (592.0, 460.0) -> (610.0, 460.0); crop (592.0, 40.0) -> (610.0, 40.0); crop (40.0, 492.0) -> (40.0, 510.0); crop (560.0, 492.0) -> (560.0, 510.0)\n\nClose\nSave new copy"
+    },
+    {
+      "name": "02-marks-preview",
+      "title": "Print production",
+      "tab": "Marks",
+      "modal": {
+        "x": 260,
+        "y": 60,
+        "w": 760,
+        "h": 680,
+        "sw": 758,
+        "cw": 758,
+        "sh": 678,
+        "ch": 678
+      },
+      "content": {
+        "x": 277,
+        "y": 109.796875,
+        "w": 726,
+        "h": 613.203125,
+        "sw": 726,
+        "cw": 726,
+        "sh": 613,
+        "ch": 613
+      },
+      "controls": 17,
+      "small": [],
+      "cut": [],
+      "doc": {
+        "sw": 1280,
+        "cw": 1280,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Print production\n\nui-fixture-047.pdf: Prepare marks and page boxes, review creep, estimate ink coverage and inspect the output without changing the original file.\n\nMarks\nBoxes\nCreep\nInk coverage\nOutput preview\n\nMarks are drawn outside the BleedBox as real page content. Page content does not move. PDFBat records each stream it adds, so removal takes back only its own marks.\n\nOffset (pt)\nLength (pt)\nLine width (pt)\nMark colour\nProcess black\nRegistration (all inks)\nCrop marks\nBleed marks\nRegistration marks\nColour bar\nAdd marks to all pages\nRemove marks PDFBat added\n\nFirst mark coordinates on page 1: crop (-10.0, 460.0) -> (8.0, 460.0); crop (-10.0, 40.0) -> (8.0, 40.0); crop (592.0, 460.0) -> (610.0, 460.0); crop (592.0, 40.0) -> (610.0, 40.0); crop (40.0, 492.0) -> (40.0, 510.0); crop (560.0, 492.0) -> (560.0, 510.0)\n\nClose\nSave new copy"
+    },
+    {
+      "name": "03-marks-added",
+      "title": "Print production",
+      "tab": "Marks",
+      "modal": {
+        "x": 260,
+        "y": 60,
+        "w": 760,
+        "h": 680,
+        "sw": 758,
+        "cw": 758,
+        "sh": 678,
+        "ch": 678
+      },
+      "content": {
+        "x": 277,
+        "y": 109.796875,
+        "w": 726,
+        "h": 613.203125,
+        "sw": 726,
+        "cw": 726,
+        "sh": 613,
+        "ch": 613
+      },
+      "controls": 17,
+      "small": [],
+      "cut": [],
+      "doc": {
+        "sw": 1280,
+        "cw": 1280,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Print production\n\nui-fixture-047.pdf: Prepare marks and page boxes, review creep, estimate ink coverage and inspect the output without changing the original file.\n\nMarks\nBoxes\nCreep\nInk coverage\nOutput preview\n\nMarks are drawn outside the BleedBox as real page content. Page content does not move. PDFBat records each stream it adds, so removal takes back only its own marks.\n\nOffset (pt)\nLength (pt)\nLine width (pt)\nMark colour\nProcess black\nRegistration (all inks)\nCrop marks\nBleed marks\nRegistration marks\nColour bar\nAdd marks to all pages\nRemove marks PDFBat added\n\nFirst mark coordinates on page 1: crop (-10.0, 460.0) -> (8.0, 460.0); crop (-10.0, 40.0) -> (8.0, 40.0); crop (592.0, 460.0) -> (610.0, 460.0); crop (592.0, 40.0) -> (610.0, 40.0); crop (40.0, 492.0) -> (40.0, 510.0); crop (560.0, 492.0) -> (560.0, 510.0)\n\nPDFBat marks in this working copy: 2 streams on 2 pages.\nClose\nSave new copy"
+    },
+    {
+      "name": "04-boxes-top",
+      "title": "Print production",
+      "tab": "Boxes",
+      "modal": {
+        "x": 260,
+        "y": 60,
+        "w": 760,
+        "h": 680,
+        "sw": 758,
+        "cw": 758,
+        "sh": 678,
+        "ch": 678
+      },
+      "content": {
+        "x": 277,
+        "y": 109.796875,
+        "w": 726,
+        "h": 613.203125,
+        "sw": 726,
+        "cw": 726,
+        "sh": 613,
+        "ch": 613
+      },
+      "controls": 30,
+      "small": [],
+      "cut": [],
+      "doc": {
+        "sw": 1280,
+        "cw": 1280,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Print production\n\nui-fixture-047.pdf: Prepare marks and page boxes, review creep, estimate ink coverage and inspect the output without changing the original file.\n\nMarks\nBoxes\nCreep\nInk coverage\nOutput preview\nPage to edit\nPage 1\nPage 2\nMediaBox\nx (pt)\ny (pt)\nwidth (pt)\nheight (pt)\nCropBox\nx (pt)\ny (pt)\nwidth (pt)\nheight (pt)\nTrimBox\nx (pt)\ny (pt)\nwidth (pt)\nheight (pt)\nBleedBox\nx (pt)\ny (pt)\nwidth (pt)\nheight (pt)\nArtBox\nx (pt)\ny (pt)\nwidth (pt)\nheight (pt)\nApply to this page\nApply to all pages\nPDFBat marks in this working copy: 2 streams on 2 pages.\nClose\nSave new copy"
+    },
+    {
+      "name": "05-boxes-fields",
+      "title": "Print production",
+      "tab": "Boxes",
+      "modal": {
+        "x": 260,
+        "y": 60,
+        "w": 760,
+        "h": 680,
+        "sw": 758,
+        "cw": 758,
+        "sh": 678,
+        "ch": 678
+      },
+      "content": {
+        "x": 277,
+        "y": 109.796875,
+        "w": 726,
+        "h": 613.203125,
+        "sw": 726,
+        "cw": 726,
+        "sh": 613,
+        "ch": 613
+      },
+      "controls": 30,
+      "small": [],
+      "cut": [],
+      "doc": {
+        "sw": 1280,
+        "cw": 1280,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Print production\n\nui-fixture-047.pdf: Prepare marks and page boxes, review creep, estimate ink coverage and inspect the output without changing the original file.\n\nMarks\nBoxes\nCreep\nInk coverage\nOutput preview\nPage to edit\nPage 1\nPage 2\nMediaBox\nx (pt)\ny (pt)\nwidth (pt)\nheight (pt)\nCropBox\nx (pt)\ny (pt)\nwidth (pt)\nheight (pt)\nTrimBox\nx (pt)\ny (pt)\nwidth (pt)\nheight (pt)\nBleedBox\nx (pt)\ny (pt)\nwidth (pt)\nheight (pt)\nArtBox\nx (pt)\ny (pt)\nwidth (pt)\nheight (pt)\nApply to this page\nApply to all pages\nPDFBat marks in this working copy: 2 streams on 2 pages.\nClose\nSave new copy"
+    },
+    {
+      "name": "06-boxes-applied",
+      "title": "Print production",
+      "tab": "Boxes",
+      "modal": {
+        "x": 260,
+        "y": 60,
+        "w": 760,
+        "h": 680,
+        "sw": 758,
+        "cw": 758,
+        "sh": 678,
+        "ch": 678
+      },
+      "content": {
+        "x": 277,
+        "y": 109.796875,
+        "w": 726,
+        "h": 613.203125,
+        "sw": 726,
+        "cw": 726,
+        "sh": 613,
+        "ch": 613
+      },
+      "controls": 30,
+      "small": [],
+      "cut": [],
+      "doc": {
+        "sw": 1280,
+        "cw": 1280,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Print production\n\nui-fixture-047.pdf: Prepare marks and page boxes, review creep, estimate ink coverage and inspect the output without changing the original file.\n\nMarks\nBoxes\nCreep\nInk coverage\nOutput preview\nPage to edit\nPage 1\nPage 2\nMediaBox\nx (pt)\ny (pt)\nwidth (pt)\nheight (pt)\nCropBox\nx (pt)\ny (pt)\nwidth (pt)\nheight (pt)\nTrimBox\nx (pt)\ny (pt)\nwidth (pt)\nheight (pt)\nBleedBox\nx (pt)\ny (pt)\nwidth (pt)\nheight (pt)\nArtBox\nx (pt)\ny (pt)\nwidth (pt)\nheight (pt)\nApply to this page\nApply to all pages\nBoxes applied to this page. The working copy changed by 0 bytes.\nClose\nSave new copy"
+    },
+    {
+      "name": "07-creep",
+      "title": "Print production",
+      "tab": "Creep",
+      "modal": {
+        "x": 260,
+        "y": 108.8125,
+        "w": 760,
+        "h": 582.359375,
+        "sw": 758,
+        "cw": 758,
+        "sh": 580,
+        "ch": 580
+      },
+      "content": {
+        "x": 277,
+        "y": 158.609375,
+        "w": 726,
+        "h": 515.5625,
+        "sw": 726,
+        "cw": 726,
+        "sh": 516,
+        "ch": 516
+      },
+      "controls": 10,
+      "small": [],
+      "cut": [],
+      "doc": {
+        "sw": 1280,
+        "cw": 1280,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Print production\n\nui-fixture-047.pdf: Prepare marks and page boxes, review creep, estimate ink coverage and inspect the output without changing the original file.\n\nMarks\nBoxes\nCreep\nInk coverage\nOutput preview\n\nCreep moves each inner sheet toward the spine or centre. The outer sheet does not move. It is applied when you make a booklet or N-up copy.\n\nCreep per sheet (pt)\nPages\n\nStack edge: 1 sheets, total shift 0.0 pt.\n\nOpen booklet or N-up with this creep\nBoxes applied to this page. The working copy changed by 0 bytes.\nClose\nSave new copy"
+    },
+    {
+      "name": "08-ink",
+      "title": "Print production",
+      "tab": "Ink coverage",
+      "modal": {
+        "x": 260,
+        "y": 163.53125,
+        "w": 760,
+        "h": 472.921875,
+        "sw": 758,
+        "cw": 758,
+        "sh": 471,
+        "ch": 471
+      },
+      "content": {
+        "x": 277,
+        "y": 213.328125,
+        "w": 726,
+        "h": 406.125,
+        "sw": 726,
+        "cw": 726,
+        "sh": 406,
+        "ch": 406
+      },
+      "controls": 11,
+      "small": [],
+      "cut": [],
+      "doc": {
+        "sw": 1280,
+        "cw": 1280,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Print production\n\nui-fixture-047.pdf: Prepare marks and page boxes, review creep, estimate ink coverage and inspect the output without changing the original file.\n\nMarks\nBoxes\nCreep\nInk coverage\nOutput preview\n\nThis is an estimate from rendered pixels, not a preflight of the object model. It cannot see overprints, spot inks or the original CMYK values.\n\nPage\nPage 1\nPage 2\nInk limit (%)\nMeasure this page\nMeasure all pages\nBoxes applied to this page. The working copy changed by 0 bytes.\nClose\nSave new copy"
+    },
+    {
+      "name": "09-ink-measured",
+      "title": "Print production",
+      "tab": "Ink coverage",
+      "modal": {
+        "x": 260,
+        "y": 120.734375,
+        "w": 760,
+        "h": 558.515625,
+        "sw": 758,
+        "cw": 758,
+        "sh": 557,
+        "ch": 557
+      },
+      "content": {
+        "x": 277,
+        "y": 170.53125,
+        "w": 726,
+        "h": 491.71875,
+        "sw": 726,
+        "cw": 726,
+        "sh": 492,
+        "ch": 492
+      },
+      "controls": 11,
+      "small": [],
+      "cut": [],
+      "doc": {
+        "sw": 1280,
+        "cw": 1280,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Print production\n\nui-fixture-047.pdf: Prepare marks and page boxes, review creep, estimate ink coverage and inspect the output without changing the original file.\n\nMarks\nBoxes\nCreep\nInk coverage\nOutput preview\n\nThis is an estimate from rendered pixels, not a preflight of the object model. It cannot see overprints, spot inks or the original CMYK values.\n\nPage\nPage 1\nPage 2\nInk limit (%)\nMeasure this page\nMeasure all pages\nPage 1: 400%\nAbove the 300% limit.\nMean 247.9%, 78300 pixels sampled.\nPage 2: 14.5%\nAt or below the 300% limit.\nMean 11.4%, 78300 pixels sampled.\nInk sampled. 1 page(s) above the limit. This is an estimate, not a preflight.\nClose\nSave new copy"
+    },
+    {
+      "name": "10-output-preview",
+      "title": "Print production",
+      "tab": "Output preview",
+      "modal": {
+        "x": 260,
+        "y": 160.53125,
+        "w": 760,
+        "h": 478.921875,
+        "sw": 758,
+        "cw": 758,
+        "sh": 477,
+        "ch": 477
+      },
+      "content": {
+        "x": 277,
+        "y": 210.328125,
+        "w": 726,
+        "h": 412.125,
+        "sw": 726,
+        "cw": 726,
+        "sh": 412,
+        "ch": 412
+      },
+      "controls": 9,
+      "small": [],
+      "cut": [],
+      "doc": {
+        "sw": 1280,
+        "cw": 1280,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Print production\n\nui-fixture-047.pdf: Prepare marks and page boxes, review creep, estimate ink coverage and inspect the output without changing the original file.\n\nMarks\nBoxes\nCreep\nInk coverage\nOutput preview\n\nThe tint shows how much of each ink the rendered page uses. The check lists RGB images when the PDF has no output intent.\n\nPage\nPage 1\nPage 2\nRender this page\nInk sampled. 1 page(s) above the limit. This is an estimate, not a preflight.\nClose\nSave new copy"
+    },
+    {
+      "name": "11-output-rendered",
+      "title": "Print production",
+      "tab": "Output preview",
+      "modal": {
+        "x": 260,
+        "y": 60,
+        "w": 760,
+        "h": 680,
+        "sw": 758,
+        "cw": 758,
+        "sh": 678,
+        "ch": 678
+      },
+      "content": {
+        "x": 277,
+        "y": 109.796875,
+        "w": 726,
+        "h": 613.203125,
+        "sw": 726,
+        "cw": 726,
+        "sh": 613,
+        "ch": 613
+      },
+      "controls": 9,
+      "small": [],
+      "cut": [],
+      "doc": {
+        "sw": 1280,
+        "cw": 1280,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Print production\n\nui-fixture-047.pdf: Prepare marks and page boxes, review creep, estimate ink coverage and inspect the output without changing the original file.\n\nMarks\nBoxes\nCreep\nInk coverage\nOutput preview\n\nThe tint shows how much of each ink the rendered page uses. The check lists RGB images when the PDF has no output intent.\n\nPage\nPage 1\nPage 2\nRender this page\nNo output intent. RGB images may not print as expected.\n\n1 DeviceRGB image(s) without an output intent on 1.\n\nComposite\nCyan\nMagenta\nYellow\nBlack\nOutput preview rendered. 1 RGB image(s) without an output intent.\nClose\nSave new copy"
+    }
+  ],
+  "errors": []
+}

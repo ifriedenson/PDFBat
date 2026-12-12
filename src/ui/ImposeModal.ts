@@ -1,10 +1,13 @@
 import { App, Modal } from "obsidian";
+import { translate } from "../i18n";
 import { ImposeOptions, ImpositionMode, bookletOrder } from "../pdf/imposition";
 import { createLabeledInput, createLabeledSelect } from "./controls";
 
 export interface ImposeModalOptions {
 	fileName: string;
 	pageCount: number;
+	/** Starting creep from the print-production panel. */
+	initialCreep?: number;
 	onSubmit: (options: ImposeOptions) => void;
 }
 
@@ -26,6 +29,8 @@ export class ImposeModal extends Modal {
 	private margin = 18;
 	private gap = 12;
 	private scale: ImposeOptions["scale"] = "fit";
+	private creep = 0;
+	private creepPreviewEl: HTMLElement | null = null;
 	private bodyEl!: HTMLElement;
 	private summaryEl!: HTMLElement;
 	private errorEl!: HTMLElement;
@@ -33,6 +38,7 @@ export class ImposeModal extends Modal {
 	constructor(app: App, options: ImposeModalOptions) {
 		super(app);
 		this.options = options;
+		this.creep = options.initialCreep ?? 0;
 	}
 
 	override onOpen(): void {
@@ -161,6 +167,22 @@ export class ImposeModal extends Modal {
 			this.updateSummary();
 		};
 
+		createLabeledInput(this.bodyEl, {
+			label: "Creep per sheet",
+			type: "number",
+			value: this.creep,
+			min: 0,
+			max: 20,
+			step: 0.5,
+			hint: "Points each inner sheet moves toward the spine or centre. 0 turns creep off.",
+		}).oninput = (event) => {
+			this.creep = Number((event.target as HTMLInputElement).value);
+			this.renderCreepPreview();
+			this.updateSummary();
+		};
+		this.creepPreviewEl = this.bodyEl.createDiv({ cls: "pdfbat-creep-panel" });
+		this.renderCreepPreview();
+
 		createLabeledSelect(this.bodyEl, {
 			label: "Page scaling",
 			choices: [
@@ -215,6 +237,7 @@ export class ImposeModal extends Modal {
 			margin: this.margin,
 			gap: this.gap,
 			scale: this.scale,
+			creep: this.creep,
 		});
 		this.close();
 	}
@@ -235,10 +258,37 @@ export class ImposeModal extends Modal {
 		if (!Number.isFinite(this.gap) || this.gap < 0 || this.gap > 100) {
 			return "The gap must be between 0 and 100 points.";
 		}
+		if (!Number.isFinite(this.creep) || this.creep < 0 || this.creep > 20) {
+			return "Creep must be between 0 and 20 points per sheet.";
+		}
 		if (this.mode === "booklet" && this.options.pageCount < 2) {
 			return "A booklet needs at least two pages.";
 		}
 		return null;
+	}
+
+	private sheetCount(): number {
+		if (this.mode === "booklet") return pageCountOfOrder(this.options.pageCount) / 2;
+		const perSheet = Math.max(1, this.rows * this.cols);
+		return Math.ceil(this.options.pageCount / perSheet);
+	}
+
+	private renderCreepPreview(): void {
+		if (!this.creepPreviewEl) return;
+		this.creepPreviewEl.empty();
+		const sheets = this.sheetCount();
+		const max = Math.max(0, sheets - 1) * Math.max(0, this.creep);
+		this.creepPreviewEl.createEl("p", {
+			text: `${translate("Stack edge:")} ${sheets} ${translate(sheets === 1 ? "sheet" : "sheets")}, ${translate("total shift")} ${max.toFixed(1)} pt. ${translate("The outer sheet does not move.")}`,
+			cls: "pdfbat-muted",
+		});
+		const bars = this.creepPreviewEl.createDiv({ cls: "pdfbat-creep-preview" });
+		for (let index = 0; index < Math.min(sheets, 40); index += 1) {
+			const bar = bars.createDiv({ cls: "pdfbat-creep-bar" });
+			bar.style.marginLeft = `${Math.min(96, (index * Math.max(0, this.creep) * 96) / Math.max(1, max || 1))}%`;
+			bar.style.width = `${Math.max(4, 100 - Math.min(96, (index * Math.max(0, this.creep) * 96) / Math.max(1, max || 1)))}%`;
+			bar.style.opacity = String(Math.max(0.25, 1 - index / Math.max(1, sheets)));
+		}
 	}
 
 	override onClose(): void {

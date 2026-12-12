@@ -1,0 +1,23 @@
+{
+  "pdfjs": {
+    "pages": 2,
+    "title": ""
+  },
+  "pdfLib": {
+    "pages": 2,
+    "page2Trim": {
+      "x": 30,
+      "y": 30,
+      "width": 540,
+      "height": 440
+    },
+    "page2Bleed": {
+      "x": 20,
+      "y": 20,
+      "width": 560,
+      "height": 460
+    }
+  },
+  "sourceSha256": "cd643541b0dccb6f531cf788695a592b7fa6477b028e7768e7d5b5dc32766445",
+  "sourceUnchanged": true
+}

@@ -1,0 +1,397 @@
+{
+  "tag": "390x844-es-light",
+  "viewport": {
+    "width": 390,
+    "height": 844,
+    "lang": "es",
+    "theme": "light"
+  },
+  "panels": [
+    {
+      "name": "01-marks-top",
+      "title": "Producción de impresión",
+      "tab": "Marcas",
+      "modal": {
+        "x": 0,
+        "y": 0,
+        "w": 390,
+        "h": 844,
+        "sw": 390,
+        "cw": 390,
+        "sh": 844,
+        "ch": 844
+      },
+      "content": {
+        "x": 0,
+        "y": 60.796875,
+        "w": 390,
+        "h": 783.203125,
+        "sw": 390,
+        "cw": 390,
+        "sh": 783,
+        "ch": 783
+      },
+      "controls": 17,
+      "small": [],
+      "cut": [],
+      "doc": {
+        "sw": 390,
+        "cw": 390,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Producción de impresión\n\nui-fixture-047.pdf: Prepara marcas y cajas de página, revisa el crept, estima la cobertura de tinta e inspecciona la salida sin cambiar el archivo original.\n\nMarcas\nCajas\nCrept\nCobertura de tinta\nVista previa de salida\n\nLas marcas se dibujan fuera del BleedBox como contenido real de página. El contenido no se mueve. PDFBat registra cada flujo que añade, así que la retirada quita solo sus propias marcas.\n\nDesplazamiento (pt)\nLongitud (pt)\nGrosor de línea (pt)\nColor de las marcas\nNegro de proceso\nRegistro (todas las tintas)\nMarcas de corte\nMarcas de sangrado\nMarcas de registro\nBarra de color\nAñadir marcas a todas las páginas\nQuitar las marcas añadidas por PDFBat\n\nPrimeras coordenadas de marca en la página 1: crop (-10.0, 460.0) -> (8.0, 460.0); crop (-10.0, 40.0) -> (8.0, 40.0); crop (592.0, 460.0) -> (610.0, 460.0); crop (592.0, 40.0) -> (610.0, 40.0); crop (40.0, 492.0) -> (40.0, 510.0); crop (560.0, 492.0) -> (560.0, 510.0)\n\nCerrar\nGuardar nueva copia"
+    },
+    {
+      "name": "02-marks-preview",
+      "title": "Producción de impresión",
+      "tab": "Marcas",
+      "modal": {
+        "x": 0,
+        "y": 0,
+        "w": 390,
+        "h": 844,
+        "sw": 390,
+        "cw": 390,
+        "sh": 844,
+        "ch": 844
+      },
+      "content": {
+        "x": 0,
+        "y": 60.796875,
+        "w": 390,
+        "h": 783.203125,
+        "sw": 390,
+        "cw": 390,
+        "sh": 783,
+        "ch": 783
+      },
+      "controls": 17,
+      "small": [],
+      "cut": [],
+      "doc": {
+        "sw": 390,
+        "cw": 390,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Producción de impresión\n\nui-fixture-047.pdf: Prepara marcas y cajas de página, revisa el crept, estima la cobertura de tinta e inspecciona la salida sin cambiar el archivo original.\n\nMarcas\nCajas\nCrept\nCobertura de tinta\nVista previa de salida\n\nLas marcas se dibujan fuera del BleedBox como contenido real de página. El contenido no se mueve. PDFBat registra cada flujo que añade, así que la retirada quita solo sus propias marcas.\n\nDesplazamiento (pt)\nLongitud (pt)\nGrosor de línea (pt)\nColor de las marcas\nNegro de proceso\nRegistro (todas las tintas)\nMarcas de corte\nMarcas de sangrado\nMarcas de registro\nBarra de color\nAñadir marcas a todas las páginas\nQuitar las marcas añadidas por PDFBat\n\nPrimeras coordenadas de marca en la página 1: crop (-10.0, 460.0) -> (8.0, 460.0); crop (-10.0, 40.0) -> (8.0, 40.0); crop (592.0, 460.0) -> (610.0, 460.0); crop (592.0, 40.0) -> (610.0, 40.0); crop (40.0, 492.0) -> (40.0, 510.0); crop (560.0, 492.0) -> (560.0, 510.0)\n\nCerrar\nGuardar nueva copia"
+    },
+    {
+      "name": "03-marks-added",
+      "title": "Producción de impresión",
+      "tab": "Marcas",
+      "modal": {
+        "x": 0,
+        "y": 0,
+        "w": 390,
+        "h": 844,
+        "sw": 390,
+        "cw": 390,
+        "sh": 844,
+        "ch": 844
+      },
+      "content": {
+        "x": 0,
+        "y": 60.796875,
+        "w": 390,
+        "h": 783.203125,
+        "sw": 390,
+        "cw": 390,
+        "sh": 783,
+        "ch": 783
+      },
+      "controls": 17,
+      "small": [],
+      "cut": [],
+      "doc": {
+        "sw": 390,
+        "cw": 390,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Producción de impresión\n\nui-fixture-047.pdf: Prepara marcas y cajas de página, revisa el crept, estima la cobertura de tinta e inspecciona la salida sin cambiar el archivo original.\n\nMarcas\nCajas\nCrept\nCobertura de tinta\nVista previa de salida\n\nLas marcas se dibujan fuera del BleedBox como contenido real de página. El contenido no se mueve. PDFBat registra cada flujo que añade, así que la retirada quita solo sus propias marcas.\n\nDesplazamiento (pt)\nLongitud (pt)\nGrosor de línea (pt)\nColor de las marcas\nNegro de proceso\nRegistro (todas las tintas)\nMarcas de corte\nMarcas de sangrado\nMarcas de registro\nBarra de color\nAñadir marcas a todas las páginas\nQuitar las marcas añadidas por PDFBat\n\nPrimeras coordenadas de marca en la página 1: crop (-10.0, 460.0) -> (8.0, 460.0); crop (-10.0, 40.0) -> (8.0, 40.0); crop (592.0, 460.0) -> (610.0, 460.0); crop (592.0, 40.0) -> (610.0, 40.0); crop (40.0, 492.0) -> (40.0, 510.0); crop (560.0, 492.0) -> (560.0, 510.0)\n\nMarcas de PDFBat en esta copia de trabajo: 2 flujos en 2 páginas.\nCerrar\nGuardar nueva copia"
+    },
+    {
+      "name": "04-boxes-top",
+      "title": "Producción de impresión",
+      "tab": "Cajas",
+      "modal": {
+        "x": 0,
+        "y": 0,
+        "w": 390,
+        "h": 844,
+        "sw": 390,
+        "cw": 390,
+        "sh": 844,
+        "ch": 844
+      },
+      "content": {
+        "x": 0,
+        "y": 60.796875,
+        "w": 390,
+        "h": 783.203125,
+        "sw": 390,
+        "cw": 390,
+        "sh": 783,
+        "ch": 783
+      },
+      "controls": 30,
+      "small": [],
+      "cut": [],
+      "doc": {
+        "sw": 390,
+        "cw": 390,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Producción de impresión\n\nui-fixture-047.pdf: Prepara marcas y cajas de página, revisa el crept, estima la cobertura de tinta e inspecciona la salida sin cambiar el archivo original.\n\nMarcas\nCajas\nCrept\nCobertura de tinta\nVista previa de salida\nPágina a editar\nPágina 1\nPágina 2\nCaja de medios\nx (pt)\ny (pt)\nancho (pt)\nalto (pt)\nCaja de recorte\nx (pt)\ny (pt)\nancho (pt)\nalto (pt)\nCaja de corte\nx (pt)\ny (pt)\nancho (pt)\nalto (pt)\nCaja de sangrado\nx (pt)\ny (pt)\nancho (pt)\nalto (pt)\nCaja de arte\nx (pt)\ny (pt)\nancho (pt)\nalto (pt)\nAplicar a esta página\nAplicar a todas las páginas\nMarcas de PDFBat en esta copia de trabajo: 2 flujos en 2 páginas.\nCerrar\nGuardar nueva copia"
+    },
+    {
+      "name": "05-boxes-fields",
+      "title": "Producción de impresión",
+      "tab": "Cajas",
+      "modal": {
+        "x": 0,
+        "y": 0,
+        "w": 390,
+        "h": 844,
+        "sw": 390,
+        "cw": 390,
+        "sh": 844,
+        "ch": 844
+      },
+      "content": {
+        "x": 0,
+        "y": 60.796875,
+        "w": 390,
+        "h": 783.203125,
+        "sw": 390,
+        "cw": 390,
+        "sh": 783,
+        "ch": 783
+      },
+      "controls": 30,
+      "small": [],
+      "cut": [],
+      "doc": {
+        "sw": 390,
+        "cw": 390,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Producción de impresión\n\nui-fixture-047.pdf: Prepara marcas y cajas de página, revisa el crept, estima la cobertura de tinta e inspecciona la salida sin cambiar el archivo original.\n\nMarcas\nCajas\nCrept\nCobertura de tinta\nVista previa de salida\nPágina a editar\nPágina 1\nPágina 2\nCaja de medios\nx (pt)\ny (pt)\nancho (pt)\nalto (pt)\nCaja de recorte\nx (pt)\ny (pt)\nancho (pt)\nalto (pt)\nCaja de corte\nx (pt)\ny (pt)\nancho (pt)\nalto (pt)\nCaja de sangrado\nx (pt)\ny (pt)\nancho (pt)\nalto (pt)\nCaja de arte\nx (pt)\ny (pt)\nancho (pt)\nalto (pt)\nAplicar a esta página\nAplicar a todas las páginas\nMarcas de PDFBat en esta copia de trabajo: 2 flujos en 2 páginas.\nCerrar\nGuardar nueva copia"
+    },
+    {
+      "name": "06-boxes-applied",
+      "title": "Producción de impresión",
+      "tab": "Cajas",
+      "modal": {
+        "x": 0,
+        "y": 0,
+        "w": 390,
+        "h": 844,
+        "sw": 390,
+        "cw": 390,
+        "sh": 844,
+        "ch": 844
+      },
+      "content": {
+        "x": 0,
+        "y": 60.796875,
+        "w": 390,
+        "h": 783.203125,
+        "sw": 390,
+        "cw": 390,
+        "sh": 783,
+        "ch": 783
+      },
+      "controls": 30,
+      "small": [],
+      "cut": [],
+      "doc": {
+        "sw": 390,
+        "cw": 390,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Producción de impresión\n\nui-fixture-047.pdf: Prepara marcas y cajas de página, revisa el crept, estima la cobertura de tinta e inspecciona la salida sin cambiar el archivo original.\n\nMarcas\nCajas\nCrept\nCobertura de tinta\nVista previa de salida\nPágina a editar\nPágina 1\nPágina 2\nCaja de medios\nx (pt)\ny (pt)\nancho (pt)\nalto (pt)\nCaja de recorte\nx (pt)\ny (pt)\nancho (pt)\nalto (pt)\nCaja de corte\nx (pt)\ny (pt)\nancho (pt)\nalto (pt)\nCaja de sangrado\nx (pt)\ny (pt)\nancho (pt)\nalto (pt)\nCaja de arte\nx (pt)\ny (pt)\nancho (pt)\nalto (pt)\nAplicar a esta página\nAplicar a todas las páginas\nCajas aplicadas a esta página. La copia de trabajo cambió 0 octetos.\nCerrar\nGuardar nueva copia"
+    },
+    {
+      "name": "07-creep",
+      "title": "Producción de impresión",
+      "tab": "Crept",
+      "modal": {
+        "x": 0,
+        "y": 0,
+        "w": 390,
+        "h": 844,
+        "sw": 390,
+        "cw": 390,
+        "sh": 844,
+        "ch": 844
+      },
+      "content": {
+        "x": 0,
+        "y": 60.796875,
+        "w": 390,
+        "h": 783.203125,
+        "sw": 390,
+        "cw": 390,
+        "sh": 783,
+        "ch": 783
+      },
+      "controls": 10,
+      "small": [],
+      "cut": [],
+      "doc": {
+        "sw": 390,
+        "cw": 390,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Producción de impresión\n\nui-fixture-047.pdf: Prepara marcas y cajas de página, revisa el crept, estima la cobertura de tinta e inspecciona la salida sin cambiar el archivo original.\n\nMarcas\nCajas\nCrept\nCobertura de tinta\nVista previa de salida\n\nEl crept mueve cada hoja interior hacia el lomo o el centro. La hoja exterior no se mueve. Se aplica al crear una copia de folleto o N-up.\n\nCrept por hoja (pt)\nPáginas\n\nBorde de la pila: 1 hojas, desplazamiento total 0.0 pt.\n\nAbrir folleto o N-up con este crept\nCajas aplicadas a esta página. La copia de trabajo cambió 0 octetos.\nCerrar\nGuardar nueva copia"
+    },
+    {
+      "name": "08-ink",
+      "title": "Producción de impresión",
+      "tab": "Cobertura de tinta",
+      "modal": {
+        "x": 0,
+        "y": 0,
+        "w": 390,
+        "h": 844,
+        "sw": 390,
+        "cw": 390,
+        "sh": 844,
+        "ch": 844
+      },
+      "content": {
+        "x": 0,
+        "y": 60.796875,
+        "w": 390,
+        "h": 783.203125,
+        "sw": 390,
+        "cw": 390,
+        "sh": 783,
+        "ch": 783
+      },
+      "controls": 11,
+      "small": [],
+      "cut": [],
+      "doc": {
+        "sw": 390,
+        "cw": 390,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Producción de impresión\n\nui-fixture-047.pdf: Prepara marcas y cajas de página, revisa el crept, estima la cobertura de tinta e inspecciona la salida sin cambiar el archivo original.\n\nMarcas\nCajas\nCrept\nCobertura de tinta\nVista previa de salida\n\nEsto es una estimación a partir de píxeles renderizados, no una comprobación previa del modelo de objetos. No puede ver sobreimpresiones, tintas directas ni los valores CMYK originales.\n\nPágina\nPágina 1\nPágina 2\nLímite de tinta (%)\nMedir esta página\nMedir todas las páginas\nCajas aplicadas a esta página. La copia de trabajo cambió 0 octetos.\nCerrar\nGuardar nueva copia"
+    },
+    {
+      "name": "09-ink-measured",
+      "title": "Producción de impresión",
+      "tab": "Cobertura de tinta",
+      "modal": {
+        "x": 0,
+        "y": 0,
+        "w": 390,
+        "h": 844,
+        "sw": 390,
+        "cw": 390,
+        "sh": 844,
+        "ch": 844
+      },
+      "content": {
+        "x": 0,
+        "y": 60.796875,
+        "w": 390,
+        "h": 783.203125,
+        "sw": 390,
+        "cw": 390,
+        "sh": 783,
+        "ch": 783
+      },
+      "controls": 11,
+      "small": [],
+      "cut": [],
+      "doc": {
+        "sw": 390,
+        "cw": 390,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Producción de impresión\n\nui-fixture-047.pdf: Prepara marcas y cajas de página, revisa el crept, estima la cobertura de tinta e inspecciona la salida sin cambiar el archivo original.\n\nMarcas\nCajas\nCrept\nCobertura de tinta\nVista previa de salida\n\nEsto es una estimación a partir de píxeles renderizados, no una comprobación previa del modelo de objetos. No puede ver sobreimpresiones, tintas directas ni los valores CMYK originales.\n\nPágina\nPágina 1\nPágina 2\nLímite de tinta (%)\nMedir esta página\nMedir todas las páginas\nPágina 1: 400%\nPor encima del 300% límite.\nMedia 247.9%, 78300 píxeles muestreados.\nPágina 2: 14.5%\nEn o por debajo del 300% límite.\nMedia 11.4%, 78300 píxeles muestreados.\nTinta muestreada. 1 página(s) por encima del límite. Esto es una estimación, no una comprobación previa.\nCerrar\nGuardar nueva copia"
+    },
+    {
+      "name": "10-output-preview",
+      "title": "Producción de impresión",
+      "tab": "Vista previa de salida",
+      "modal": {
+        "x": 0,
+        "y": 0,
+        "w": 390,
+        "h": 844,
+        "sw": 390,
+        "cw": 390,
+        "sh": 844,
+        "ch": 844
+      },
+      "content": {
+        "x": 0,
+        "y": 60.796875,
+        "w": 390,
+        "h": 783.203125,
+        "sw": 390,
+        "cw": 390,
+        "sh": 783,
+        "ch": 783
+      },
+      "controls": 9,
+      "small": [],
+      "cut": [],
+      "doc": {
+        "sw": 390,
+        "cw": 390,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Producción de impresión\n\nui-fixture-047.pdf: Prepara marcas y cajas de página, revisa el crept, estima la cobertura de tinta e inspecciona la salida sin cambiar el archivo original.\n\nMarcas\nCajas\nCrept\nCobertura de tinta\nVista previa de salida\n\nLa tinta muestra cuánto de cada color usa la página renderizada. La comprobación lista imágenes RGB cuando el PDF no tiene intención de salida.\n\nPágina\nPágina 1\nPágina 2\nRenderizar esta página\nTinta muestreada. 1 página(s) por encima del límite. Esto es una estimación, no una comprobación previa.\nCerrar\nGuardar nueva copia"
+    },
+    {
+      "name": "11-output-rendered",
+      "title": "Producción de impresión",
+      "tab": "Vista previa de salida",
+      "modal": {
+        "x": 0,
+        "y": 0,
+        "w": 390,
+        "h": 844,
+        "sw": 390,
+        "cw": 390,
+        "sh": 844,
+        "ch": 844
+      },
+      "content": {
+        "x": 0,
+        "y": 60.796875,
+        "w": 390,
+        "h": 783.203125,
+        "sw": 390,
+        "cw": 390,
+        "sh": 783,
+        "ch": 783
+      },
+      "controls": 9,
+      "small": [],
+      "cut": [],
+      "doc": {
+        "sw": 390,
+        "cw": 390,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Producción de impresión\n\nui-fixture-047.pdf: Prepara marcas y cajas de página, revisa el crept, estima la cobertura de tinta e inspecciona la salida sin cambiar el archivo original.\n\nMarcas\nCajas\nCrept\nCobertura de tinta\nVista previa de salida\n\nLa tinta muestra cuánto de cada color usa la página renderizada. La comprobación lista imágenes RGB cuando el PDF no tiene intención de salida.\n\nPágina\nPágina 1\nPágina 2\nRenderizar esta página\nSin intención de salida. Las imágenes RGB pueden no imprimirse como se espera.\n\n1 Imagen(es) DeviceRGB sin intención de salida en 1.\n\nCompuesta\nCian\nMagenta\nAmarillo\nNegro\nVista previa de salida renderizada. 1 Imagen(es) RGB sin intención de salida.\nCerrar\nGuardar nueva copia"
+    }
+  ],
+  "errors": []
+}
