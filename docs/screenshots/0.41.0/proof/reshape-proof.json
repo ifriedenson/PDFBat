@@ -1,0 +1,30 @@
+{
+  "version": "0.41.0",
+  "source": "tests/text-041.test.ts",
+  "originalText": "سلام",
+  "replacement": "مرحبا",
+  "glyphCodes": [
+    "0021",
+    "0011",
+    "000f",
+    "000a",
+    "0023",
+    "0005"
+  ],
+  "glyphNames": [
+    "uni0627.fina",
+    "dotbelowar",
+    "uni066E.medi",
+    "uni062D.init",
+    "uni0631.fina",
+    "uni0645.init"
+  ],
+  "joinedGlyphCount": 5,
+  "copy": "مرحبا",
+  "pdfjsExtraction": "مرحبا",
+  "controlCharacters": 0,
+  "actualText": "/ActualText <FEFF06450631062D06280627>",
+  "bytes": 12606,
+  "sha256": "3c51357f21f002095a167f07674b27d77811c47e9cf6fada8491609f12f04fa6",
+  "refusal": "The original font Noto Sans cannot shape the replacement because it has no glyph for U+0645 \"م\". Choose a shaped font in the font menu to replace it instead."
+}

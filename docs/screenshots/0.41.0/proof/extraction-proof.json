@@ -1,0 +1,10 @@
+{
+  "version": "0.41.0",
+  "source": "tests/text-041.test.ts",
+  "text": "PDFBat 0.41: مرحبا PDF",
+  "pdfjsExtraction": "PDFBat 0.41: مرحبا PDF",
+  "controlCharacters": 0,
+  "actualTextExact": true,
+  "bytes": 11845,
+  "sha256": "308d7926f680e27eb31c4b128d0d43003ec467f3182ed1fc45696fea761f6c5c"
+}

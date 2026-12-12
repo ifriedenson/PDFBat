@@ -1,11 +1,12 @@
 import fontkit from "@pdf-lib/fontkit";
 import regeneratorRuntime from "regenerator-runtime";
 import { Encodings, Font } from "@pdf-lib/standard-fonts";
+import { isBidiControl, isIsolateControl, mirroredCharacter, resolveBidi } from "./bidi";
 import { PdfOpError } from "./ops";
 
 // The bundled fontkit uses a generator for Indic shaping. Obsidian does not
 // provide this global, so install it before any font layout runs.
-const runtimeHost = globalThis as typeof globalThis & { regeneratorRuntime?: unknown };
+const runtimeHost = window as typeof globalThis & { regeneratorRuntime?: unknown };
 runtimeHost.regeneratorRuntime ??= regeneratorRuntime;
 
 export type StandardAddFont =
@@ -99,11 +100,15 @@ export interface PositionedGlyph {
 }
 
 export interface VisualRun {
+	/** Text used to select glyphs. Mirrored brackets are already swapped here. */
 	text: string;
+	/** Logical text for copying and /ActualText. */
+	logicalText: string;
 	face: ResolvedFace;
 	size: number;
 	color: AddTextColor;
 	rtl: boolean;
+	level: number;
 	glyphs: PositionedGlyph[];
 	width: number;
 }
@@ -229,7 +234,10 @@ export function verticalCharacterRefusal(character: string): string | null {
 	return null;
 }
 
-function colourFontName(face: ResolvedFace): string | null {
+export type ColourFontKind = "COLR/CPAL" | "CBDT/CBLC" | "sbix";
+
+/** Colour table family, or null for an outline font. */
+export function colourFontKind(face: ResolvedFace): ColourFontKind | null {
 	const font = face.fontkitFont as unknown as Record<string, unknown> | undefined;
 	if (!font) return null;
 	if (font.COLR || font.CPAL) return "COLR/CPAL";
@@ -239,10 +247,10 @@ function colourFontName(face: ResolvedFace): string | null {
 }
 
 function assertFaceSupports(face: ResolvedFace, text: string): void {
-	const colour = colourFontName(face);
-	if (colour) {
+	const colour = colourFontKind(face);
+	if (colour === "CBDT/CBLC" || colour === "sbix") {
 		throw new PdfOpError(
-			`The font ${face.label} is a colour font (${colour}). PDFBat does not draw colour glyphs, so nothing was written. Choose an outline font.`,
+			`The font ${face.label} is a colour font (${colour}, bitmap glyphs). PDFBat draws COLR/CPAL vector colour layers, but cannot write ${colour} bitmap glyphs honestly, so nothing was written. Choose a COLR/CPAL font or an outline font.`,
 		);
 	}
 	if (!scriptNeedsShaping(text) || face.standardGlyphs) {
@@ -266,10 +274,6 @@ function strongDirection(character: string): "rtl" | "ltr" | null {
 	if (ARABIC.test(character) || HEBREW.test(character)) return "rtl";
 	if (/[\p{L}\p{N}]/u.test(character)) return "ltr";
 	return null;
-}
-
-function sameStyle(left: StyledChar, right: StyledChar): boolean {
-	return left.face.name === right.face.name && left.size === right.size && left.color.r === right.color.r && left.color.g === right.color.g && left.color.b === right.color.b;
 }
 
 /** Shape one logical line with fontkit, reorder bidi runs and keep logical text for copying. */
@@ -297,56 +301,60 @@ export function shapeStyledLine(chars: StyledChar[], direction: TextDirection = 
 			width = Math.max(width, (glyph.advanceWidth / first.face.unitsPerEm) * first.size);
 		}
 		return {
-			runs: [{ text: logical, face: first.face, size: first.size, color: first.color, rtl: false, glyphs, width }],
+			runs: [{ text: logical, logicalText: logical, face: first.face, size: first.size, color: first.color, rtl: false, level: 0, glyphs, width }],
 			width,
 			logical,
 			baseRtl: false,
 		};
 	}
 
-	interface StyleSegment {
-		text: string;
+	interface VisualSegment {
+		start: number;
+		end: number;
 		face: ResolvedFace;
 		size: number;
 		color: AddTextColor;
 		rtl: boolean;
+		level: number;
 	}
-	const segments: StyleSegment[] = [];
-	let current: StyleSegment | null = null;
-	let currentRtl: boolean | null = null;
-	for (let index = 0; index < chars.length; index += 1) {
+	const bidi = resolveBidi(logical, direction);
+	const resolvedBaseRtl = bidi.paragraphLevel === 1;
+	const segments: VisualSegment[] = [];
+	let current: VisualSegment | null = null;
+	const spaceFace = chars.find((entry) => hasGlyph(entry.face, " "))?.face ?? standardFace("Helvetica");
+	for (const index of bidi.visualOrder) {
 		const entry = chars[index];
-		const previousRtl: boolean = currentRtl ?? baseRtl;
-		if (/\s/u.test(entry.char)) {
-			const nextStrong = chars.slice(index + 1).map((candidate) => strongDirection(candidate.char)).find((value) => value !== null);
-			if (previousRtl || nextStrong === "rtl") {
-				const spaceFace = hasGlyph(entry.face, " ")
-					? entry.face
-					: chars.find((candidate) => hasGlyph(candidate.face, " "))?.face ?? standardFace("Helvetica");
-				segments.push({ text: entry.char, face: spaceFace, size: entry.size, color: entry.color, rtl: false });
-				current = null;
-				currentRtl = null;
-				continue;
-			}
-		}
-		const strong = strongDirection(entry.char);
-		const rtl: boolean = strong === "rtl" || (strong === null && previousRtl);
-		if (!current || !sameStyle(current as unknown as StyledChar, entry) || current.rtl !== rtl) {
-			current = { text: entry.char, face: entry.face, size: entry.size, color: entry.color, rtl };
-			currentRtl = rtl;
+		if (!entry || isBidiControl(entry.char) || isIsolateControl(entry.char)) continue;
+		const level = bidi.levels[index] ?? bidi.paragraphLevel;
+		const rtl = level % 2 === 1;
+		const whitespace = /\s/u.test(entry.char);
+		const face = whitespace && !hasGlyph(entry.face, " ") ? spaceFace : entry.face;
+		if (
+			!current ||
+			current.rtl !== rtl ||
+			current.level !== level ||
+			current.face.name !== face.name ||
+			current.size !== entry.size ||
+			current.color.r !== entry.color.r ||
+			current.color.g !== entry.color.g ||
+			current.color.b !== entry.color.b
+		) {
+			current = { start: index, end: index + 1, face, size: entry.size, color: entry.color, rtl, level };
 			segments.push(current);
 		} else {
-			current.text += entry.char;
+			current.start = Math.min(current.start, index);
+			current.end = Math.max(current.end, index + 1);
 		}
 	}
-	if (baseRtl) segments.reverse();
 	const runs: VisualRun[] = [];
 	for (const segment of segments) {
-		assertFaceSupports(segment.face, segment.text);
+		const source = chars.slice(segment.start, segment.end).map((entry) => entry.char).join("");
+		const text = segment.level % 2 === 1 ? Array.from(source).map(mirroredCharacter).join("") : source;
+		assertFaceSupports(segment.face, text);
 		let glyphs: PositionedGlyph[] = [];
 		let width = 0;
-		if (!segment.face.standardGlyphs && scriptNeedsShaping(segment.text)) {
-			const shaped = (segment.face.fontkitFont as unknown as LooseLayoutFont).layout(segment.text, undefined, undefined, undefined, segment.rtl ? "rtl" : "ltr");
+		if (!segment.face.standardGlyphs && scriptNeedsShaping(text)) {
+			const shaped = (segment.face.fontkitFont as unknown as LooseLayoutFont).layout(text, undefined, undefined, undefined, segment.rtl ? "rtl" : "ltr");
 			glyphs = shaped.glyphs.map((glyph, index) => ({
 				id: glyph.id,
 				name: glyph.name ?? null,
@@ -358,14 +366,14 @@ export function shapeStyledLine(chars: StyledChar[], direction: TextDirection = 
 			}));
 			width = glyphs.reduce((sum, glyph) => sum + (glyph.xAdvance / segment.face.unitsPerEm) * segment.size, 0);
 		} else {
-			for (const character of Array.from(segment.text)) {
+			for (const character of Array.from(text)) {
 				const measured = glyphWidth(segment.face, character, segment.size);
 				width += measured > 0 ? measured : /\s/u.test(character) ? segment.size * 0.25 : 0;
 			}
 		}
-		runs.push({ ...segment, glyphs, width });
+		runs.push({ text, logicalText: source, face: segment.face, size: segment.size, color: segment.color, rtl: segment.rtl, level: segment.level, glyphs, width });
 	}
-	return { runs, width: runs.reduce((sum, run) => sum + run.width, 0), logical, baseRtl };
+	return { runs, width: runs.reduce((sum, run) => sum + run.width, 0), logical, baseRtl: resolvedBaseRtl };
 }
 
 export function textWidth(chars: StyledChar[]): number {
@@ -385,6 +393,7 @@ function validateCharacters(chars: StyledChar[]): void {
 		if (codepoint < 32) {
 			throw new PdfOpError(`The character U+${codepoint.toString(16).toUpperCase().padStart(4, "0")} is a control character. Nothing was written.`);
 		}
+		if (isBidiControl(entry.char) || isIsolateControl(entry.char)) continue;
 		if (!hasGlyph(entry.face, entry.char)) {
 			throw new PdfOpError(
 				`The font ${entry.face.label} has no glyph for ${characterName(entry.char)}. Choose another font or character; nothing was written.`,

@@ -1,0 +1,116 @@
+{
+  "version": "0.41.0",
+  "source": "tests/text-041.test.ts",
+  "isolate": {
+    "text": "abc ⁧אבג⁩ def",
+    "levels": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      1,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "visualOrder": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      7,
+      6,
+      5,
+      8,
+      9,
+      10,
+      11,
+      12
+    ],
+    "visual": "abc ⁧גבא⁩ def"
+  },
+  "override": {
+    "text": "ABC ‪abc‬ DEF",
+    "levels": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      2,
+      2,
+      2,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "controls": [
+      4,
+      8
+    ],
+    "visualOrder": [
+      0,
+      1,
+      2,
+      3,
+      5,
+      6,
+      7,
+      9,
+      10,
+      11,
+      12
+    ],
+    "visual": "ABC abc DEF"
+  },
+  "mirrored": {
+    "text": "ABC (אבג) DEF",
+    "direction": "rtl",
+    "levels": [
+      2,
+      2,
+      2,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      2,
+      2,
+      2
+    ],
+    "visualOrder": [
+      10,
+      11,
+      12,
+      9,
+      8,
+      7,
+      6,
+      5,
+      4,
+      3,
+      0,
+      1,
+      2
+    ],
+    "visual": "DEF (גבא) ABC",
+    "brackets": [
+      {
+        "open": 4,
+        "close": 8,
+        "resolved": "R"
+      }
+    ]
+  }
+}

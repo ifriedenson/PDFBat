@@ -3,6 +3,25 @@
 All notable changes to PDFBat. Every entry is a released version; the detailed
 capability contract lives in [docs/plan.md](docs/plan.md).
 
+## 0.41.0
+
+Full bidi, re-shaped edits and colour glyphs.
+
+- **Full UBA.** Paragraph levels, embeddings, overrides, isolates, bracket pairs,
+  reordering and mirroring are resolved from generated Unicode 15.1 tables. Run order,
+  the Add text/Edit text base direction and the selection range use the result.
+- **Re-shape an existing block.** If the block's own embedded font has a real `cmap` and
+  the needed GSUB/GPOS tables, **Edit text** writes joined glyphs with that font. If it
+  cannot, PDFBat refuses with the reason and offers a shaped vault font.
+- **COLR/CPAL.** Version 0 colour layers are drawn as coloured vector paths in **Add text**
+  and on the page. CBDT/CBLC and sbix bitmap glyphs are refused by name.
+- **Clean extraction.** Every shaped glyph gets a `ToUnicode` entry, so pdf.js extraction
+  has no U+0003/U+0004; `/ActualText` stays exact.
+- **Proof.** Three bidi paragraphs with visual indices, a re-shaped Arabic edit with joined
+  glyph codes, a counted multi-colour emoji crop, and exact extraction in
+  `docs/screenshots/0.41.0/proof`.
+- **Kept behaviour.** 0.38.0, 0.39.0 and 0.40.0 tests keep working.
+
 ## 0.40.0
 
 Shaped text in every script, on screen and in Add text.

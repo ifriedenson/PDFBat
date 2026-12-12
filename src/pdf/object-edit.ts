@@ -17,6 +17,7 @@ import fontkit from "@pdf-lib/fontkit";
 import { PdfOpError } from "./ops";
 import {
 	buildRichTextPlan,
+	colourFontKind,
 	DEFAULT_FIT_MIN_SIZE,
 	shapeStyledLine,
 	scriptNeedsShaping,
@@ -25,6 +26,7 @@ import {
 	type AddTextRunSpec,
 	type StandardAddFont,
 	type TextDirection,
+	type VisualRun,
 } from "./rich-text";
 import {
 	Token,
@@ -341,7 +343,11 @@ function actualTextOf(tokens: Token[]): string {
 }
 
 function actualTextHex(value: string): string {
-	let hex = "feff";
+	return "FEFF" + utf16BeHex(value);
+}
+
+function utf16BeHex(value: string): string {
+	let hex = "";
 	for (const unit of value) {
 		const code = unit.codePointAt(0) ?? 0;
 		if (code > 0xffff) {
@@ -353,6 +359,45 @@ function actualTextHex(value: string): string {
 		}
 	}
 	return hex.toUpperCase();
+}
+
+/** Replace a font's ToUnicode map so every shaped code maps back to logical text. */
+function shapedGlyphText(run: VisualRun, glyphIndex: number): string {
+	const glyph = run.glyphs[glyphIndex];
+	if (!glyph) return "";
+	const logical = Array.from(run.logicalText);
+	const cluster = glyph.cluster >= 0 ? glyph.cluster : glyphIndex;
+	// fontkit reports RTL clusters in visual order (0 is the leftmost glyph).
+	const index = run.rtl ? logical.length - 1 - cluster : cluster;
+	return logical[index] ?? "";
+}
+
+function writeToUnicode(doc: PDFDocument, fontRef: PDFRef, map: Map<string, string>): void {
+	const font = doc.context.lookup(fontRef);
+	if (!(font instanceof PDFDict) || map.size === 0) return;
+	const codes = [...map.keys()].filter((code) => /^[0-9a-fA-F]{4}$/.test(code)).sort();
+	if (codes.length === 0) return;
+	const entries = codes.map((code) => ({ code, value: map.get(code) ?? "" }));
+	if (entries.length === 0) return;
+	const lines = [
+		"/CIDInit /ProcSet findresource begin",
+		"12 dict begin",
+		"begincmap",
+		"/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def",
+		"/CMapName /PDFBat-UCS def",
+		"/CMapType 2 def",
+		"1 begincodespacerange",
+		"<0000> <FFFF>",
+		"endcodespacerange",
+		`${entries.length} beginbfchar`,
+	];
+	for (const entry of entries) lines.push(`<${entry.code.toUpperCase()}> <${utf16BeHex(entry.value || "\u200B")}>`);
+	lines.push("endbfchar", "endcmap", "CMapName currentdict /CMap defineresource pop", "end", "end");
+	const stream = latin1ToBytes(lines.join("\n"));
+	font.set(
+		PDFName.of("ToUnicode"),
+		doc.context.register(PDFRawStream.of(doc.context.obj({ Length: stream.length }), stream)),
+	);
 }
 
 function textBox(textMatrix: Matrix, ctm: Matrix, width: number, size: number): Box {
@@ -1945,6 +1990,82 @@ function textFontSize(raw: string): number {
 	return size;
 }
 
+function textFontName(raw: string): string | null {
+	let name: string | null = null;
+	let operands: Token[] = [];
+	for (const token of tokenize(raw)) {
+		if (token.kind !== "operator") {
+			if (token.kind !== "space" && token.kind !== "comment") operands.push(token);
+			continue;
+		}
+		if (token.raw === "Tf") name = nameToken(operands);
+		operands = [];
+	}
+	return name;
+}
+
+/** Read the embedded TrueType/OpenType bytes behind the object's font. */
+function embeddedFontForObject(
+	doc: PDFDocument,
+	pageNumber: number,
+	object: RawObject,
+	form?: FormContext,
+): AddTextEmbeddedFont | null {
+	const resourceName = textFontName(object.raw);
+	if (!resourceName) return null;
+	const resources = form?.resources ?? doc.getPage(pageNumber - 1).node.Resources();
+	const fonts = resources ? asDict(doc, resources.get(PDFName.of("Font"))) : null;
+	const font = fonts ? asDict(doc, fonts.get(PDFName.of(resourceName))) : null;
+	if (!font) return null;
+	const subtype = font.get(PDFName.of("Subtype"))?.toString();
+	let source = font;
+	if (subtype === "/Type0") {
+		const descendants = font.lookup(PDFName.of("DescendantFonts"));
+		const first = descendants instanceof PDFArray ? doc.context.lookup(descendants.get(0)) : undefined;
+		if (first instanceof PDFDict) source = first;
+	}
+	const descriptor = asDict(doc, source.get(PDFName.of("FontDescriptor")));
+	if (!descriptor) return null;
+	const file = descriptor.lookup(PDFName.of("FontFile2")) ?? descriptor.lookup(PDFName.of("FontFile3"));
+	if (!(file instanceof PDFStream)) return null;
+	const data = decodeStream(file);
+	if (!(data instanceof Uint8Array) || data.length === 0) return null;
+	const label = fontLabelOf(font);
+	return { name: "pdfbat-original-font", label, data };
+}
+
+const ARABIC_PATTERN = /[\u0600-\u06ff\u0750-\u077f\u08a0-\u08ff\ufb50-\ufdff\ufe70-\ufeff]/u;
+const HEBREW_PATTERN = /[\u0590-\u05ff\ufb1d-\ufb4f]/u;
+const INDIC_PATTERN = /[\u0900-\u0dff]/u;
+const THAI_PATTERN = /[\u0e00-\u0e7f]/u;
+
+function objectCharacterName(character: string): string {
+	const code = character.codePointAt(0) ?? 0;
+	return `U+${code.toString(16).toUpperCase().padStart(4, "0")} "${character}"`;
+}
+
+function fontShapingProblem(data: Uint8Array, text: string): string | null {
+	let font: ReturnType<typeof fontkit.create>;
+	try {
+		font = fontkit.create(data);
+	} catch {
+		return "the embedded font file cannot be read";
+	}
+	for (const character of Array.from(text)) {
+		const code = character.codePointAt(0) ?? 0;
+		if (code < 32 || /\s/u.test(character)) continue;
+		try {
+			if (!font.hasGlyphForCodePoint(code)) return `it has no glyph for ${objectCharacterName(character)}`;
+		} catch {
+			return "its character map is incomplete, so PDFBat cannot check or shape the new text";
+		}
+	}
+	const record = font as unknown as Record<string, unknown>;
+	if ((ARABIC_PATTERN.test(text) || INDIC_PATTERN.test(text) || THAI_PATTERN.test(text)) && !record.GSUB) return "it has no GSUB shaping table";
+	if (HEBREW_PATTERN.test(text) && !record.GPOS) return "it has no GPOS shaping table for Hebrew marks";
+	return null;
+}
+
 /** Replace the whole shown string, keeping each run's own simple font. */
 export async function editPageObjectText(
 	bytes: Uint8Array,
@@ -1964,17 +2085,23 @@ export async function editPageObjectText(
 		throw new PdfOpError(`${found.object.annotation.label} is an annotation appearance stream. PDFBat can move or delete it, but cannot edit its contents safely. Nothing was written.`);
 	}
 	if (found.object.kind !== "text") throw new PdfOpError("The selected object is not text. Nothing was written.");
-	if (found.object.actualText && !options.font) {
-		throw new PdfOpError("This shaped text was written by PDFBat. Choose a vault font to reshape the replacement; nothing was written.");
+	const originalFont = options.font ? null : embeddedFontForObject(doc, pageNumber, found.object, found.form);
+	let replacementFont = options.font;
+	if (!replacementFont && (scriptNeedsShaping(newText) || found.object.actualText)) {
+		if (!originalFont) {
+			throw new PdfOpError("This text has no embedded font that PDFBat can reshape. Choose a shaped font in the font menu to replace it instead; nothing was written.");
+		}
+		const problem = fontShapingProblem(originalFont.data, newText);
+		if (problem) {
+			throw new PdfOpError(`The original font ${originalFont.label} cannot shape the replacement because ${problem}. Choose a shaped font in the font menu to replace it instead; nothing was written.`);
+		}
+		replacementFont = originalFont;
 	}
-	if (scriptNeedsShaping(newText) && !options.font) {
-		throw new PdfOpError("Replacing text with Arabic, Hebrew, Devanagari, Bengali or Thai needs a shaping font. Choose a vault font; nothing was written.");
-	}
-	if (options.font) {
+	if (replacementFont) {
 		const fontSize = textFontSize(found.object.raw);
 		const plan = buildRichTextPlan({
-			runs: [{ text: newText, font: options.font.name, size: fontSize }],
-			fonts: [options.font],
+			runs: [{ text: newText, font: replacementFont.name, size: fontSize }],
+			fonts: [replacementFont],
 			width: 0,
 			align: "left",
 			lineHeight: 1.2,
@@ -1995,7 +2122,7 @@ export async function editPageObjectText(
 		const resources = found.form?.resources ?? doc.getPage(pageNumber - 1).node.Resources() ?? doc.context.obj({});
 		if (!found.form) doc.getPage(pageNumber - 1).node.set(PDFName.of("Resources"), resources);
 		else found.form.dict.set(PDFName.of("Resources"), resources);
-		const embedded = await doc.embedFont(options.font.data, { subset: true });
+		const embedded = await doc.embedFont(replacementFont.data, { subset: !scriptNeedsShaping(newText) });
 		const resourceName = addResourceFont(doc, resources, embedded.ref);
 		const origin = point(
 			inverseCtm,
@@ -2003,6 +2130,7 @@ export async function editPageObjectText(
 			vertical ? found.object.box.maxY : found.object.box.minY + fontSize * 0.25,
 		);
 		const commands: string[] = [`/Span << /ActualText <${actualTextHex(newText)}> >> BDC`, "BT"];
+		const editUnicode = new Map<string, string>();
 		let pen = origin.x;
 		let top = origin.y;
 		for (const run of visual.runs) {
@@ -2013,24 +2141,40 @@ export async function editPageObjectText(
 			commands.push(`/${resourceName} ${numberText(run.size)} Tf`);
 			commands.push(`${numberText(run.color.r)} ${numberText(run.color.g)} ${numberText(run.color.b)} rg`);
 			if (run.glyphs.length > 0) {
-				const codes = glyphCodes(embedded, run.text);
+				const codes = run.glyphs.map((glyph) => glyph.id.toString(16).padStart(4, "0"));
 				if (codes.length !== run.glyphs.length) throw new PdfOpError(`The font ${run.face.label} returned a different number of glyphs for the replacement. Nothing was written.`);
-				for (let index = 0; index < run.glyphs.length; index += 1) {
+				const visualX: number[] = [];
+				let cursor = pen;
+				for (const glyph of run.glyphs) {
+					visualX.push(cursor);
+					cursor += (glyph.xAdvance / run.face.unitsPerEm) * run.size;
+				}
+				const order = !vertical && run.rtl ? [...run.glyphs.keys()].reverse() : [...run.glyphs.keys()];
+				for (const index of order) {
 					const glyph = run.glyphs[index];
-					const x = vertical ? origin.x : pen + (glyph.xOffset / run.face.unitsPerEm) * run.size;
+					const x = vertical ? origin.x : visualX[index] + (glyph.xOffset / run.face.unitsPerEm) * run.size;
 					const y = vertical ? top - run.size * 0.88 + (glyph.yOffset / run.face.unitsPerEm) * run.size : origin.y + (glyph.yOffset / run.face.unitsPerEm) * run.size;
 					commands.push(`1 0 0 1 ${numberText(x)} ${numberText(y)} Tm`);
 					commands.push(`<${codes[index]}> Tj`);
+					if (!editUnicode.has(codes[index])) editUnicode.set(codes[index], shapedGlyphText(run, index));
 					if (vertical) top -= run.size;
-					else pen += (glyph.xAdvance / run.face.unitsPerEm) * run.size;
 				}
+				if (!vertical) pen += run.width;
 			} else {
 				commands.push(`1 0 0 1 ${numberText(pen)} ${numberText(origin.y)} Tm`);
 				commands.push(`${embedded.encodeText(run.text).toString()} Tj`);
+				if (!run.face.standardName) {
+					const logicalChars = Array.from(run.logicalText);
+					Array.from(run.text).forEach((character, index) => {
+						for (const code of glyphCodes(embedded, character)) if (!editUnicode.has(code)) editUnicode.set(code, logicalChars[index] ?? character);
+					});
+				}
 				pen += run.width;
 			}
 		}
 		commands.push("ET", "EMC");
+		await embedded.embed();
+		writeToUnicode(doc, embedded.ref, editUnicode);
 		const replacement = `q\n${found.object.style}${commands.join("\n")}\nQ\n`;
 		const slots = targetSlots(doc, pageNumber - 1, found.form);
 		const slot = slots[found.slot];
@@ -2198,6 +2342,88 @@ function glyphCodes(font: Awaited<ReturnType<PDFDocument["embedFont"]>>, text: s
 	return hex.match(/.{4}/g) ?? [];
 }
 
+interface FontkitPathCommand {
+	command: "moveTo" | "lineTo" | "quadraticCurveTo" | "bezierCurveTo" | "closePath";
+	args: number[];
+}
+
+function colourPathCommands(path: unknown, x: number, y: number, scale: number): string[] {
+	const commands = (path as { commands?: FontkitPathCommand[] } | null)?.commands;
+	if (!commands || commands.length === 0) return [];
+	const out: string[] = [];
+	let current = { x: 0, y: 0 };
+	let start = { x: 0, y: 0 };
+	const tx = (value: number): string => numberText(x + value * scale);
+	const ty = (value: number): string => numberText(y + value * scale);
+	for (const entry of commands) {
+		const args = entry.args;
+		if (entry.command === "moveTo") {
+			current = { x: args[0] ?? 0, y: args[1] ?? 0 };
+			start = current;
+			out.push(`${tx(current.x)} ${ty(current.y)} m`);
+		} else if (entry.command === "lineTo") {
+			current = { x: args[0] ?? 0, y: args[1] ?? 0 };
+			out.push(`${tx(current.x)} ${ty(current.y)} l`);
+		} else if (entry.command === "quadraticCurveTo") {
+			const control = { x: args[0] ?? 0, y: args[1] ?? 0 };
+			const end = { x: args[2] ?? 0, y: args[3] ?? 0 };
+			const first = { x: current.x + (2 / 3) * (control.x - current.x), y: current.y + (2 / 3) * (control.y - current.y) };
+			const second = { x: end.x + (2 / 3) * (control.x - end.x), y: end.y + (2 / 3) * (control.y - end.y) };
+			out.push(`${tx(first.x)} ${ty(first.y)} ${tx(second.x)} ${ty(second.y)} ${tx(end.x)} ${ty(end.y)} c`);
+			current = end;
+		} else if (entry.command === "bezierCurveTo") {
+			const first = { x: args[0] ?? 0, y: args[1] ?? 0 };
+			const second = { x: args[2] ?? 0, y: args[3] ?? 0 };
+			const end = { x: args[4] ?? 0, y: args[5] ?? 0 };
+			out.push(`${tx(first.x)} ${ty(first.y)} ${tx(second.x)} ${ty(second.y)} ${tx(end.x)} ${ty(end.y)} c`);
+			current = end;
+		} else if (entry.command === "closePath") {
+			out.push("h");
+			current = start;
+		}
+	}
+	return out.length > 0 ? [...out, "f"] : [];
+}
+
+/** Draw COLR/CPAL layers as vector paths, so colour reaches the page. */
+function colourRunCommands(run: VisualRun, penX: number, baseline: number): string[] {
+	const font = run.face.fontkitFont as unknown as {
+		glyphForCodePoint(codePoint: number): {
+			advanceWidth: number;
+			path?: unknown;
+			layers?: Array<{
+				color?: { red: number; green: number; blue: number; alpha?: number };
+				glyph?: { path?: unknown };
+			}>;
+		} | null;
+	};
+	const commands: string[] = [];
+	const scale = run.size / run.face.unitsPerEm;
+	let pen = penX;
+	for (const character of Array.from(run.text)) {
+		const glyph = font.glyphForCodePoint(character.codePointAt(0) ?? 0);
+		if (!glyph) continue;
+		const layers = glyph.layers ?? [];
+		let drew = false;
+		for (const layer of layers) {
+			const colour = layer.color;
+			if (!colour || colour.alpha === 0) continue;
+			const path = colourPathCommands(layer.glyph?.path, pen, baseline, scale);
+			if (path.length === 0) continue;
+			commands.push("q", `${numberText(colour.red / 255)} ${numberText(colour.green / 255)} ${numberText(colour.blue / 255)} rg`, ...path, "Q");
+			drew = true;
+		}
+		if (!drew) {
+			const path = colourPathCommands(glyph.path, pen, baseline, scale);
+			if (path.length > 0) {
+				commands.push("q", `${numberText(run.color.r)} ${numberText(run.color.g)} ${numberText(run.color.b)} rg`, ...path, "Q");
+			}
+		}
+		pen += (glyph.advanceWidth / run.face.unitsPerEm) * run.size;
+	}
+	return commands;
+}
+
 function lineStart(lineWidth: number, localWidth: number, align: "left" | "center" | "right", x: number): number {
 	const offset = align === "center" ? Math.max(0, (localWidth - lineWidth) / 2) : align === "right" ? Math.max(0, localWidth - lineWidth) : 0;
 	return x + offset;
@@ -2225,9 +2451,11 @@ export async function addPageText(
 	const resolvedFonts = new Map<string, { name: string; font: Awaited<ReturnType<PDFDocument["embedFont"]>> }>();
 	for (const run of plan.runs) {
 		if (resolvedFonts.has(run.face.name)) continue;
+		// COLR/CPAL layers are drawn as paths; a text font is not needed.
+		if (colourFontKind(run.face) === "COLR/CPAL") continue;
 		const embedded = await (run.face.standardName
 			? doc.embedFont(ADD_TEXT_FONTS[run.face.standardName])
-			: doc.embedFont(run.face.data!, { subset: true }));
+			: doc.embedFont(run.face.data!, { subset: !scriptNeedsShaping(run.text) }));
 		resolvedFonts.set(run.face.name, { name: addResourceFont(doc, resources, embedded.ref), font: embedded });
 	}
 	const matrix = form ? multiply(form.pageCtm, form.matrix) : IDENTITY;
@@ -2239,8 +2467,19 @@ export async function addPageText(
 	const localTop = point(inverseMatrix, topPage.x, topPage.y);
 	const localX = localTop.x;
 	const commands: string[] = [];
+	const toUnicodeMaps = new Map<string, Map<string, string>>();
+	const rememberCode = (faceName: string, code: string, text: string): void => {
+		if (!/^[0-9a-fA-F]{4}$/.test(code)) return;
+		let map = toUnicodeMaps.get(faceName);
+		if (!map) {
+			map = new Map<string, string>();
+			toUnicodeMaps.set(faceName, map);
+		}
+		if (!map.has(code)) map.set(code, text);
+	};
 	const shapedBlock = plan.lines.some((line) => scriptNeedsShaping(line.chars.map((entry) => entry.char).join("")));
-	if (shapedBlock || vertical) commands.push(`/Span << /ActualText <${actualTextHex(logical)}> >> BDC`);
+	const colourBlock = plan.lines.some((line) => line.chars.some((entry) => colourFontKind(entry.face) === "COLR/CPAL"));
+	if (shapedBlock || vertical || colourBlock) commands.push(`/Span << /ActualText <${actualTextHex(logical)}> >> BDC`);
 	if (vertical) {
 		const line = plan.lines[0];
 		if (!line || line.chars.length === 0) throw new PdfOpError("Type some text before adding it. Nothing was written.");
@@ -2251,6 +2490,7 @@ export async function addPageText(
 		const codes = glyphCodes(target.font, run.text);
 		const glyphs = run.glyphs.filter((glyph) => glyph.name !== null || glyph.id !== 0);
 		if (codes.length !== glyphs.length) throw new PdfOpError("The embedded font did not return one code for every vertical glyph. Nothing was written.");
+		for (let index = 0; index < codes.length; index += 1) rememberCode(run.face.name, codes[index], shapedGlyphText(run, index));
 		const columnX = lineStart(0, width, align, localX);
 		commands.push("BT");
 		commands.push(`/${target.name} ${numberText(run.size)} Tf`);
@@ -2263,7 +2503,7 @@ export async function addPageText(
 		}
 		commands.push("ET");
 	} else {
-		commands.push("BT");
+		let textOpen = false;
 		for (let index = 0; index < plan.lines.length; index += 1) {
 			const line = plan.lines[index];
 			if (line.chars.length === 0) continue;
@@ -2271,32 +2511,66 @@ export async function addPageText(
 			const baseline = localTop.y - plan.size - index * plan.lineGap;
 			let pen = lineStart(visual.width, localWidth, align, localX);
 			for (const run of visual.runs) {
+				if (colourFontKind(run.face) === "COLR/CPAL") {
+					if (textOpen) {
+						commands.push("ET");
+						textOpen = false;
+					}
+					commands.push(...colourRunCommands(run, pen, baseline));
+					pen += run.width;
+					continue;
+				}
 				const target = resolvedFonts.get(run.face.name)!;
+				if (!textOpen) {
+					commands.push("BT");
+					textOpen = true;
+				}
 				commands.push(`/${target.name} ${numberText(run.size)} Tf`);
 				commands.push(`${numberText(run.color.r)} ${numberText(run.color.g)} ${numberText(run.color.b)} rg`);
 				if (run.glyphs.length > 0) {
-					const codes = glyphCodes(target.font, run.text);
+					const codes = run.glyphs.map((glyph) => glyph.id.toString(16).padStart(4, "0"));
 					if (codes.length !== run.glyphs.length) {
 						throw new PdfOpError(`The font ${run.face.label} returned ${codes.length} glyph codes for ${run.glyphs.length} shaped glyphs. Nothing was written.`);
 					}
-					for (let glyphIndex = 0; glyphIndex < run.glyphs.length; glyphIndex += 1) {
+					const visualX: number[] = [];
+					let cursor = pen;
+					for (const glyph of run.glyphs) {
+						visualX.push(cursor);
+						cursor += (glyph.xAdvance / run.face.unitsPerEm) * run.size;
+					}
+					const order = run.rtl ? [...run.glyphs.keys()].reverse() : [...run.glyphs.keys()];
+					for (const glyphIndex of order) {
 						const glyph = run.glyphs[glyphIndex];
-						const x = pen + (glyph.xOffset / run.face.unitsPerEm) * run.size;
+						const x = visualX[glyphIndex] + (glyph.xOffset / run.face.unitsPerEm) * run.size;
 						const y = baseline + (glyph.yOffset / run.face.unitsPerEm) * run.size;
 						commands.push(`1 0 0 1 ${numberText(x)} ${numberText(y)} Tm`);
 						commands.push(`<${codes[glyphIndex]}> Tj`);
-						pen += (glyph.xAdvance / run.face.unitsPerEm) * run.size;
+						rememberCode(run.face.name, codes[glyphIndex], shapedGlyphText(run, glyphIndex));
 					}
+					pen += run.width;
 				} else {
 					commands.push(`1 0 0 1 ${numberText(pen)} ${numberText(baseline)} Tm`);
 					commands.push(`${target.font.encodeText(run.text).toString()} Tj`);
+					if (!run.face.standardName) {
+						const logicalChars = Array.from(run.logicalText);
+						Array.from(run.text).forEach((character, index) => {
+							for (const code of glyphCodes(target.font, character)) rememberCode(run.face.name, code, logicalChars[index] ?? character);
+						});
+					}
 					pen += run.width;
 				}
 			}
 		}
-		commands.push("ET");
+		if (textOpen) commands.push("ET");
 	}
-	if (shapedBlock || vertical) commands.push("EMC");
+	if (shapedBlock || vertical || colourBlock) commands.push("EMC");
+	for (const [faceName, map] of toUnicodeMaps) {
+		const target = resolvedFonts.get(faceName);
+		if (target) {
+			await target.font.embed();
+			writeToUnicode(doc, target.font.ref, map);
+		}
+	}
 	const content = `q\n${commands.join("\n")}\nQ\n`;
 	if (form) {
 		const next = `${bytesToLatin1(form.bytes)}\n${content}`;

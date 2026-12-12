@@ -1,0 +1,52 @@
+{
+  "version": "0.41.0",
+  "text": "😀👍",
+  "format": "COLR/CPAL",
+  "crop": {
+    "x": 20,
+    "y": 170,
+    "width": 200,
+    "height": 110,
+    "scale": 3
+  },
+  "inkPixels": 78094,
+  "distinctInkColours": 900,
+  "topColours": [
+    [
+      "255,204,77",
+      34085
+    ],
+    [
+      "255,219,94",
+      26986
+    ],
+    [
+      "102,69,0",
+      8416
+    ],
+    [
+      "238,149,71",
+      5424
+    ],
+    [
+      "251,201,88",
+      162
+    ],
+    [
+      "246,184,82",
+      162
+    ],
+    [
+      "242,166,76",
+      85
+    ],
+    [
+      "255,244,204",
+      73
+    ]
+  ],
+  "refusedFormat": "CBDT/CBLC",
+  "refusal": "The font Noto Color Emoji is a colour font (CBDT/CBLC, bitmap glyphs). PDFBat draws COLR/CPAL vector colour layers, but cannot write CBDT/CBLC bitmap glyphs honestly, so nothing was written.",
+  "bytes": 9666,
+  "sha256": "5b3dbd1b31305cfc791412d91bb36152a04e52d2e68ff7854a7f109ee4ffbb93"
+}

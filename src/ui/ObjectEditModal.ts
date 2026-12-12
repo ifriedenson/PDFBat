@@ -1,5 +1,6 @@
 import { App, Modal } from "obsidian";
 import { translate } from "../i18n";
+import { resolveBidi } from "../pdf/bidi";
 import {
 	AddTextFont,
 	AddTextOptions,
@@ -23,6 +24,10 @@ import {
 import type { AddTextEmbeddedFont } from "../pdf/rich-text";
 import { getObjectHistory } from "../pdf/object-history";
 import { PdfDocumentProxy, openPdfDocument } from "../pdf/pdfjs";
+
+function applyBidiDirection(input: HTMLInputElement | HTMLTextAreaElement): void {
+	input.dir = resolveBidi(input.value).paragraphLevel === 1 ? "rtl" : "ltr";
+}
 
 export interface ObjectEditModalOptions {
 	fileName: string;
@@ -1324,6 +1329,8 @@ class AddTextModal extends Modal {
 				};
 			}
 			rows.push(row);
+			applyBidiDirection(text);
+			text.addEventListener("input", () => applyBidiDirection(text));
 			for (const input of [text, size, colour]) input.addEventListener("input", schedulePreview);
 			font.addEventListener("change", schedulePreview);
 			return row;
@@ -1510,6 +1517,8 @@ class TextObjectModal extends Modal {
 		}
 		const input = body.createEl("input", { cls: "pdfbat-input", type: "text", attr: { "aria-label": translate("New text") } });
 		input.value = this.current;
+		applyBidiDirection(input);
+		input.addEventListener("input", () => applyBidiDirection(input));
 		const fontRow = body.createEl("label", { cls: "pdfbat-add-text-row" });
 		fontRow.createSpan({ text: translate("Replacement font") });
 		const font = fontRow.createEl("select", { cls: "pdfbat-input", attr: { "aria-label": translate("Replacement font") } });
