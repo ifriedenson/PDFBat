@@ -570,11 +570,12 @@ The pdf.js font factories are named `fetch` but only read bytes from the plugin 
 Nothing about your vault, files or usage is sent anywhere; OCR and all PDF work happen
 in the Obsidian process.
 
-The only data PDFBat stores is its own settings in `plugins/pdf-bat/data.json` inside
-your vault's configuration folder (`.obsidian` unless you renamed it): the panel
-preference and, if you sign with a typed name, the last signature. The settings tab
-reads the real configuration folder from the vault and says where the file is; it also
-has a Clear saved signature button. Both settings appear in Obsidian's settings search.
+The only data PDFBat stores is in its own plugin folder inside your vault's configuration
+folder (`.obsidian` unless you renamed it): settings in `data.json` (the panel preference
+and, if you sign with a typed name, the last signature) and up to **25** object-edit undo
+snapshots per saved PDF path under `object-history/`. The settings tab reads the real
+configuration folder from the vault and says where the file is; it also has a Clear saved
+signature button. Both settings appear in Obsidian's settings search.
 
 ## Limitations
 

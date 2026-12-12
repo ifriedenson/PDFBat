@@ -221,7 +221,7 @@ import { CompressModal, CompressValues } from "./ui/CompressModal";
 import { RedactModal } from "./ui/RedactModal";
 import { AreaRedactModal } from "./ui/AreaRedactModal";
 import { ObjectEditModal } from "./ui/ObjectEditModal";
-import { setObjectHistory } from "./pdf/object-history";
+import { loadStoredObjectHistory, storeObjectHistory } from "./pdf/object-history";
 import { ReplacePagesModal } from "./ui/ReplacePagesModal";
 import { ProtectModal } from "./ui/ProtectModal";
 import { PageLabelsModal } from "./ui/PageLabelsModal";
@@ -4436,12 +4436,14 @@ export default class PdfBatPlugin extends Plugin {
 		try {
 			const bytes = await this.bytes(file);
 			const pageCount = await countPages(bytes);
+			const history = await loadStoredObjectHistory(this.app.vault.adapter, this.manifest.dir ?? "", file.path);
 			new ObjectEditModal(this.app, {
 				fileName: file.name,
 				pageCount,
 				bytes,
 				historyKey: file.path,
-				onSubmit: (output, history) => void this.runObjectEdit(file, output, history),
+				initialHistory: history,
+				onSubmit: (output, nextHistory) => void this.runObjectEdit(file, output, nextHistory),
 			}).open();
 		} catch (error) {
 			this.fail(error);
@@ -4456,7 +4458,11 @@ export default class PdfBatPlugin extends Plugin {
 				"objects",
 				bytes,
 			);
-			setObjectHistory(saved.path, history);
+			try {
+				await storeObjectHistory(this.app.vault.adapter, this.manifest.dir ?? "", saved.path, history);
+			} catch {
+				// The saved PDF is still valid when the history folder cannot be written.
+			}
 			new Notice(`${translate("PDFBat: saved object edits in")} ${saved.name}.`, 9000);
 			await this.open(saved);
 		} catch (error) {

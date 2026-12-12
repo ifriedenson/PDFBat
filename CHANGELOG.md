@@ -3,6 +3,29 @@
 All notable changes to PDFBat. Every entry is a released version; the detailed
 capability contract lives in [docs/plan.md](docs/plan.md).
 
+## 0.36.0
+
+Third page-object slice: an oriented handle frame, Form XObject entry, adding standard-14 text, and undo that survives an Obsidian restart.
+
+- **Handles follow the object.** Eight handles sit on the object's own rotated
+  rectangle; the rotate knob follows its up direction; a drag inside the quad moves it.
+  Resize projects the pointer onto the frame's two axes and writes a rotated-axis scale,
+  so a 45° picture's corner stays on its edge. Proven by a 45° image corner drag and
+  pixel sampling.
+- **Form XObject entry.** A form row opens the objects inside it with a breadcrumb back to
+  the page. Move, delete and **Edit text** rewrite only the form's content stream, and the
+  dialog names every page that paints the form. Nested forms are refused by name.
+- **Add text.** A page-point click, one line, size, colour and one of six standard-14
+  faces write a new `BT…ET` block; no font is embedded. A missing glyph is refused with
+  the font name. The text extracts with pdf.js and survives save and reopen.
+- **Undo across restart.** Up to 25 snapshots per saved path live in
+  `<plugin folder>/object-history/`; opening the saved copy after a restart still undoes
+  the last object edit with Ctrl/Cmd+Z. The 25 cap is documented.
+- **Spanish and proof.** Every new label, status and refusal has a Spanish key or
+  pattern, and the missing-key test still fails the build. Tests cover form entry on two
+  pages, form stream-only edits, add-text extraction and glyph refusal, 45° corners, and
+  disk history.
+
 ## 0.35.0
 
 Second page-object slice: resize, rotate, shear, z-order, adaptive paste, document-level undo and one-string text replacement.

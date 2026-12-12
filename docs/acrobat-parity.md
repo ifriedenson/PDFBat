@@ -27,7 +27,7 @@ reader is pdf.js. It never runs PDF JavaScript and never asks an AI service abou
 ## Summary
 
 - **180 audited actions** across the seven menus.
-- **94 Yes**, **30 Partial**, **56 No**.
+- **94 Yes**, **31 Partial**, **55 No**.
 - **Add now: 2** - Comment search, the printable comment summary, colour and review-state
   filters, and real certificate signing and verification shipped in 0.32.0. Visible signatures, page-scale
   measurement, visual comparison and the attachment sidebar shipped in 0.31.0.
@@ -65,8 +65,8 @@ reader is pdf.js. It never runs PDF JavaScript and never asks an AI service abou
 
 | Action | Status | Evidence | Plan and reason |
 |---|---|---|---|
-| Undo / Redo | No | - | Cannot: PDFBat edits a copy and opens it. A general undo stack would need a document session model in the host. |
-| Cut / Copy / Paste page objects | Partial | `pdfbat-object-edit`, `src/pdf/object-edit.ts` | **Two slices: 0.34.0 and 0.35.0.** Lists whole text blocks, image `Do` objects and painted paths; delete, move, resize, rotate, shear, reorder, copy and paste work. Paste maps the source page box and origin onto the target and corrects target `/Rotate`; undo keeps 25 snapshots per saved doc across dialog closes; one simple-font string can be replaced when every glyph exists and the width stays inside the box tolerance. Still Partial: no adding text or objects, reflow, font changes, multi-show/multi-font text, form internals, clip splitting, transparency-group copy or inline/shading/pattern selection. |
+| Undo / Redo | Partial | `pdfbat-object-edit`, `src/pdf/object-history.ts` | Undo covers object edits only. The last 25 snapshots per saved path are kept in the plugin's own `object-history` folder, so Ctrl/Cmd+Z still works after Obsidian restarts. Redo, page operations and document-wide undo do not exist; the host owns those sessions. |
+| Cut / Copy / Paste page objects | Partial | `pdfbat-object-edit`, `src/pdf/object-edit.ts` | **Three slices: 0.34.0, 0.35.0 and 0.36.0.** Lists whole text blocks, image `Do` objects, painted paths and Form XObject calls; delete, move, resize, rotate, shear, reorder, copy and paste work. 0.36.0 draws handles on the object's rotated rectangle, enters a form and edits only its stream, adds one line of standard-14 text with a named glyph refusal, and keeps undo snapshots for 25 edits across an Obsidian restart. Still Partial: no reflow, font changes, multi-show/multi-font text, adding inside a form, nested forms, clip splitting, transparency-group copy or inline/shading/pattern selection. |
 | Select all / Select object | No | - | Later. The reader has no object-selection layer; text selection is not a PDF object editor. |
 | Find | Yes | `pdfbat-find` | Shipped. Text-layer find, with ticked hits written as highlights. |
 | Advanced search across files | Yes | `pdfbat-search-vault` | Shipped. Folder search, case and whole-word switches, capped runs. |

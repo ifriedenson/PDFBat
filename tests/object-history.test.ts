@@ -3,7 +3,9 @@ import {
 	OBJECT_HISTORY_LIMIT,
 	clearObjectHistory,
 	getObjectHistory,
+	loadStoredObjectHistory,
 	setObjectHistory,
+	storeObjectHistory,
 } from "../src/pdf/object-history";
 
 describe("object edit history", () => {
@@ -17,5 +19,26 @@ describe("object edit history", () => {
 		expect(getObjectHistory("b.pdf")).toEqual([]);
 		clearObjectHistory("a.pdf");
 		expect(getObjectHistory("a.pdf")).toEqual([]);
+	});
+
+	it("stores snapshots in the plugin folder so they survive a restart", async () => {
+		const files = new Map<string, string>();
+		const adapter = {
+			exists: async (path: string) => files.has(path),
+			read: async (path: string) => files.get(path) ?? "",
+			write: async (path: string, data: string) => void files.set(path, data),
+			mkdir: async () => undefined,
+		};
+		const history = Array.from({ length: 30 }, (_, index) => new Uint8Array([index, index + 1]));
+		await storeObjectHistory(adapter, ".obsidian/plugins/pdf-bat", "Papers/Report.pdf", history);
+		const path = Array.from(files.keys())[0]!;
+		expect(path.startsWith(".obsidian/plugins/pdf-bat/object-history/")).toBe(true);
+		expect(path.endsWith(".json")).toBe(true);
+		clearObjectHistory("Papers/Report.pdf");
+		const loaded = await loadStoredObjectHistory(adapter, ".obsidian/plugins/pdf-bat", "Papers/Report.pdf");
+		expect(loaded).toHaveLength(OBJECT_HISTORY_LIMIT);
+		expect(Array.from(loaded[0]!)).toEqual([5, 6]);
+		expect(Array.from(loaded.at(-1)!)).toEqual([29, 30]);
+		expect(await loadStoredObjectHistory(adapter, ".obsidian/plugins/pdf-bat", "Other.pdf")).toEqual([]);
 	});
 });

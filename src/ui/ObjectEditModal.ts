@@ -1,12 +1,16 @@
 import { App, Modal } from "obsidian";
 import { translate } from "../i18n";
 import {
+	AddTextFont,
+	AddTextOptions,
 	PageObjectInfo,
 	PageObjectView,
 	PageTransform,
+	addPageText,
 	copyPageObjectAdapted,
 	deletePageObject,
 	editPageObjectText,
+	inspectFormObjects,
 	inspectPageObjects,
 	movePageObject,
 	reorderPageObject,
@@ -20,6 +24,7 @@ export interface ObjectEditModalOptions {
 	pageCount: number;
 	bytes: Uint8Array;
 	historyKey: string;
+	initialHistory?: Uint8Array[];
 	initialPage?: number;
 	onSubmit: (bytes: Uint8Array, history: Uint8Array[]) => void;
 }
@@ -39,6 +44,18 @@ export function hasObjectClipboard(): boolean {
 
 type DragMode = "move" | "resize" | "rotate";
 
+interface Frame {
+	p0: { x: number; y: number };
+	p1: { x: number; y: number };
+	p2: { x: number; y: number };
+	p3: { x: number; y: number };
+	ux: { x: number; y: number };
+	uy: { x: number; y: number };
+	width: number;
+	height: number;
+	angle: number;
+}
+
 interface DragState {
 	mode: DragMode;
 	handle?: number;
@@ -51,7 +68,8 @@ interface DragState {
 	boxWidth: number;
 	boxHeight: number;
 	startAngle: number;
-	previewBox?: { x: number; y: number; width: number; height: number };
+	frame?: Frame;
+	previewCorners?: Array<{ x: number; y: number }>;
 	previewAngle: number;
 }
 
@@ -67,6 +85,8 @@ export class ObjectEditModal extends Modal {
 	private pdf: PdfDocumentProxy | null = null;
 	private view: PageObjectView | null = null;
 	private selectedId: string | null = null;
+	private formName: string | null = null;
+	private addTextMode = false;
 	private undoStack: Uint8Array[] = [];
 	private renderToken = 0;
 	private pageEl!: HTMLCanvasElement;
@@ -74,6 +94,8 @@ export class ObjectEditModal extends Modal {
 	private pageLabelEl!: HTMLElement;
 	private listEl!: HTMLElement;
 	private statusEl!: HTMLElement;
+	private breadcrumbEl!: HTMLElement;
+	private openFormButton!: HTMLButtonElement;
 	private saveButton: HTMLButtonElement | null = null;
 	private toolsEl!: HTMLElement;
 	private drag: DragState | null = null;
@@ -91,7 +113,7 @@ export class ObjectEditModal extends Modal {
 		this.options = options;
 		this.bytes = options.bytes;
 		this.original = options.bytes;
-		this.undoStack = getObjectHistory(options.historyKey);
+		this.undoStack = options.initialHistory ?? getObjectHistory(options.historyKey);
 		this.page = Math.min(Math.max(1, options.initialPage ?? 1), Math.max(1, options.pageCount));
 	}
 
@@ -109,11 +131,19 @@ export class ObjectEditModal extends Modal {
 			cls: "pdfbat-description",
 		});
 
+		this.breadcrumbEl = body.createDiv({ cls: "pdfbat-object-breadcrumb" });
+		this.breadcrumbEl.hidden = true;
 		this.statusEl = body.createDiv({ cls: "pdfbat-note" });
 		this.statusEl.setAttribute("role", "status");
 
 		this.toolsEl = body.createDiv({ cls: "pdfbat-object-tools" });
 		this.toolsEl.hidden = true;
+		const addText = this.toolsEl.createEl("button", { text: translate("Add text"), cls: "pdfbat-button" });
+		addText.type = "button";
+		addText.onclick = () => {
+			this.addTextMode = !this.addTextMode;
+			this.statusEl.setText(translate(this.addTextMode ? "Click the page where the new text starts." : "Add text cancelled."));
+		};
 		const editText = this.toolsEl.createEl("button", { text: translate("Edit text"), cls: "pdfbat-button" });
 		editText.type = "button";
 		editText.onclick = () => this.openTextEditor();
@@ -139,6 +169,13 @@ export class ObjectEditModal extends Modal {
 		this.listEl = body.createDiv({ cls: "pdfbat-file-list pdfbat-object-list" });
 		this.listEl.setAttribute("role", "listbox");
 		this.listEl.setAttribute("aria-label", translate("Objects on this page"));
+		this.openFormButton = body.createEl("button", {
+			text: translate("Open form"),
+			cls: "pdfbat-button pdfbat-object-form-open",
+			attr: { type: "button", "aria-label": translate("Open the selected form and list its objects") },
+		});
+		this.openFormButton.hidden = true;
+		this.openFormButton.onclick = () => void this.openSelectedForm();
 
 		const nav = body.createDiv({ cls: "pdfbat-ink-nav" });
 		const previous = nav.createEl("button", {
@@ -222,6 +259,7 @@ export class ObjectEditModal extends Modal {
 		if (target < 1 || target > this.options.pageCount) return;
 		this.page = target;
 		this.selectedId = null;
+		this.formName = null;
 		await this.load();
 	}
 
@@ -253,12 +291,18 @@ export class ObjectEditModal extends Modal {
 			await page.render({ canvasContext: context, viewport: display }).promise;
 			if (token !== this.renderToken) return;
 
-			this.view = await inspectPageObjects(this.bytes, this.page);
+			this.view = this.formName
+				? await inspectFormObjects(this.bytes, this.page, this.formName)
+				: await inspectPageObjects(this.bytes, this.page);
 			this.pageLabelEl.setText(`Page ${this.page} of ${this.options.pageCount}`);
+			this.renderBreadcrumb();
 			this.renderList();
 			this.redraw();
 			if (this.view.blocked) {
 				this.statusEl.setText(translate(this.view.blocked));
+			} else if (this.view.form) {
+				const pages = this.view.form.pages.join(", ") || String(this.page);
+				this.statusEl.setText(`${translate("Inside form")} /${this.view.form.name}. ${translate("Changes here apply on every page that paints this form:")} ${pages}.`);
 			} else if (this.view.objects.length === 0) {
 				this.statusEl.setText(translate("This page has no text, image or path objects in its content stream."));
 			} else if (this.view.pageGroup) {
@@ -281,6 +325,26 @@ export class ObjectEditModal extends Modal {
 			this.listEl.empty();
 			this.updateSaveState();
 		}
+	}
+
+	private renderBreadcrumb(): void {
+		this.breadcrumbEl.empty();
+		if (!this.formName) {
+			this.breadcrumbEl.hidden = true;
+			return;
+		}
+		this.breadcrumbEl.hidden = false;
+		const back = this.breadcrumbEl.createEl("button", {
+			text: `${translate("Back to page")} ${this.page}`,
+			cls: "pdfbat-button",
+			attr: { type: "button", "aria-label": translate("Back to the page object list") },
+		});
+		back.onclick = () => {
+			this.formName = null;
+			this.selectedId = null;
+			void this.load();
+		};
+		this.breadcrumbEl.createSpan({ text: `${translate("Form")} /${this.formName}` });
 	}
 
 	private renderList(): void {
@@ -316,10 +380,22 @@ export class ObjectEditModal extends Modal {
 				this.renderList();
 				this.revealSelected();
 				this.redraw();
-				if (object.blockedReason) this.statusEl.setText(translate("This object is inside a clipping path. This slice cannot split a clip, so PDFBat will not move or delete it."));
+				if (object.formName) this.statusEl.setText(translate("This is a Form XObject. Open it to edit the objects inside."));
+				else if (object.blockedReason) this.statusEl.setText(translate(object.blockedReason));
 				else this.statusEl.setText(`${object.label}: ${translate("ready to move, delete or copy.")}`);
 			};
 		}
+		const selected = this.selected();
+		this.openFormButton.hidden = !selected?.formName;
+		this.openFormButton.setText(selected?.formName ? `${translate("Open form")} /${selected.formName}` : translate("Open form"));
+	}
+
+	private async openSelectedForm(): Promise<void> {
+		const object = this.selected();
+		if (!object?.formName) return;
+		this.formName = object.formName;
+		this.selectedId = null;
+		await this.load();
 	}
 
 	private revealSelected(): void {
@@ -334,6 +410,7 @@ export class ObjectEditModal extends Modal {
 	private kindLabel(kind: PageObjectInfo["kind"]): string {
 		if (kind === "text") return "Text";
 		if (kind === "image") return "Image";
+		if (kind === "form") return "Form";
 		return "Path";
 	}
 
@@ -341,28 +418,40 @@ export class ObjectEditModal extends Modal {
 		return this.view?.objects.find((object) => object.id === this.selectedId) ?? null;
 	}
 
-	private boxScreen(box: { x: number; y: number; width: number; height: number }): { left: number; top: number; width: number; height: number } | null {
-		if (!this.viewport) return null;
-		const topLeft = this.viewport.convertToViewportPoint(box.x, box.y + box.height);
-		const bottomRight = this.viewport.convertToViewportPoint(box.x + box.width, box.y);
-		return {
-			left: Math.min(topLeft[0], bottomRight[0]),
-			top: Math.min(topLeft[1], bottomRight[1]),
-			width: Math.abs(bottomRight[0] - topLeft[0]),
-			height: Math.abs(bottomRight[1] - topLeft[1]),
-		};
+	private frameFrom(corners: Array<{ x: number; y: number }>): Frame {
+		const [p0, p1, p2, p3] = corners;
+		if (!p0 || !p1 || !p2 || !p3) {
+			const fallback = { x: 0, y: 0 };
+			return { p0: fallback, p1: fallback, p2: fallback, p3: fallback, ux: { x: 1, y: 0 }, uy: { x: 0, y: 1 }, width: 1, height: 1, angle: 0 };
+		}
+		const width = Math.max(0.01, Math.hypot(p1.x - p0.x, p1.y - p0.y));
+		const height = Math.max(0.01, Math.hypot(p3.x - p0.x, p3.y - p0.y));
+		const ux = { x: (p1.x - p0.x) / width, y: (p1.y - p0.y) / width };
+		const uy = { x: (p3.x - p0.x) / height, y: (p3.y - p0.y) / height };
+		return { p0, p1, p2, p3, ux, uy, width, height, angle: (Math.atan2(ux.y, ux.x) * 180) / Math.PI };
 	}
 
-	private rotatedScreen(box: { x: number; y: number; width: number; height: number }, centre: { x: number; y: number }, angle: number): Array<[number, number]> | null {
-		if (!this.viewport) return null;
+	private screenCorners(corners: Array<{ x: number; y: number }>): Array<[number, number]> {
+		if (!this.viewport) return [];
+		return corners.map((corner) => {
+			const point = this.viewport!.convertToViewportPoint(corner.x, corner.y);
+			return [point[0], point[1]] as [number, number];
+		});
+	}
+
+	private translatedCorners(corners: Array<{ x: number; y: number }>, dx: number, dy: number): Array<{ x: number; y: number }> {
+		return corners.map((corner) => ({ x: corner.x + dx, y: corner.y + dy }));
+	}
+
+	private rotatedCorners(corners: Array<{ x: number; y: number }>, angle: number): Array<{ x: number; y: number }> {
+		const centre = corners.reduce((sum, entry) => ({ x: sum.x + entry.x / 4, y: sum.y + entry.y / 4 }), { x: 0, y: 0 });
 		const radians = (angle * Math.PI) / 180;
 		const cos = Math.cos(radians);
 		const sin = Math.sin(radians);
-		return [[box.x, box.y], [box.x + box.width, box.y], [box.x + box.width, box.y + box.height], [box.x, box.y + box.height]].map(([x, y]) => {
-			const dx = x - centre.x;
-			const dy = y - centre.y;
-			const point = this.viewport!.convertToViewportPoint(centre.x + dx * cos - dy * sin, centre.y + dx * sin + dy * cos);
-			return [point[0], point[1]] as [number, number];
+		return corners.map((corner) => {
+			const dx = corner.x - centre.x;
+			const dy = corner.y - centre.y;
+			return { x: centre.x + dx * cos - dy * sin, y: centre.y + dx * sin + dy * cos };
 		});
 	}
 
@@ -373,69 +462,74 @@ export class ObjectEditModal extends Modal {
 		const offset = this.drag?.mode === "move" ? { x: this.drag.lastX - this.drag.x, y: this.drag.lastY - this.drag.y } : { x: 0, y: 0 };
 		for (const object of this.view.objects) {
 			const selected = object.id === this.selectedId;
-			let box = { ...object.box };
-			if (selected && offset.x !== 0) {
-				box.x += offset.x;
-				box.y += offset.y;
-			}
-			if (selected && this.drag?.mode === "resize" && this.drag.previewBox) box = this.drag.previewBox;
-			const centre = { x: object.box.x + object.box.width / 2, y: object.box.y + object.box.height / 2 };
-			const screen = selected && this.drag?.mode === "rotate"
-				? this.rotatedScreen(box, centre, this.drag.previewAngle)
-				: null;
+			let corners = object.corners ?? [
+				{ x: object.box.x, y: object.box.y },
+				{ x: object.box.x + object.box.width, y: object.box.y },
+				{ x: object.box.x + object.box.width, y: object.box.y + object.box.height },
+				{ x: object.box.x, y: object.box.y + object.box.height },
+			];
+			if (selected && offset.x !== 0) corners = this.translatedCorners(corners, offset.x, offset.y);
+			if (selected && this.drag?.mode === "resize" && this.drag.previewCorners) corners = this.drag.previewCorners;
+			if (selected && this.drag?.mode === "rotate") corners = this.rotatedCorners(corners, this.drag.previewAngle);
+			const screen = this.screenCorners(corners);
+			if (screen.length !== 4) continue;
 			context.save();
 			context.fillStyle = selected ? "rgba(64, 120, 220, 0.22)" : "rgba(64, 120, 220, 0.06)";
 			context.strokeStyle = object.blockedReason ? "#e03131" : selected ? "#1c64d8" : "#6b8cce";
 			context.lineWidth = selected ? 2 : 1;
-			if (screen) {
-				context.beginPath();
-				context.moveTo(screen[0][0], screen[0][1]);
-				for (const point of screen.slice(1)) context.lineTo(point[0], point[1]);
-				context.closePath();
-				context.fill();
-				context.stroke();
-			} else {
-				const rect = this.boxScreen(box);
-				if (rect) {
-					context.fillRect(rect.left, rect.top, rect.width, rect.height);
-					context.strokeRect(rect.left, rect.top, rect.width, rect.height);
-				}
-			}
+			context.beginPath();
+			context.moveTo(screen[0][0], screen[0][1]);
+			for (const point of screen.slice(1)) context.lineTo(point[0], point[1]);
+			context.closePath();
+			context.fill();
+			context.stroke();
 			context.restore();
 		}
 		const selected = this.selected();
-		if (!selected || this.drag?.mode === "rotate") return;
-		const box = this.drag?.mode === "resize" && this.drag.previewBox ? this.drag.previewBox : selected.box;
-		const rect = this.boxScreen(box);
-		if (rect) this.drawHandles(context, rect);
+		if (!selected) return;
+		let corners = selected.corners ?? [];
+		if (this.drag?.mode === "resize" && this.drag.previewCorners) corners = this.drag.previewCorners;
+		if (this.drag?.mode === "rotate") corners = this.rotatedCorners(corners, this.drag.previewAngle);
+		const screen = this.screenCorners(corners);
+		if (screen.length === 4) {
+			this.overlayEl.dataset.frame = JSON.stringify(corners);
+			this.drawHandles(context, screen);
+		}
 	}
 
-	private handlePoints(rect: { left: number; top: number; width: number; height: number }): Array<[number, number]> {
-		const midX = rect.left + rect.width / 2;
-		const midY = rect.top + rect.height / 2;
-		return [
-			[rect.left, rect.top], [midX, rect.top], [rect.left + rect.width, rect.top],
-			[rect.left + rect.width, midY], [rect.left + rect.width, rect.top + rect.height],
-			[midX, rect.top + rect.height], [rect.left, rect.top + rect.height], [rect.left, midY],
-		];
+	private objectHandlePoints(screen: Array<[number, number]>): Array<[number, number]> {
+		const [bl, br, tr, tl] = screen;
+		const mid = (a: [number, number], b: [number, number]): [number, number] => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+		return [bl, mid(bl, br), br, mid(br, tr), tr, mid(tr, tl), tl, mid(tl, bl)];
 	}
 
-	private drawHandles(context: CanvasRenderingContext2D, rect: { left: number; top: number; width: number; height: number }): void {
+	private knobPoint(screen: Array<[number, number]>): [number, number] {
+		const [bl, br, tr, tl] = screen;
+		const top: [number, number] = [(tr[0] + tl[0]) / 2, (tr[1] + tl[1]) / 2];
+		const bottom: [number, number] = [(bl[0] + br[0]) / 2, (bl[1] + br[1]) / 2];
+		const dx = top[0] - bottom[0];
+		const dy = top[1] - bottom[1];
+		const length = Math.max(0.001, Math.hypot(dx, dy));
+		return [top[0] + (dx / length) * 18, top[1] + (dy / length) * 18];
+	}
+
+	private drawHandles(context: CanvasRenderingContext2D, screen: Array<[number, number]>): void {
 		context.save();
 		context.fillStyle = "#ffffff";
 		context.strokeStyle = "#1c64d8";
 		context.lineWidth = 1.5;
-		for (const [x, y] of this.handlePoints(rect)) {
+		for (const [x, y] of this.objectHandlePoints(screen)) {
 			context.fillRect(x - 4, y - 4, 8, 8);
 			context.strokeRect(x - 4, y - 4, 8, 8);
 		}
-		const midX = rect.left + rect.width / 2;
+		const top: [number, number] = [(screen[2][0] + screen[3][0]) / 2, (screen[2][1] + screen[3][1]) / 2];
+		const knob = this.knobPoint(screen);
 		context.beginPath();
-		context.moveTo(midX, rect.top);
-		context.lineTo(midX, rect.top - 18);
+		context.moveTo(top[0], top[1]);
+		context.lineTo(knob[0], knob[1]);
 		context.stroke();
 		context.beginPath();
-		context.arc(midX, rect.top - 18, 5, 0, Math.PI * 2);
+		context.arc(knob[0], knob[1], 5, 0, Math.PI * 2);
 		context.fill();
 		context.stroke();
 		context.restore();
@@ -453,11 +547,11 @@ export class ObjectEditModal extends Modal {
 	private handleAt(point: { x: number; y: number }): number | null {
 		const selected = this.selected();
 		if (!selected) return null;
-		const rect = this.boxScreen(selected.box);
-		if (!rect) return null;
-		const midX = rect.left + rect.width / 2;
-		if (Math.hypot(point.x - midX, point.y - (rect.top - 18)) <= 10) return 8;
-		const points = this.handlePoints(rect);
+		const screen = this.screenCorners(selected.corners);
+		if (screen.length !== 4) return null;
+		const knob = this.knobPoint(screen);
+		if (Math.hypot(point.x - knob[0], point.y - knob[1]) <= 10) return 8;
+		const points = this.objectHandlePoints(screen);
 		for (let index = 0; index < points.length; index++) {
 			if (Math.hypot(point.x - points[index][0], point.y - points[index][1]) <= 10) return index;
 		}
@@ -475,18 +569,29 @@ export class ObjectEditModal extends Modal {
 		return { x: pdf[0] ?? 0, y: pdf[1] ?? 0 };
 	}
 
+	private insideFrame(point: { x: number; y: number }, corners: Array<{ x: number; y: number }>): boolean {
+		let inside = false;
+		for (let index = 0, previous = corners.length - 1; index < corners.length; previous = index++) {
+			const current = corners[index];
+			const last = corners[previous];
+			if (!current || !last) continue;
+			const crosses = current.y > point.y !== last.y > point.y;
+			if (crosses && point.x < ((last.x - current.x) * (point.y - current.y)) / (last.y - current.y) + current.x) inside = !inside;
+		}
+		return inside;
+	}
+
 	private hitTest(point: { x: number; y: number }): PageObjectInfo | null {
 		const objects = this.view?.objects ?? [];
 		for (let index = objects.length - 1; index >= 0; index--) {
 			const object = objects[index];
-			if (
-				point.x >= object.box.x &&
-				point.x <= object.box.x + object.box.width &&
-				point.y >= object.box.y &&
-				point.y <= object.box.y + object.box.height
-			) {
-				return object;
-			}
+			const corners = object.corners ?? [
+				{ x: object.box.x, y: object.box.y },
+				{ x: object.box.x + object.box.width, y: object.box.y },
+				{ x: object.box.x + object.box.width, y: object.box.y + object.box.height },
+				{ x: object.box.x, y: object.box.y + object.box.height },
+			];
+			if (this.insideFrame(point, corners)) return object;
 		}
 		return null;
 	}
@@ -496,6 +601,12 @@ export class ObjectEditModal extends Modal {
 		const point = this.pointFrom(event);
 		const screen = this.canvasPoint(event);
 		if (!point || !screen) return;
+		if (this.addTextMode) {
+			event.preventDefault();
+			this.addTextMode = false;
+			this.openAddText(point);
+			return;
+		}
 		const current = this.selected();
 		const handle = current && !current.blockedReason ? this.handleAt(screen) : null;
 		if (current && handle !== null) {
@@ -513,6 +624,7 @@ export class ObjectEditModal extends Modal {
 				boxWidth: current.box.width,
 				boxHeight: current.box.height,
 				startAngle: (Math.atan2(point.y - centre.y, point.x - centre.x) * 180) / Math.PI,
+				frame: this.frameFrom(current.corners),
 				previewAngle: 0,
 			};
 			try {
@@ -547,6 +659,7 @@ export class ObjectEditModal extends Modal {
 			boxWidth: hit.box.width,
 			boxHeight: hit.box.height,
 			startAngle: 0,
+			frame: this.frameFrom(hit.corners),
 			previewAngle: 0,
 		};
 		try {
@@ -565,7 +678,7 @@ export class ObjectEditModal extends Modal {
 		this.drag.lastX = point.x;
 		this.drag.lastY = point.y;
 		if (this.drag.mode === "resize" && this.drag.handle !== undefined) {
-			this.drag.previewBox = this.resizeGeometry(this.drag.handle, this.drag).box;
+			this.drag.previewCorners = this.resizeFrame(this.drag.handle, this.drag).corners;
 		} else if (this.drag.mode === "rotate") {
 			const object = this.selected();
 			if (object) {
@@ -608,31 +721,53 @@ export class ObjectEditModal extends Modal {
 			this.redraw();
 			return;
 		}
-		const geometry = this.resizeGeometry(drag.handle, drag);
+		const geometry = this.resizeFrame(drag.handle, drag);
 		if (Math.abs(geometry.sx - 1) < 0.005 && Math.abs(geometry.sy - 1) < 0.005) {
 			this.redraw();
 			return;
 		}
-		await this.applyPageTransform({ a: geometry.sx, b: 0, c: 0, d: geometry.sy, e: 0, f: 0 }, geometry.pivot, 0, `${translate("Resized")} ${object.label}.`, { x: geometry.box.x + geometry.box.width / 2, y: geometry.box.y + geometry.box.height / 2 });
+		const angle = geometry.frame.angle;
+		await this.applyPageTransform(this.axisMatrix(geometry.sx, geometry.sy, angle), geometry.pivot, 0, `${translate("Resized")} ${object.label}.`, { x: geometry.corners[0].x + (geometry.corners[2].x - geometry.corners[0].x) / 2, y: geometry.corners[0].y + (geometry.corners[2].y - geometry.corners[0].y) / 2 });
 	}
 
-	private resizeGeometry(handle: number, drag: DragState): { box: { x: number; y: number; width: number; height: number }; pivot: { x: number; y: number }; sx: number; sy: number } {
-		const left0 = drag.boxX;
-		const right0 = drag.boxX + drag.boxWidth;
-		const bottom0 = drag.boxY;
-		const top0 = drag.boxY + drag.boxHeight;
-		let left = left0;
-		let right = right0;
-		let bottom = bottom0;
-		let top = top0;
-		if ([0, 6, 7].includes(handle)) left = Math.min(drag.lastX, right0 - 2);
-		if ([2, 3, 4].includes(handle)) right = Math.max(drag.lastX, left0 + 2);
-		if ([0, 1, 2].includes(handle)) top = Math.max(drag.lastY, bottom0 + 2);
-		if ([4, 5, 6].includes(handle)) bottom = Math.min(drag.lastY, top0 - 2);
-		const sx = Math.max(0.05, (right - left) / (right0 - left0));
-		const sy = Math.max(0.05, (top - bottom) / (top0 - bottom0));
-		const pivot = { x: [0, 6, 7].includes(handle) ? right0 : [2, 3, 4].includes(handle) ? left0 : (left0 + right0) / 2, y: [0, 1, 2].includes(handle) ? bottom0 : [4, 5, 6].includes(handle) ? top0 : (bottom0 + top0) / 2 };
-		return { box: { x: left, y: bottom, width: right - left, height: top - bottom }, pivot, sx, sy };
+	private axisMatrix(sx: number, sy: number, angle: number): PageTransform {
+		const radians = (angle * Math.PI) / 180;
+		const cos = Math.cos(radians);
+		const sin = Math.sin(radians);
+		return {
+			a: sx * cos * cos + sy * sin * sin,
+			b: (sx - sy) * cos * sin,
+			c: (sx - sy) * cos * sin,
+			d: sx * sin * sin + sy * cos * cos,
+			e: 0,
+			f: 0,
+		};
+	}
+
+	private resizeFrame(handle: number, drag: DragState): { corners: Array<{ x: number; y: number }>; pivot: { x: number; y: number }; sx: number; sy: number; frame: Frame } {
+		const frame = drag.frame ?? this.frameFrom(this.selected()?.corners ?? []);
+		const relative = { x: drag.lastX - frame.p0.x, y: drag.lastY - frame.p0.y };
+		const u = relative.x * frame.ux.x + relative.y * frame.ux.y;
+		const v = relative.x * frame.uy.x + relative.y * frame.uy.y;
+		const width = frame.width;
+		const height = frame.height;
+		let left = 0;
+		let right = width;
+		let bottom = 0;
+		let top = height;
+		if ([0, 6, 7].includes(handle)) left = Math.min(u, width - 2);
+		if ([2, 3, 4].includes(handle)) right = Math.max(u, 2);
+		if ([0, 1, 2].includes(handle)) bottom = Math.min(v, height - 2);
+		if ([4, 5, 6].includes(handle)) top = Math.max(v, 2);
+		const sx = Math.max(0.05, (right - left) / width);
+		const sy = Math.max(0.05, (top - bottom) / height);
+		const pivotLocal = {
+			x: [0, 6, 7].includes(handle) ? width : [2, 3, 4].includes(handle) ? 0 : width / 2,
+			y: [0, 1, 2].includes(handle) ? 0 : [4, 5, 6].includes(handle) ? height : height / 2,
+		};
+		const pageAt = (x: number, y: number) => ({ x: frame.p0.x + frame.ux.x * x + frame.uy.x * y, y: frame.p0.y + frame.ux.y * x + frame.uy.y * y });
+		const corners = [pageAt(left, bottom), pageAt(right, bottom), pageAt(right, top), pageAt(left, top)];
+		return { corners, pivot: pageAt(pivotLocal.x, pivotLocal.y), sx, sy, frame };
 	}
 
 	private async applyPageTransform(matrix: PageTransform, pivot: { x: number; y: number }, angle: number, status: string, reselect: { x: number; y: number }): Promise<void> {
@@ -649,7 +784,7 @@ export class ObjectEditModal extends Modal {
 		};
 		try {
 			this.undoStack.push(this.bytes);
-			this.bytes = await transformPageObject(this.bytes, this.page, object.id, transform, pivot);
+			this.bytes = await transformPageObject(this.bytes, this.page, object.id, transform, pivot, this.formName ?? undefined);
 			await this.load();
 			this.reselectNearest(object.label, reselect);
 			this.statusEl.setText(status);
@@ -696,7 +831,7 @@ export class ObjectEditModal extends Modal {
 		}
 		try {
 			this.undoStack.push(this.bytes);
-			this.bytes = await reorderPageObject(this.bytes, this.page, object.id, direction);
+			this.bytes = await reorderPageObject(this.bytes, this.page, object.id, direction, this.formName ?? undefined);
 			await this.load();
 			this.reselectNearest(object.label, object.box);
 			this.statusEl.setText(translate(direction === "forward" ? "Moved one step later in the paint order." : "Moved one step earlier in the paint order."));
@@ -715,10 +850,31 @@ export class ObjectEditModal extends Modal {
 		new TextObjectModal(this.app, object.label, (value) => void this.replaceText(object.id, object.label, object.box, value)).open();
 	}
 
+	private openAddText(point: { x: number; y: number }): void {
+		if (this.formName) {
+			this.statusEl.setText(translate("Return to the page before adding new text. This slice adds text to page content, not inside a form."));
+			return;
+		}
+		new AddTextModal(this.app, (options) => void this.addText(point, options)).open();
+	}
+
+	private async addText(point: { x: number; y: number }, options: Omit<AddTextOptions, "x" | "y">): Promise<void> {
+		try {
+			this.undoStack.push(this.bytes);
+			this.bytes = await addPageText(this.bytes, this.page, { ...options, x: point.x, y: point.y });
+			await this.load();
+			this.reselectNearest(options.text, point);
+			this.statusEl.setText(`${translate("Added text")} "${options.text}".`);
+		} catch (error) {
+			this.undoStack.pop();
+			this.statusEl.setText(translate(error instanceof Error ? error.message : String(error)));
+		}
+	}
+
 	private async replaceText(id: string, label: string, box: PageObjectInfo["box"], value: string): Promise<void> {
 		try {
 			this.undoStack.push(this.bytes);
-			this.bytes = await editPageObjectText(this.bytes, this.page, id, value);
+			this.bytes = await editPageObjectText(this.bytes, this.page, id, value, this.formName ?? undefined);
 			await this.load();
 			this.reselectNearest(label, box);
 			this.statusEl.setText(`${translate("Changed text to")} "${value}".`);
@@ -766,7 +922,7 @@ export class ObjectEditModal extends Modal {
 		}
 		try {
 			this.undoStack.push(this.bytes);
-			this.bytes = await movePageObject(this.bytes, this.page, object.id, dx, dy);
+			this.bytes = await movePageObject(this.bytes, this.page, object.id, dx, dy, this.formName ?? undefined);
 			await this.load();
 			const expectedX = object.box.x + dx;
 			const expectedY = object.box.y + dy;
@@ -799,7 +955,7 @@ export class ObjectEditModal extends Modal {
 		}
 		try {
 			this.undoStack.push(this.bytes);
-			this.bytes = await deletePageObject(this.bytes, this.page, object.id);
+			this.bytes = await deletePageObject(this.bytes, this.page, object.id, this.formName ?? undefined);
 			this.selectedId = null;
 			await this.load();
 			this.statusEl.setText(`${translate("Deleted")} ${object.label}.`);
@@ -898,6 +1054,59 @@ export class ObjectEditModal extends Modal {
 		const pdf = this.pdf;
 		this.pdf = null;
 		if (pdf) void pdf.destroy();
+	}
+}
+
+class AddTextModal extends Modal {
+	constructor(
+		app: App,
+		private readonly apply: (options: { text: string; size: number; color: { r: number; g: number; b: number }; font: AddTextFont }) => void,
+	) {
+		super(app);
+	}
+
+	override onOpen(): void {
+		this.titleEl.setText(translate("Add text"));
+		const body = this.contentEl.createDiv({ cls: "pdfbat-body" });
+		body.createEl("p", { text: translate("One line of text in a standard 14 font. PDFBat does not embed a font."), cls: "pdfbat-note" });
+		const text = body.createEl("input", { cls: "pdfbat-input", type: "text", attr: { "aria-label": translate("Text to add") } });
+		const sizeRow = body.createEl("label", { cls: "pdfbat-add-text-row" });
+		sizeRow.createSpan({ text: translate("Text size") });
+		const size = sizeRow.createEl("input", { cls: "pdfbat-input", type: "number", attr: { "aria-label": translate("Text size"), min: "4", max: "144", step: "1" } });
+		size.value = "18";
+		const colourRow = body.createEl("label", { cls: "pdfbat-add-text-row" });
+		colourRow.createSpan({ text: translate("Text colour") });
+		const colour = colourRow.createEl("input", { cls: "pdfbat-input pdfbat-add-text-colour", type: "color", attr: { "aria-label": translate("Text colour") } });
+		colour.value = "#000000";
+		const fontRow = body.createEl("label", { cls: "pdfbat-add-text-row" });
+		fontRow.createSpan({ text: translate("Font") });
+		const font = fontRow.createEl("select", { cls: "pdfbat-input", attr: { "aria-label": translate("Font") } });
+		for (const name of ["Helvetica", "Helvetica-Bold", "Times-Roman", "Times-Bold", "Courier", "Courier-Bold"] as AddTextFont[]) {
+			font.createEl("option", { text: name, value: name });
+		}
+		const footer = this.contentEl.createDiv({ cls: "pdfbat-actions" });
+		const cancel = footer.createEl("button", { text: translate("Cancel"), cls: "pdfbat-button", attr: { type: "button" } });
+		cancel.onclick = () => this.close();
+		const apply = footer.createEl("button", { text: translate("Add text"), cls: "pdfbat-button is-primary", attr: { type: "button" } });
+		apply.onclick = () => {
+			const value = text.value;
+			if (!value.trim()) return;
+			const rgb = /^#([0-9a-f]{6})$/i.exec(colour.value)?.[1] ?? "000000";
+			this.apply({
+				text: value,
+				size: Number(size.value) || 18,
+				color: { r: Number.parseInt(rgb.slice(0, 2), 16) / 255, g: Number.parseInt(rgb.slice(2, 4), 16) / 255, b: Number.parseInt(rgb.slice(4, 6), 16) / 255 },
+				font: font.value as AddTextFont,
+			});
+			this.close();
+		};
+		text.onkeydown = (event) => {
+			if (event.key === "Enter") {
+				event.preventDefault();
+				apply.click();
+			}
+		};
+		text.focus();
 	}
 }
 

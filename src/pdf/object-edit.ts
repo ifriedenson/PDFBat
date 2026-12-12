@@ -10,6 +10,8 @@ import {
 	PDFRef,
 	PDFStream,
 	PDFString,
+	StandardFonts,
+	rgb,
 } from "pdf-lib";
 import { Encodings, Font } from "@pdf-lib/standard-fonts";
 import { PdfOpError } from "./ops";
@@ -18,11 +20,12 @@ import {
 	bytesToLatin1,
 	cleanedDictFrom,
 	contentSlots,
+	decodeStream,
 	latin1ToBytes,
 	tokenize,
 } from "./redact";
 
-export type PageObjectKind = "text" | "image" | "path";
+export type PageObjectKind = "text" | "image" | "path" | "form";
 
 export interface PageObjectBox {
 	x: number;
@@ -63,6 +66,10 @@ export interface PageObjectInfo {
 	copyBlockedReason?: string;
 	/** The exact operator text for this object, used by tests and diagnostics. */
 	raw: string;
+	/** Four page-space corners in local bottom-left, bottom-right, top-right, top-left order. */
+	corners: Array<{ x: number; y: number }>;
+	/** Set when this row is a Form XObject that can be opened. */
+	formName?: string;
 }
 
 export interface PageObjectView {
@@ -72,6 +79,8 @@ export interface PageObjectView {
 	blocked?: string;
 	/** True when the page carries a transparency group. */
 	pageGroup: boolean;
+	/** Set when the view shows the inside of a Form XObject. */
+	form?: { name: string; pages: number[] };
 }
 
 interface Matrix {
@@ -107,6 +116,8 @@ interface RawObject {
 	clipped: boolean;
 	transparent: boolean;
 	namedColour: boolean;
+	corners?: Array<{ x: number; y: number }>;
+	formName?: string;
 }
 
 const IDENTITY: Matrix = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
@@ -331,20 +342,157 @@ function imageBox(ctm: Matrix): Box {
 	return boxFromPoints([point(ctm, 0, 0), point(ctm, 1, 0), point(ctm, 0, 1), point(ctm, 1, 1)]);
 }
 
-function resolveXObject(doc: PDFDocument, resources: PDFDict | undefined, name: string): PDFDict | null {
+function resolveXObjectEntry(
+	doc: PDFDocument,
+	resources: PDFDict | undefined,
+	name: string,
+): { dict: PDFDict; ref: PDFRef | null } | null {
 	const xobjects = resources ? asDict(doc, resources.get(PDFName.of("XObject"))) : null;
 	if (!xobjects || !name) return null;
-	return asDict(doc, xobjects.get(PDFName.of(name)));
+	const value = xobjects.get(PDFName.of(name));
+	const dict = asDict(doc, value);
+	if (!dict) return null;
+	return { dict, ref: value instanceof PDFRef ? value : null };
 }
 
-function parsePage(doc: PDFDocument, pageIndex: number): { objects: RawObject[]; blocked?: string; pageGroup: boolean } {
-	const page = doc.getPage(pageIndex);
-	const resources = page.node.Resources();
-	const pageGroup = Boolean(page.node.get(PDFName.of("Group")));
+function matrixFrom(doc: PDFDocument, value: unknown): Matrix {
+	const array = asArray(doc, value);
+	if (!array || array.size() < 6) return IDENTITY;
+	const numbers = array.asArray().map((entry) => (entry instanceof PDFNumber ? entry.asNumber() : 0));
+	return { a: numbers[0], b: numbers[1], c: numbers[2], d: numbers[3], e: numbers[4], f: numbers[5] };
+}
+
+function formBox(doc: PDFDocument, dict: PDFDict): Box {
+	const array = asArray(doc, dict.get(PDFName.of("BBox")));
+	if (!array || array.size() < 4) return { minX: 0, minY: 0, maxX: 1, maxY: 1 };
+	const values = array.asArray().map((entry) => (entry instanceof PDFNumber ? entry.asNumber() : 0));
+	return {
+		minX: Math.min(values[0], values[2]),
+		minY: Math.min(values[1], values[3]),
+		maxX: Math.max(values[0], values[2]),
+		maxY: Math.max(values[1], values[3]),
+	};
+}
+
+function cornersOf(box: Box, matrix: Matrix): Array<{ x: number; y: number }> {
+	return [
+		point(matrix, box.minX, box.minY),
+		point(matrix, box.maxX, box.minY),
+		point(matrix, box.maxX, box.maxY),
+		point(matrix, box.minX, box.maxY),
+	];
+}
+
+interface FormContext {
+	name: string;
+	ref: PDFRef;
+	dict: PDFDict;
+	bytes: Uint8Array;
+	resources: PDFDict | undefined;
+	matrix: Matrix;
+	pageCtm: Matrix;
+}
+
+function findFormCall(
+	doc: PDFDocument,
+	pageIndex: number,
+	name: string,
+	targetRef?: PDFRef,
+): { entry: { dict: PDFDict; ref: PDFRef | null }; ctm: Matrix } | null {
+	const resources = doc.getPage(pageIndex).node.Resources();
 	const slots = contentSlots(doc, pageIndex);
+	let ctm = IDENTITY;
+	const stack: Matrix[] = [];
+	for (const slot of slots) {
+		const tokens = tokenize(bytesToLatin1(slot.bytes));
+		let operands: Token[] = [];
+		for (const token of tokens) {
+			if (token.kind !== "operator") {
+				if (token.kind !== "space" && token.kind !== "comment") operands.push(token);
+				continue;
+			}
+			const values = numbers(operands);
+			if (token.raw === "q") stack.push(ctm);
+			else if (token.raw === "Q") ctm = stack.pop() ?? ctm;
+			else if (token.raw === "cm" && values.length >= 6) {
+				ctm = multiply(ctm, { a: values[0], b: values[1], c: values[2], d: values[3], e: values[4], f: values[5] });
+			} else if (token.raw === "Do") {
+				const called = nameToken(operands);
+				if (!called || (called !== name && !targetRef)) continue;
+				const entry = resolveXObjectEntry(doc, resources, called);
+				if (!entry || entry.dict.get(PDFName.of("Subtype"))?.toString() !== "/Form") continue;
+				if (called === name || (targetRef && entry.ref?.toString() === targetRef.toString())) return { entry, ctm };
+			}
+			operands = [];
+		}
+	}
+	return null;
+}
+
+function formContext(doc: PDFDocument, pageNumber: number, name: string): FormContext {
+	let found = findFormCall(doc, pageNumber - 1, name);
+	if (!found) {
+		let ref: PDFRef | undefined;
+		for (let pageIndex = 0; pageIndex < doc.getPageCount() && !ref; pageIndex++) ref = findFormCall(doc, pageIndex, name)?.entry.ref ?? undefined;
+		if (ref) found = findFormCall(doc, pageNumber - 1, name, ref);
+	}
+	if (!found || !found.entry.ref) {
+		throw new PdfOpError(`Form /${name} is not painted on page ${pageNumber}. Refresh the object list.`);
+	}
+	const stream = doc.context.lookup(found.entry.ref);
+	if (!(stream instanceof PDFStream)) throw new PdfOpError(`Form /${name} has no readable content stream.`);
+	const resources = asDict(doc, found.entry.dict.get(PDFName.of("Resources"))) ?? doc.getPage(pageNumber - 1).node.Resources();
+	return {
+		name,
+		ref: found.entry.ref,
+		dict: found.entry.dict,
+		bytes: decodeStream(stream),
+		resources,
+		matrix: matrixFrom(doc, found.entry.dict.get(PDFName.of("Matrix"))),
+		pageCtm: found.ctm,
+	};
+}
+
+function formPages(doc: PDFDocument, ref: PDFRef): number[] {
+	const pages: number[] = [];
+	for (let pageIndex = 0; pageIndex < doc.getPageCount(); pageIndex++) {
+		const resources = doc.getPage(pageIndex).node.Resources();
+		const xobjects = resources ? asDict(doc, resources.get(PDFName.of("XObject"))) : null;
+		if (!xobjects) continue;
+		const names = new Set<string>();
+		for (const [key, value] of xobjects.entries()) {
+			if (value instanceof PDFRef && value.toString() === ref.toString()) names.add(key.toString().replace(/^\//, ""));
+		}
+		let painted = false;
+		for (const slot of contentSlots(doc, pageIndex)) {
+			let operands: Token[] = [];
+			for (const token of tokenize(bytesToLatin1(slot.bytes))) {
+				if (token.kind !== "operator") {
+					if (token.kind !== "space" && token.kind !== "comment") operands.push(token);
+					continue;
+				}
+				if (token.raw === "Do" && names.has(nameToken(operands) ?? "")) painted = true;
+				operands = [];
+			}
+		}
+		if (painted) pages.push(pageIndex + 1);
+	}
+	return pages;
+}
+
+function parsePage(
+	doc: PDFDocument,
+	pageIndex: number,
+	form?: FormContext,
+): { objects: RawObject[]; blocked?: string; pageGroup: boolean } {
+	const page = doc.getPage(pageIndex);
+	const resources = form?.resources ?? page.node.Resources();
+	const pageGroup = !form && Boolean(page.node.get(PDFName.of("Group")));
+	const slots = form ? [{ ref: form.ref, dict: form.dict, bytes: form.bytes }] : contentSlots(doc, pageIndex);
+	const where = form ? `Form /${form.name}` : `Page ${pageIndex + 1}`;
 	const objects: RawObject[] = [];
 	let blocked: string | undefined;
-	let ctm = IDENTITY;
+	let ctm = form ? multiply(form.pageCtm, form.matrix) : IDENTITY;
 	const stack: Matrix[] = [];
 	const clipStack: boolean[] = [];
 	const blockStack: Array<{ token: number; count: number }> = [];
@@ -359,6 +507,7 @@ function parsePage(doc: PDFDocument, pageIndex: number): { objects: RawObject[];
 		let operandStart = -1;
 		let clipPending = false;
 		let path: Array<{ x: number; y: number }> = [];
+		let pathLocal: Array<{ x: number; y: number }> = [];
 		let pathStart = -1;
 		let textOpen = false;
 		let textStart = -1;
@@ -368,6 +517,7 @@ function parsePage(doc: PDFDocument, pageIndex: number): { objects: RawObject[];
 		let leading = 0;
 		let textParts: string[] = [];
 		let textBoxValue: Box | null = null;
+		let textCorners: Array<{ x: number; y: number }> = [];
 		let textShows = 0;
 
 		for (let index = 0; index < tokens.length; index++) {
@@ -388,7 +538,7 @@ function parsePage(doc: PDFDocument, pageIndex: number): { objects: RawObject[];
 			const style = `${lineStyle}${strokeStyle}${fillStyle}`;
 
 			if (op === "BI") {
-				blocked = `Page ${pageIndex + 1} draws an inline image. This slice cannot edit inline images, so no objects were listed.`;
+				blocked = `${where} draws an inline image. This slice cannot edit inline images, so no objects were listed.`;
 				return { objects: [], blocked, pageGroup };
 			}
 
@@ -398,7 +548,7 @@ function parsePage(doc: PDFDocument, pageIndex: number): { objects: RawObject[];
 				blockStack.push({ token: index, count: objects.length });
 			} else if (op === "Q") {
 				if (stack.length === 0) {
-					blocked = `Page ${pageIndex + 1} has an unbalanced Q operator. PDFBat cannot map its objects safely.`;
+					blocked = `${where} has an unbalanced Q operator. PDFBat cannot map its objects safely.`;
 					return { objects: [], blocked, pageGroup };
 				}
 				const frame = blockStack.pop();
@@ -422,7 +572,7 @@ function parsePage(doc: PDFDocument, pageIndex: number): { objects: RawObject[];
 				});
 			} else if (op === "BT") {
 				if (textOpen) {
-					blocked = `Page ${pageIndex + 1} has nested BT operators. PDFBat cannot split its text objects safely.`;
+					blocked = `${where} has nested BT operators. PDFBat cannot split its text objects safely.`;
 					return { objects: [], blocked, pageGroup };
 				}
 				textOpen = true;
@@ -434,7 +584,7 @@ function parsePage(doc: PDFDocument, pageIndex: number): { objects: RawObject[];
 				textShows = 0;
 			} else if (op === "ET") {
 				if (!textOpen) {
-					blocked = `Page ${pageIndex + 1} has an ET without BT. PDFBat cannot split its text objects safely.`;
+					blocked = `${where} has an ET without BT. PDFBat cannot split its text objects safely.`;
 					return { objects: [], blocked, pageGroup };
 				}
 				if (textShows > 0) {
@@ -453,6 +603,7 @@ function parsePage(doc: PDFDocument, pageIndex: number): { objects: RawObject[];
 						clipped: clipActive,
 						transparent: transparencyOf(doc, resources, tokenize(raw)),
 						namedColour: false,
+						corners: textCorners.length === 4 ? textCorners : undefined,
 					});
 				}
 				textOpen = false;
@@ -473,7 +624,7 @@ function parsePage(doc: PDFDocument, pageIndex: number): { objects: RawObject[];
 				textMatrix = lineMatrix;
 			} else if (op === "Tj" || op === "TJ" || op === "'" || op === '"') {
 				if (!textOpen) {
-					blocked = `Page ${pageIndex + 1} draws text outside BT and ET. PDFBat cannot list that text safely.`;
+					blocked = `${where} draws text outside BT and ET. PDFBat cannot list that text safely.`;
 					return { objects: [], blocked, pageGroup };
 				}
 				const shown = op === "TJ" ? operands.find((entry) => entry.kind === "array") : operands[operands.length - 1];
@@ -481,28 +632,65 @@ function parsePage(doc: PDFDocument, pageIndex: number): { objects: RawObject[];
 					const width = shownWidth(shown, fontSize);
 					const text = shownText(shown);
 					if (text.trim().length > 0) textParts.push(text.trim());
+					const matrix = multiply(ctm, textMatrix);
+					const corners = [
+						point(matrix, 0, -fontSize * 0.25),
+						point(matrix, Math.max(1, width), -fontSize * 0.25),
+						point(matrix, Math.max(1, width), fontSize * 0.85),
+						point(matrix, 0, fontSize * 0.85),
+					];
+					if (textShows === 0) textCorners = corners;
+					else {
+						const box = boxFromPoints([...textCorners, ...corners]);
+						textCorners = cornersOf(box, IDENTITY);
+					}
 					textBoxValue = union(textBoxValue, textBox(textMatrix, ctm, Math.max(1, width), fontSize));
 					textShows += 1;
 					textMatrix = multiply(translate(width, 0), textMatrix);
 				}
 			} else if (op === "Do") {
 				const name = nameToken(operands);
-				const xobject = resolveXObject(doc, resources, name);
+				const entry = resolveXObjectEntry(doc, resources, name);
+				const xobject = entry?.dict;
 				if (!xobject) {
-					blocked = `Page ${pageIndex + 1} draws XObject /${name}, but its resource is missing. PDFBat cannot list its objects safely.`;
+					blocked = `${where} draws XObject /${name}, but its resource is missing. PDFBat cannot list its objects safely.`;
 					return { objects: [], blocked, pageGroup };
 				}
 				const subtype = xobject.get(PDFName.of("Subtype"))?.toString();
-				if (subtype === "/Form") {
-					blocked = `Page ${pageIndex + 1} draws Form XObject /${name}. This slice cannot edit objects inside a form, so no objects were listed.`;
-					return { objects: [], blocked, pageGroup };
-				}
-				if (subtype !== "/Image") {
-					blocked = `Page ${pageIndex + 1} draws XObject /${name} of type ${subtype ?? "unknown"}. This slice can edit only image XObjects.`;
-					return { objects: [], blocked, pageGroup };
-				}
 				const start = operandStart >= 0 ? operandStart : index;
 				const raw = tokenText(tokens, start, index);
+				if (subtype === "/Form") {
+					if (form) {
+						blocked = `Form /${form.name} draws nested Form /${name}. This slice can enter one form, not a nested form.`;
+						return { objects: [], blocked, pageGroup };
+					}
+					const matrix = matrixFrom(doc, xobject.get(PDFName.of("Matrix")));
+					const box = formBox(doc, xobject);
+					const corners = cornersOf(box, multiply(ctm, matrix));
+					objects.push({
+						slot: slotIndex,
+						kind: "form",
+						start,
+						end: index,
+						ctm,
+						box: boxFromPoints(corners),
+						label: `/${name}`,
+						raw,
+						style: "",
+						clipped: clipActive,
+						transparent: transparencyOf(doc, resources, tokenize(raw)),
+						namedColour: false,
+						corners,
+						formName: name,
+					});
+					operands = [];
+					operandStart = -1;
+					continue;
+				}
+				if (subtype !== "/Image") {
+					blocked = `${where} draws XObject /${name} of type ${subtype ?? "unknown"}. This slice can edit only image XObjects.`;
+					return { objects: [], blocked, pageGroup };
+				}
 				objects.push({
 					slot: slotIndex,
 					kind: "image",
@@ -516,18 +704,30 @@ function parsePage(doc: PDFDocument, pageIndex: number): { objects: RawObject[];
 					clipped: clipActive,
 					transparent: transparencyOf(doc, resources, tokenize(raw)),
 					namedColour: false,
+											corners: [point(ctm, 0, 0), point(ctm, 1, 0), point(ctm, 1, 1), point(ctm, 0, 1)],
 				});
 			} else if (PATH_STARTS.has(op)) {
 				if (pathStart < 0) pathStart = operandStart >= 0 ? operandStart : index;
 				if (op === "m" || op === "l") {
-					if (values.length >= 2) path.push(point(ctm, values[0], values[1]));
-				} else if (op === "c") {
-					for (let at = 0; at + 1 < values.length; at += 2) path.push(point(ctm, values[at], values[at + 1]));
-				} else if (op === "v" || op === "y") {
-					for (let at = 0; at + 1 < values.length; at += 2) path.push(point(ctm, values[at], values[at + 1]));
+					if (values.length >= 2) {
+						pathLocal.push({ x: values[0], y: values[1] });
+						path.push(point(ctm, values[0], values[1]));
+					}
+				} else if (op === "c" || op === "v" || op === "y") {
+					for (let at = 0; at + 1 < values.length; at += 2) {
+						pathLocal.push({ x: values[at], y: values[at + 1] });
+						path.push(point(ctm, values[at], values[at + 1]));
+					}
 				} else if (op === "re" && values.length >= 4) {
-					path.push(point(ctm, values[0], values[1]));
-					path.push(point(ctm, values[0] + values[2], values[1] + values[3]));
+					for (const local of [
+						{ x: values[0], y: values[1] },
+						{ x: values[0] + values[2], y: values[1] },
+						{ x: values[0] + values[2], y: values[1] + values[3] },
+						{ x: values[0], y: values[1] + values[3] },
+					]) {
+						pathLocal.push(local);
+						path.push(point(ctm, local.x, local.y));
+					}
 				}
 			} else if (op === "W" || op === "W*") {
 				clipPending = true;
@@ -535,10 +735,12 @@ function parsePage(doc: PDFDocument, pageIndex: number): { objects: RawObject[];
 				if (clipPending) clipActive = true;
 				clipPending = false;
 				path = [];
+				pathLocal = [];
 				pathStart = -1;
 			} else if (PAINT.has(op)) {
 				if (pathStart >= 0) {
 					const raw = tokenText(tokens, pathStart, index);
+					const localBox = boxFromPoints(pathLocal);
 					objects.push({
 						slot: slotIndex,
 						kind: "path",
@@ -552,9 +754,11 @@ function parsePage(doc: PDFDocument, pageIndex: number): { objects: RawObject[];
 						clipped: clipActive,
 						transparent: transparencyOf(doc, resources, tokenize(raw)),
 						namedColour: namedColourOf(tokenize(raw)),
+						corners: cornersOf(localBox, ctm),
 					});
 				}
 				path = [];
+				pathLocal = [];
 				pathStart = -1;
 				clipPending = false;
 			}
@@ -564,12 +768,12 @@ function parsePage(doc: PDFDocument, pageIndex: number): { objects: RawObject[];
 		}
 
 		if (textOpen) {
-			blocked = `Page ${pageIndex + 1} has a text object that crosses a content stream. This slice cannot split it safely.`;
+			blocked = `${where} has a text object that crosses a content stream. This slice cannot split it safely.`;
 			return { objects: [], blocked, pageGroup };
 		}
 	}
 	if (stack.length > 0) {
-		blocked = `Page ${pageIndex + 1} has an unbalanced q operator. PDFBat cannot map its objects safely.`;
+		blocked = `${where} has an unbalanced q operator. PDFBat cannot map its objects safely.`;
 		return { objects: [], blocked, pageGroup };
 	}
 
@@ -577,7 +781,9 @@ function parsePage(doc: PDFDocument, pageIndex: number): { objects: RawObject[];
 }
 
 function toInfo(object: RawObject, page: number, pageGroup: boolean): PageObjectInfo {
-	const blockedReason = object.clipped
+	const blockedReason = object.kind === "form"
+		? "This row is a Form XObject. Open the form to edit the objects inside it."
+		: object.clipped
 		? "This object is inside a clipping path. This slice cannot split a clip, so PDFBat will not move or delete it."
 		: undefined;
 	const copyReasons: string[] = [];
@@ -600,6 +806,8 @@ function toInfo(object: RawObject, page: number, pageGroup: boolean): PageObject
 		blockedReason,
 		copyBlockedReason: copyReasons.length > 0 ? `Cannot copy this object: ${copyReasons.join(", ")}.` : undefined,
 		raw: object.raw,
+		corners: object.corners ?? cornersOf(object.box, IDENTITY),
+		formName: object.formName,
 	};
 }
 
@@ -615,8 +823,34 @@ export async function inspectPageObjects(bytes: Uint8Array, pageNumber: number):
 	return { page: pageNumber, objects, pageGroup: parsed.pageGroup };
 }
 
-function sourceObject(doc: PDFDocument, pageNumber: number, objectId: string): { slot: number; object: RawObject; parsed: ReturnType<typeof parsePage> } {
-	const parsed = parsePage(doc, pageNumber - 1);
+/** List the drawing objects inside a Form XObject painted on this page. */
+export async function inspectFormObjects(bytes: Uint8Array, pageNumber: number, formName: string): Promise<PageObjectView> {
+	const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+	if (pageNumber < 1 || pageNumber > doc.getPageCount()) {
+		throw new PdfOpError(`Page ${pageNumber} does not exist; this PDF has ${doc.getPageCount()} pages.`);
+	}
+	const context = formContext(doc, pageNumber, formName);
+	const parsed = parsePage(doc, pageNumber - 1, context);
+	if (parsed.blocked) return { page: pageNumber, objects: [], blocked: parsed.blocked, pageGroup: false };
+	const objects = parsed.objects.map((object) => toInfo(object, pageNumber, false));
+	return {
+		page: pageNumber,
+		objects,
+		pageGroup: false,
+		form: { name: formName, pages: formPages(doc, context.ref) },
+	};
+}
+
+interface SourceFound {
+	slot: number;
+	object: RawObject;
+	parsed: ReturnType<typeof parsePage>;
+	form?: FormContext;
+}
+
+function sourceObject(doc: PDFDocument, pageNumber: number, objectId: string, formName?: string): SourceFound {
+	const form = formName ? formContext(doc, pageNumber, formName) : undefined;
+	const parsed = parsePage(doc, pageNumber - 1, form);
 	if (parsed.blocked) throw new PdfOpError(parsed.blocked);
 	const match = objectId.match(/^s(\d+):(\d+):(\d+)$/);
 	if (!match) throw new PdfOpError("That page object is no longer in this PDF. Refresh the object list.");
@@ -628,11 +862,15 @@ function sourceObject(doc: PDFDocument, pageNumber: number, objectId: string): {
 	if (object.clipped) {
 		throw new PdfOpError("This object is inside a clipping path. This slice cannot split a clip, so nothing was changed.");
 	}
-	return { slot, object, parsed };
+	return { slot, object, parsed, form };
 }
 
-function writeSlot(doc: PDFDocument, pageIndex: number, slotIndex: number, text: string): void {
-	const slots = contentSlots(doc, pageIndex);
+function targetSlots(doc: PDFDocument, pageIndex: number, form?: FormContext) {
+	return form ? [{ ref: form.ref, dict: form.dict, bytes: form.bytes }] : contentSlots(doc, pageIndex);
+}
+
+function writeSlot(doc: PDFDocument, pageIndex: number, slotIndex: number, text: string, form?: FormContext): void {
+	const slots = targetSlots(doc, pageIndex, form);
 	const slot = slots[slotIndex];
 	if (!slot) throw new PdfOpError("The page content stream changed while editing. Nothing was written.");
 	const next = latin1ToBytes(text);
@@ -640,17 +878,17 @@ function writeSlot(doc: PDFDocument, pageIndex: number, slotIndex: number, text:
 }
 
 /** Delete one selected object. Only its operator range is removed. */
-export async function deletePageObject(bytes: Uint8Array, pageNumber: number, objectId: string): Promise<Uint8Array> {
+export async function deletePageObject(bytes: Uint8Array, pageNumber: number, objectId: string, formName?: string): Promise<Uint8Array> {
 	const doc = await PDFDocument.load(bytes, { updateMetadata: false });
-	const found = sourceObject(doc, pageNumber, objectId);
-	const slots = contentSlots(doc, pageNumber - 1);
+	const found = sourceObject(doc, pageNumber, objectId, formName);
+	const slots = targetSlots(doc, pageNumber - 1, found.form);
 	const slot = slots[found.slot];
 	if (!slot) throw new PdfOpError("The page content stream is missing. Nothing was written.");
 	const tokens = tokenize(bytesToLatin1(slot.bytes));
 	const next = [...tokens.slice(0, found.object.start), ...tokens.slice(found.object.end + 1)]
 		.map((token) => token.raw)
 		.join("");
-	writeSlot(doc, pageNumber - 1, found.slot, next);
+	writeSlot(doc, pageNumber - 1, found.slot, next, found.form);
 	return doc.save({ useObjectStreams: true, updateFieldAppearances: false });
 }
 
@@ -661,11 +899,12 @@ export async function movePageObject(
 	objectId: string,
 	dx: number,
 	dy: number,
+	formName?: string,
 ): Promise<Uint8Array> {
 	if (!Number.isFinite(dx) || !Number.isFinite(dy) || (Math.abs(dx) < 0.001 && Math.abs(dy) < 0.001)) {
 		return bytes;
 	}
-	return transformPageObject(bytes, pageNumber, objectId, { a: 1, b: 0, c: 0, d: 1, e: dx, f: dy });
+	return transformPageObject(bytes, pageNumber, objectId, { a: 1, b: 0, c: 0, d: 1, e: dx, f: dy }, undefined, formName);
 }
 
 /** Apply a page-space affine transform around a pivot, inside the object's own cm wrapper. */
@@ -675,16 +914,17 @@ export async function transformPageObject(
 	objectId: string,
 	matrix: PageTransform,
 	pivot?: { x: number; y: number },
+	formName?: string,
 ): Promise<Uint8Array> {
 	const doc = await PDFDocument.load(bytes, { updateMetadata: false });
-	const found = sourceObject(doc, pageNumber, objectId);
+	const found = sourceObject(doc, pageNumber, objectId, formName);
 	const inverseCtm = inverse(found.object.ctm);
 	if (!inverseCtm) throw new PdfOpError("This object has a singular transform. PDFBat cannot move it safely.");
 	const pageTransform = pivot
 		? aroundPivot(matrix, pivot)
 		: matrix;
 	const local = multiply(multiply(inverseCtm, pageTransform), found.object.ctm);
-	const slots = contentSlots(doc, pageNumber - 1);
+	const slots = targetSlots(doc, pageNumber - 1, found.form);
 	const slot = slots[found.slot];
 	if (!slot) throw new PdfOpError("The page content stream is missing. Nothing was written.");
 	const tokens = tokenize(bytesToLatin1(slot.bytes));
@@ -692,7 +932,7 @@ export async function transformPageObject(
 	const after = tokens.slice(found.object.end + 1).map((token) => token.raw).join("");
 	const wrapper = `\nq\n${matrixText(local)} cm\n`;
 	const next = `${before}${wrapper}${found.object.raw}\nQ\n${after}`;
-	writeSlot(doc, pageNumber - 1, found.slot, next);
+	writeSlot(doc, pageNumber - 1, found.slot, next, found.form);
 	return doc.save({ useObjectStreams: true, updateFieldAppearances: false });
 }
 
@@ -709,9 +949,10 @@ export async function reorderPageObject(
 	pageNumber: number,
 	objectId: string,
 	direction: "forward" | "backward" | "front" | "back",
+	formName?: string,
 ): Promise<Uint8Array> {
 	const doc = await PDFDocument.load(bytes, { updateMetadata: false });
-	const found = sourceObject(doc, pageNumber, objectId);
+	const found = sourceObject(doc, pageNumber, objectId, formName);
 	const siblings = found.parsed.objects
 		.filter((entry) => entry.slot === found.slot)
 		.sort((left, right) => left.start - right.start);
@@ -725,7 +966,7 @@ export async function reorderPageObject(
 	const target = siblings[targetIndex];
 	const sourceBlock = objectBlock(found.object);
 	const targetBlock = objectBlock(target);
-	const slots = contentSlots(doc, pageNumber - 1);
+	const slots = targetSlots(doc, pageNumber - 1, found.form);
 	const slot = slots[found.slot];
 	if (!slot) throw new PdfOpError("The page content stream is missing. Nothing was written.");
 	const tokens = tokenize(bytesToLatin1(slot.bytes));
@@ -743,7 +984,7 @@ export async function reorderPageObject(
 		const after = tokens.slice(sourceBlock.end + 1).map((token) => token.raw).join("");
 		next = `${before}${isolated}${middle}${after}`;
 	}
-	writeSlot(doc, pageNumber - 1, found.slot, next);
+	writeSlot(doc, pageNumber - 1, found.slot, next, found.form);
 	return doc.save({ useObjectStreams: true, updateFieldAppearances: false });
 }
 
@@ -929,7 +1170,7 @@ function simpleEncoding(doc: PDFDocument, font: PDFDict): { glyphs: Map<number, 
 	return { glyphs, byName };
 }
 
-function textEditPlan(doc: PDFDocument, pageNumber: number, object: RawObject): TextPlan {
+function textEditPlan(doc: PDFDocument, pageNumber: number, object: RawObject, form?: FormContext): TextPlan {
 	const tokens = tokenize(object.raw);
 	const fontNames = new Set<string>();
 	let fontSize = 10;
@@ -973,10 +1214,10 @@ function textEditPlan(doc: PDFDocument, pageNumber: number, object: RawObject): 
 	if (fontNames.size !== 1) {
 		throw new PdfOpError("This text object uses more than one font. This slice cannot map a new string through those fonts, so nothing was written.");
 	}
-	const resources = doc.getPage(pageNumber - 1).node.Resources();
+	const resources = form?.resources ?? doc.getPage(pageNumber - 1).node.Resources();
 	const fonts = resources ? asDict(doc, resources.get(PDFName.of("Font"))) : null;
 	const font = fonts ? asDict(doc, fonts.get(PDFName.of([...fontNames][0]))) : null;
-	if (!font) throw new PdfOpError("This text object uses a font that is not in its page resources. This slice cannot edit it, so nothing was written.");
+	if (!font) throw new PdfOpError("This text object uses a font that is not in this content's resources. This slice cannot edit it, so nothing was written.");
 	const { glyphs, byName } = simpleEncoding(doc, font);
 	let oldWidth = 0;
 	for (const byte of stringBytes(replace)) {
@@ -999,14 +1240,15 @@ export async function editPageObjectText(
 	pageNumber: number,
 	objectId: string,
 	newText: string,
+	formName?: string,
 ): Promise<Uint8Array> {
 	if (/[\r\n]/.test(newText)) {
 		throw new PdfOpError("The new text has a line break. This slice does not reflow text, so nothing was written.");
 	}
 	const doc = await PDFDocument.load(bytes, { updateMetadata: false });
-	const found = sourceObject(doc, pageNumber, objectId);
+	const found = sourceObject(doc, pageNumber, objectId, formName);
 	if (found.object.kind !== "text") throw new PdfOpError("The selected object is not text. Nothing was written.");
-	const plan = textEditPlan(doc, pageNumber, found.object);
+	const plan = textEditPlan(doc, pageNumber, found.object, found.form);
 	const codes: number[] = [];
 	let newWidth = 0;
 	for (const character of newText) {
@@ -1031,7 +1273,7 @@ export async function editPageObjectText(
 	const hex = Array.from(codes, (code) => code.toString(16).toUpperCase().padStart(2, "0")).join("");
 	plan.replace.raw = `<${hex}>`;
 	const next = plan.tokens.map((token) => token.raw).join("");
-	const slots = contentSlots(doc, pageNumber - 1);
+	const slots = targetSlots(doc, pageNumber - 1, found.form);
 	const slot = slots[found.slot];
 	if (!slot) throw new PdfOpError("The page content stream is missing. Nothing was written.");
 	const before = tokenize(bytesToLatin1(slot.bytes));
@@ -1040,7 +1282,87 @@ export async function editPageObjectText(
 		next,
 		...before.slice(found.object.end + 1).map((token) => token.raw),
 	].join("");
-	writeSlot(doc, pageNumber - 1, found.slot, nextSlot);
+	writeSlot(doc, pageNumber - 1, found.slot, nextSlot, found.form);
+	return doc.save({ useObjectStreams: true, updateFieldAppearances: false });
+}
+
+export type AddTextFont =
+	| "Helvetica"
+	| "Helvetica-Bold"
+	| "Times-Roman"
+	| "Times-Bold"
+	| "Courier"
+	| "Courier-Bold";
+
+export interface AddTextOptions {
+	x: number;
+	y: number;
+	text: string;
+	size: number;
+	color: { r: number; g: number; b: number };
+	font: AddTextFont;
+}
+
+const ADD_TEXT_FONTS: Record<AddTextFont, StandardFonts> = {
+	Helvetica: StandardFonts.Helvetica,
+	"Helvetica-Bold": StandardFonts.HelveticaBold,
+	"Times-Roman": StandardFonts.TimesRoman,
+	"Times-Bold": StandardFonts.TimesRomanBold,
+	Courier: StandardFonts.Courier,
+	"Courier-Bold": StandardFonts.CourierBold,
+};
+
+/** Add one line of standard-14 text as a new BT…ET block on a page. */
+export async function addPageText(
+	bytes: Uint8Array,
+	pageNumber: number,
+	options: AddTextOptions,
+): Promise<Uint8Array> {
+	const text = options.text;
+	if (!text.trim()) throw new PdfOpError("Type some text before adding it. Nothing was written.");
+	if (/[\r\n]/.test(text)) {
+		throw new PdfOpError("The new text has a line break. Add one line at a time; nothing was written.");
+	}
+	if (!Number.isFinite(options.x) || !Number.isFinite(options.y)) {
+		throw new PdfOpError("The text position is not a number. Nothing was written.");
+	}
+	if (!Number.isFinite(options.size) || options.size < 4 || options.size > 144) {
+		throw new PdfOpError("The text size must be between 4 and 144 points. Nothing was written.");
+	}
+	const colour = [options.color.r, options.color.g, options.color.b];
+	if (colour.some((value) => !Number.isFinite(value) || value < 0 || value > 1)) {
+		throw new PdfOpError("The text colour is not valid. Nothing was written.");
+	}
+	const addFont = ADD_TEXT_FONTS[options.font];
+	if (!addFont) throw new PdfOpError("This font is not one of the standard 14 fonts. Nothing was written.");
+	const standard = Font.load(options.font);
+	for (const character of text) {
+		const codepoint = character.codePointAt(0) ?? 0;
+		let mapped: { code: number; name: string } | null = null;
+		try {
+			mapped = Encodings.WinAnsi.encodeUnicodeCodePoint(codepoint);
+		} catch {
+			mapped = null;
+		}
+		if (!mapped || (standard.getWidthOfGlyph(mapped.name) ?? 0) <= 0) {
+			throw new PdfOpError(
+				`The font ${options.font} has no glyph for "${character}". Choose another character or font; nothing was written.`,
+			);
+		}
+	}
+	const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+	if (pageNumber < 1 || pageNumber > doc.getPageCount()) {
+		throw new PdfOpError(`Page ${pageNumber} does not exist; this PDF has ${doc.getPageCount()} pages.`);
+	}
+	const page = doc.getPage(pageNumber - 1);
+	const embedded = await doc.embedFont(addFont);
+	page.drawText(text, {
+		x: options.x,
+		y: options.y,
+		size: options.size,
+		font: embedded,
+		color: rgb(options.color.r, options.color.g, options.color.b),
+	});
 	return doc.save({ useObjectStreams: true, updateFieldAppearances: false });
 }
 

@@ -336,6 +336,30 @@ export const SPANISH: Record<string, string> = {
 	"Spanish": "Español",
 	"Italian": "Italiano",
 	"Portuguese": "Portugués",
+
+	"Add text": "Añadir texto",
+	"Text to add": "Texto para añadir",
+	"Text size": "Tamaño del texto",
+	"Text colour": "Color del texto",
+	"One line of text in a standard 14 font. PDFBat does not embed a font.": "Una línea de texto con una de las 14 fuentes estándar. PDFBat no incrusta ninguna fuente.",
+	"Click the page where the new text starts.": "Haz clic en la página donde empieza el texto nuevo.",
+	"Add text cancelled.": "Añadir texto cancelado.",
+	"Added text": "Texto añadido",
+	"Open form": "Abrir formulario",
+	"Open the selected form and list its objects": "Abrir el formulario seleccionado y listar sus objetos",
+	"This is a Form XObject. Open it to edit the objects inside.": "Este es un objeto Form XObject. Ábrelo para editar los objetos de dentro.",
+	"Inside form": "Dentro del formulario",
+	"Changes here apply on every page that paints this form:": "Los cambios aquí se aplican en cada página que pinta este formulario:",
+	"Back to page": "Volver a la página",
+	"Back to the page object list": "Volver a la lista de objetos de la página",
+	"Form": "Formulario",
+	"Return to the page before adding new text. This slice adds text to page content, not inside a form.": "Vuelve a la página antes de añadir texto nuevo. Esta entrega añade texto al contenido de la página, no dentro de un formulario.",
+	"Type some text before adding it. Nothing was written.": "Escribe algún texto antes de añadirlo. No se escribió nada.",
+	"The new text has a line break. Add one line at a time; nothing was written.": "El texto nuevo tiene un salto de línea. Añade una línea cada vez; no se escribió nada.",
+	"The text position is not a number. Nothing was written.": "La posición del texto no es un número. No se escribió nada.",
+	"The text size must be between 4 and 144 points. Nothing was written.": "El tamaño del texto debe estar entre 4 y 144 puntos. No se escribió nada.",
+	"The text colour is not valid. Nothing was written.": "El color del texto no es válido. No se escribió nada.",
+	"This font is not one of the standard 14 fonts. Nothing was written.": "Esta fuente no es una de las 14 fuentes estándar. No se escribió nada.",
 };
 
 export const REQUIRED_ENGLISH: string[] = Object.keys(SPANISH);
@@ -537,6 +561,30 @@ const PATTERNS: Array<[RegExp, (match: RegExpMatchArray) => string]> = [
 	[
 		/^The character U\+([0-9A-F]+) is a control character\. Nothing was written\.$/,
 		(m) => `El carácter U+${m[1]} es un carácter de control. No se escribió nada.`,
+	],
+	[
+		/^The font (.+) has no glyph for "(.+)"\. Choose another character or font; nothing was written\.$/,
+		(m) => `La fuente ${m[1]} no tiene glifo para «${m[2]}». Elige otro carácter u otra fuente; no se escribió nada.`,
+	],
+	[
+		/^Form \/(.+) is not painted on page (\d+)\. Refresh the object list\.$/,
+		(m) => `El formulario /${m[1]} no se pinta en la página ${m[2]}. Actualiza la lista de objetos.`,
+	],
+	[
+		/^Form \/(.+) draws nested Form \/(.+)\. This slice can enter one form, not a nested form\.$/,
+		(m) => `El formulario /${m[1]} dibuja el formulario anidado /${m[2]}. Esta entrega puede entrar en un formulario, no en un formulario anidado.`,
+	],
+	[
+		/^Form \/(.+) has no readable content stream\.$/,
+		(m) => `El formulario /${m[1]} no tiene un flujo de contenido legible.`,
+	],
+	[
+		/^Form \/(.+) has an unbalanced Q operator\. PDFBat cannot map its objects safely\.$/,
+		(m) => `El formulario /${m[1]} tiene un operador Q sin pareja. PDFBat no puede mapear sus objetos de forma segura.`,
+	],
+	[
+		/^Page (\d+) does not exist; this PDF has (\d+) pages\.$/,
+		(m) => `La página ${m[1]} no existe; este PDF tiene ${m[2]} páginas.`,
 	],
 ];
 

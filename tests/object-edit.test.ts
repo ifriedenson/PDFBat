@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { createCanvas } from "@napi-rs/canvas";
 import {
+	PDFArray,
 	PDFDocument,
 	PDFRawStream,
+	PDFStream,
 	StandardFonts,
 	concatTransformationMatrix as cm,
 	drawObject as Do,
@@ -14,10 +16,12 @@ import {
 	rgb,
 } from "pdf-lib";
 import {
+	addPageText,
 	copyPageObject,
 	copyPageObjectAdapted,
 	deletePageObject,
 	editPageObjectText,
+	inspectFormObjects,
 	inspectPageObjects,
 	movePageObject,
 	reorderPageObject,
@@ -62,6 +66,16 @@ async function fixture(): Promise<Uint8Array> {
 
 function byLabel(objects: Awaited<ReturnType<typeof inspectPageObjects>>["objects"], needle: string) {
 	return objects.find((object) => object.label.includes(needle));
+}
+
+async function pageContentBytes(bytes: Uint8Array, pageNumber: number): Promise<Uint8Array[]> {
+	const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+	const contents = doc.getPage(pageNumber - 1).node.Contents();
+	const refs = contents instanceof PDFArray ? contents.asArray() : [contents];
+	return refs.map((ref) => {
+		const stream = doc.context.lookup(ref);
+		return stream instanceof PDFStream ? new Uint8Array(stream.getContents()) : new Uint8Array();
+	});
 }
 
 async function textOf(bytes: Uint8Array, pageNumber: number): Promise<string> {
@@ -389,24 +403,101 @@ describe("page object editing", () => {
 		await expect(deletePageObject(source, 1, object.id)).rejects.toThrow(/clipping path/i);
 	});
 
-	it("refuses a page with a Form XObject before listing anything", async () => {
+	it("lists a Form XObject, edits inside it and shows the change on every page", async () => {
 		const doc = await PDFDocument.create();
-		const page = doc.addPage([612, 792]);
+		const font = await doc.embedFont(StandardFonts.Helvetica);
+		const content = "BT /F1 18 Tf 20 40 Td (FORM TEXT) Tj ET\n0 1 0 rg 20 20 60 20 re f\n";
 		const formRef = doc.context.register(
 			PDFRawStream.of(
 				doc.context.obj({
 					Type: "XObject",
 					Subtype: "Form",
-					BBox: [0, 0, 100, 100],
-					Resources: doc.context.obj({}),
+					BBox: [0, 0, 300, 100],
+					Resources: doc.context.obj({ Font: doc.context.obj({ F1: font.ref }) }),
 				}),
-				new Uint8Array(),
+				Uint8Array.from(content, (character) => character.charCodeAt(0)),
 			),
 		);
-		const name = page.node.newXObject("Form1", formRef);
-		page.pushOperators(q(), cm(100, 0, 0, 100, 100, 100), Do(name), Q());
-		const view = await inspectPageObjects(await doc.save(), 1);
-		expect(view.objects).toEqual([]);
-		expect(view.blocked).toMatch(/Form XObject/i);
+		let formName = "";
+		for (let index = 0; index < 2; index++) {
+			const page = doc.addPage([612, 792]);
+			const name = page.node.newXObject(index === 0 ? "Fm1" : "FormCopy", formRef);
+			if (index === 0) formName = name.toString().replace(/^\//, "");
+			page.pushOperators(q(), cm(1, 0, 0, 1, 100, 50), Do(name), Q());
+		}
+		const source = await doc.save();
+		const pageView = await inspectPageObjects(source, 1);
+		expect(pageView.blocked).toBeUndefined();
+		expect(pageView.objects[0]!.kind).toBe("form");
+		const form = await inspectFormObjects(source, 1, formName);
+		expect(form.form?.pages).toEqual([1, 2]);
+		const text = form.objects.find((object) => object.kind === "text")!;
+		const path = form.objects.find((object) => object.kind === "path")!;
+		const moved = await movePageObject(source, 1, text.id, 10, 20, formName);
+		const movedPage2 = await inspectFormObjects(moved, 2, formName);
+		const movedText = movedPage2.objects.find((object) => object.kind === "text")!;
+		expect(movedText.box.y).toBeCloseTo(text.box.y + 20, 1);
+		const edited = await editPageObjectText(moved, 1, movedText.id, "FORM NEW", formName);
+		expect(await pageContentBytes(edited, 1)).toEqual(await pageContentBytes(source, 1));
+		expect(await pageContentBytes(edited, 2)).toEqual(await pageContentBytes(source, 2));
+		expect(await textOf(edited, 1)).toContain("FORM NEW");
+		expect(await textOf(edited, 2)).toContain("FORM NEW");
+		const deleted = await deletePageObject(edited, 2, movedText.id, formName);
+		expect((await inspectFormObjects(deleted, 1, formName)).objects.some((object) => object.kind === "text")).toBe(false);
+		expect((await inspectFormObjects(deleted, 1, formName)).objects.some((object) => object.raw === path.raw)).toBe(true);
+	});
+
+	it("adds standard-14 text that extracts, survives save and refuses a missing glyph", async () => {
+		const doc = await PDFDocument.create();
+		doc.addPage([612, 792]);
+		const source = await doc.save();
+		const output = await addPageText(source, 1, {
+			x: 100,
+			y: 500,
+			text: "ADDED LINE",
+			size: 24,
+			color: { r: 0.8, g: 0.1, b: 0.1 },
+			font: "Helvetica-Bold",
+		});
+		expect(await textOf(output, 1)).toContain("ADDED LINE");
+		const view = await inspectPageObjects(output, 1);
+		const added = view.objects.find((object) => object.kind === "text")!;
+		expect(added.label).toBe("ADDED LINE");
+		expect(added.raw).toContain("BT");
+		const pixels = await render(output, 1);
+		const red = pixel(pixels, 105, 510, 792)[0]!;
+		expect(red).toBeGreaterThan(150);
+		await expect(addPageText(source, 1, { x: 10, y: 10, text: "漢", size: 18, color: { r: 0, g: 0, b: 0 }, font: "Helvetica" })).rejects.toThrow(/no glyph/i);
+	});
+
+	it("keeps a 45-degree image's corners on its own axes", async () => {
+		const doc = await PDFDocument.create();
+		const page = doc.addPage([612, 792]);
+		const image = await doc.embedPng(makePng(120, 60));
+		page.drawImage(image, { x: 200, y: 300, width: 120, height: 60, rotate: { type: "degrees", angle: 45 } as never });
+		const source = await doc.save();
+		const view = await inspectPageObjects(source, 1);
+		const object = view.objects[0]!;
+		const angle = (Math.atan2(object.corners[1]!.y - object.corners[0]!.y, object.corners[1]!.x - object.corners[0]!.x) * 180) / Math.PI;
+		expect(angle).toBeCloseTo(45, 0);
+		expect(Math.hypot(object.corners[1]!.x - object.corners[0]!.x, object.corners[1]!.y - object.corners[0]!.y)).toBeCloseTo(120, 0);
+		const pivot = object.corners[0]!;
+		const radians = Math.PI / 4;
+		const sx = 1.3;
+		const matrix = {
+			a: sx * Math.cos(radians) ** 2 + Math.sin(radians) ** 2,
+			b: (sx - 1) * Math.cos(radians) * Math.sin(radians),
+			c: (sx - 1) * Math.cos(radians) * Math.sin(radians),
+			d: sx * Math.sin(radians) ** 2 + Math.cos(radians) ** 2,
+			e: 0,
+			f: 0,
+		};
+		const wider = await transformPageObject(source, 1, object.id, matrix, pivot);
+		const widened = (await inspectPageObjects(wider, 1)).objects[0]!;
+		expect(widened.corners[0]!.x).toBeCloseTo(pivot.x, 1);
+		expect(widened.corners[0]!.y).toBeCloseTo(pivot.y, 1);
+		const widenedAngle = (Math.atan2(widened.corners[1]!.y - widened.corners[0]!.y, widened.corners[1]!.x - widened.corners[0]!.x) * 180) / Math.PI;
+		expect(widenedAngle).toBeCloseTo(45, 0);
+		expect(Math.hypot(widened.corners[1]!.x - widened.corners[0]!.x, widened.corners[1]!.y - widened.corners[0]!.y)).toBeGreaterThan(140);
 	});
 });

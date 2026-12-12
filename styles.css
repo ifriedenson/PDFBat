@@ -878,7 +878,7 @@
 .pdfbat-object-list {
 	flex: 0 0 auto;
 	min-height: 72px;
-	max-height: 110px;
+	max-height: 150px;
 	width: 100%;
 	box-sizing: border-box;
 	overflow-x: hidden;
@@ -914,6 +914,40 @@
 }
 .pdfbat-object-tools .pdfbat-button {
 	margin: 0;
+}
+.pdfbat-object-breadcrumb {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	font-size: var(--font-ui-smaller);
+}
+.pdfbat-object-breadcrumb[hidden] {
+	display: none;
+}
+.pdfbat-object-breadcrumb .pdfbat-button {
+	margin: 0;
+}
+.pdfbat-object-form-open[hidden] {
+	display: none;
+}
+.pdfbat-add-text-row {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	margin: 8px 0;
+}
+.pdfbat-add-text-row > span {
+	min-width: 96px;
+	font-size: var(--font-ui-small);
+}
+.pdfbat-add-text-row .pdfbat-input {
+	flex: 1;
+	margin: 0;
+}
+.pdfbat-add-text-row .pdfbat-add-text-colour {
+	flex: 0 0 64px;
+	height: 32px;
+	padding: 2px;
 }
 .pdfbat-ink-page {
 	display: block;

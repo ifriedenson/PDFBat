@@ -399,7 +399,7 @@ function parseToUnicode(source: string, fallbackCodeLength: 1 | 2): ToUnicodeMap
 	return { map, codeLength };
 }
 
-function decodeStream(stream: PDFStream): Uint8Array {
+export function decodeStream(stream: PDFStream): Uint8Array {
 	if (stream instanceof PDFRawStream) return decodePDFRawStream(stream).decode();
 	return new Uint8Array();
 }
