@@ -9,9 +9,26 @@ export interface HistoryAdapter {
 }
 
 const histories = new Map<string, Uint8Array[]>();
+const redos = new Map<string, Uint8Array[]>();
+
+export interface StoredHistory {
+	undo: Uint8Array[];
+	redo: Uint8Array[];
+}
 
 export function getObjectHistory(key: string): Uint8Array[] {
 	return [...(histories.get(key) ?? [])];
+}
+
+export function getObjectRedo(key: string): Uint8Array[] {
+	return [...(redos.get(key) ?? [])];
+}
+
+export function setObjectRedo(key: string, redo: Uint8Array[]): void {
+	if (!key) return;
+	const kept = redo.slice(-OBJECT_HISTORY_LIMIT);
+	if (kept.length === 0) redos.delete(key);
+	else redos.set(key, [...kept]);
 }
 
 export function setObjectHistory(key: string, history: Uint8Array[]): void {
@@ -23,6 +40,7 @@ export function setObjectHistory(key: string, history: Uint8Array[]): void {
 
 export function clearObjectHistory(key: string): void {
 	histories.delete(key);
+	redos.delete(key);
 }
 
 function hash(text: string): string {
@@ -55,34 +73,57 @@ function decodeBase64(text: string): Uint8Array {
 	return bytes;
 }
 
-/** Read the 25 latest snapshots for a saved PDF. A broken file is treated as empty. */
-export async function loadStoredObjectHistory(adapter: HistoryAdapter, pluginDir: string, key: string): Promise<Uint8Array[]> {
-	if (!key || !pluginDir) return getObjectHistory(key);
+/** Read the 25 latest undo and redo snapshots for a saved PDF. A broken file is treated as empty. */
+export async function loadStoredHistory(adapter: HistoryAdapter, pluginDir: string, key: string): Promise<StoredHistory> {
+	if (!key || !pluginDir) return { undo: getObjectHistory(key), redo: getObjectRedo(key) };
 	const path = objectHistoryPath(pluginDir, key);
 	try {
-		if (!(await adapter.exists(path))) return [];
-		const parsed = JSON.parse(await adapter.read(path)) as { path?: string; snapshots?: unknown[] };
-		if (parsed.path !== key || !Array.isArray(parsed.snapshots)) return [];
-		const snapshots = parsed.snapshots
-			.filter((entry): entry is string => typeof entry === "string")
-			.map((entry) => decodeBase64(entry))
-			.slice(-OBJECT_HISTORY_LIMIT);
-		setObjectHistory(key, snapshots);
-		return snapshots;
+		if (!(await adapter.exists(path))) return { undo: [], redo: [] };
+		const parsed = JSON.parse(await adapter.read(path)) as { path?: string; snapshots?: unknown[]; redo?: unknown[] };
+		if (parsed.path !== key || !Array.isArray(parsed.snapshots)) return { undo: [], redo: [] };
+		const decode = (entries: unknown[]) =>
+			entries
+				.filter((entry): entry is string => typeof entry === "string")
+				.map((entry) => decodeBase64(entry))
+				.slice(-OBJECT_HISTORY_LIMIT);
+		const undo = decode(parsed.snapshots);
+		const redo = decode(Array.isArray(parsed.redo) ? parsed.redo : []);
+		setObjectHistory(key, undo);
+		setObjectRedo(key, redo);
+		return { undo, redo };
 	} catch {
-		return [];
+		return { undo: [], redo: [] };
 	}
 }
 
-/** Write the snapshots to the plugin folder, keeping only the latest 25. */
-export async function storeObjectHistory(adapter: HistoryAdapter, pluginDir: string, key: string, history: Uint8Array[]): Promise<void> {
+/** Read only the undo snapshots for callers that do not need redo. */
+export async function loadStoredObjectHistory(adapter: HistoryAdapter, pluginDir: string, key: string): Promise<Uint8Array[]> {
+	return (await loadStoredHistory(adapter, pluginDir, key)).undo;
+}
+
+/** Write the snapshots to the plugin folder, keeping only the latest 25 in each stack. */
+export async function storeObjectHistory(
+	adapter: HistoryAdapter,
+	pluginDir: string,
+	key: string,
+	history: Uint8Array[],
+	redo: Uint8Array[] = [],
+): Promise<void> {
 	if (!key || !pluginDir) return;
 	const kept = history.slice(-OBJECT_HISTORY_LIMIT);
+	const keptRedo = redo.slice(-OBJECT_HISTORY_LIMIT);
 	const folder = `${pluginDir.replace(/\/+$/, "")}/object-history`;
 	if (!(await adapter.exists(folder))) await adapter.mkdir(folder);
 	await adapter.write(
 		objectHistoryPath(pluginDir, key),
-		JSON.stringify({ version: 1, path: key, limit: OBJECT_HISTORY_LIMIT, snapshots: kept.map(encodeBase64) }),
+		JSON.stringify({
+			version: 1,
+			path: key,
+			limit: OBJECT_HISTORY_LIMIT,
+			snapshots: kept.map(encodeBase64),
+			redo: keptRedo.map(encodeBase64),
+		}),
 	);
 	setObjectHistory(key, kept);
+	setObjectRedo(key, keptRedo);
 }

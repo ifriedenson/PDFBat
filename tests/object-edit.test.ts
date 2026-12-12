@@ -89,15 +89,30 @@ async function textOf(bytes: Uint8Array, pageNumber: number): Promise<string> {
 	}
 }
 
+async function textItems(bytes: Uint8Array, pageNumber: number): Promise<Array<{ str: string; width?: number; x: number }>> {
+	const pdf = await openPdfDocument(bytes);
+	try {
+		const page = await pdf.getPage(pageNumber);
+		const content = await page.getTextContent();
+		return content.items.map((item) => ({
+			str: typeof item.str === "string" ? item.str : "",
+			width: typeof item.width === "number" ? item.width : undefined,
+			x: Array.isArray(item.transform) ? Number(item.transform[4] ?? 0) : 0,
+		}));
+	} finally {
+		await pdf.destroy();
+	}
+}
+
 async function render(bytes: Uint8Array, pageNumber: number): Promise<{ pixels: Uint8ClampedArray; width: number; height: number }> {
 	const pdf = await openPdfWithWorker({
 		data: new Uint8Array(bytes),
 		isEvalSupported: false,
-		disableFontFace: true,
+		disableFontFace: false,
 		isOffscreenCanvasSupported: false,
 		canvasFactory,
 		verbosity: 0,
-	});
+	} as never);
 	try {
 		const page = await pdf.getPage(pageNumber);
 		const viewport = page.getViewport({ scale: 1 });
@@ -500,4 +515,152 @@ describe("page object editing", () => {
 		expect(widenedAngle).toBeCloseTo(45, 0);
 		expect(Math.hypot(widened.corners[1]!.x - widened.corners[0]!.x, widened.corners[1]!.y - widened.corners[0]!.y)).toBeGreaterThan(140);
 	});
+	it("wraps a paragraph into at least three lines, extracts it in order and keeps it inside the box", async () => {
+		const doc = await PDFDocument.create();
+		doc.addPage([612, 792]);
+		const source = await doc.save();
+		const paragraph = "The quick brown fox jumps over the lazy dog near the river bank while the morning sun rises slowly and the town wakes up.";
+		const output = await addPageText(source, 1, {
+			x: 80,
+			y: 300,
+			width: 220,
+			height: 160,
+			text: paragraph,
+			size: 16,
+			color: { r: 0.1, g: 0.1, b: 0.1 },
+			font: "Helvetica",
+			align: "left",
+			lineHeight: 1.25,
+		});
+		const view = await inspectPageObjects(output, 1);
+		const added = view.objects.find((object) => object.kind === "text")!;
+		expect((added.raw.match(/Tj/g) ?? []).length).toBeGreaterThanOrEqual(3);
+		expect(await textOf(output, 1)).toContain("The quick brown fox");
+		expect((await textOf(output, 1)).replace(/\s+/g, " ").trim()).toContain(paragraph);
+		const items = await textItems(output, 1);
+		expect(items.length).toBeGreaterThanOrEqual(3);
+		for (const item of items) expect(item.width ?? 0).toBeLessThanOrEqual(220 + (16 * 278) / 1000 + 1);
+	});
+
+	it("places left, centre and right alignment inside the same box", async () => {
+		const doc = await PDFDocument.create();
+		doc.addPage([612, 792]);
+		const source = await doc.save();
+		const bounds: Array<{ minX: number; maxX: number }> = [];
+		for (const align of ["left", "center", "right"] as const) {
+			const output = await addPageText(source, 1, {
+				x: 120,
+				y: 400,
+				width: 300,
+				height: 100,
+				text: "ALIGN\nOK",
+				size: 24,
+				color: { r: 0, g: 0, b: 0 },
+				font: "Helvetica-Bold",
+				align,
+				lineHeight: 1.2,
+			});
+			const items = await textItems(output, 1);
+			bounds.push({ minX: items[0]?.x ?? 0, maxX: (items[0]?.x ?? 0) + (items[0]?.width ?? 0) });
+		}
+		expect(bounds[1]!.minX).toBeGreaterThan(bounds[0]!.minX + 40);
+		expect(bounds[2]!.minX).toBeGreaterThan(bounds[1]!.minX + 30);
+		expect(bounds[2]!.maxX).toBeLessThanOrEqual(420 + 1);
+	});
+
+	it("adds wrapped text inside a Form XObject and leaves every page stream byte-identical", async () => {
+		const doc = await PDFDocument.create();
+		const font = await doc.embedFont(StandardFonts.Helvetica);
+		const content = "BT /F1 18 Tf 20 40 Td (FORM TEXT) Tj ET\n0 1 0 rg 20 20 60 20 re f\n";
+		const formRef = doc.context.register(
+			PDFRawStream.of(
+				doc.context.obj({
+					Type: "XObject",
+					Subtype: "Form",
+					BBox: [0, 0, 300, 100],
+					Resources: doc.context.obj({ Font: doc.context.obj({ F1: font.ref }) }),
+				}),
+				Uint8Array.from(content, (character) => character.charCodeAt(0)),
+			),
+		);
+		let formName = "";
+		for (let index = 0; index < 2; index++) {
+			const page = doc.addPage([612, 792]);
+			const name = page.node.newXObject(index === 0 ? "Fm1" : "FormCopy", formRef);
+			if (index === 0) formName = name.toString().replace(/^\//, "");
+			page.pushOperators(q(), cm(1, 0, 0, 1, 100, 50), Do(name), Q());
+		}
+		const source = await doc.save();
+		const before1 = await pageContentBytes(source, 1);
+		const before2 = await pageContentBytes(source, 2);
+		const output = await addPageText(source, 1, {
+			x: 120,
+			y: 60,
+			width: 150,
+			height: 70,
+			text: "FORM ADDED WRAPS INSIDE THE FORM BOX",
+			size: 10,
+			color: { r: 0.8, g: 0.1, b: 0.1 },
+			font: "Helvetica",
+			align: "center",
+			lineHeight: 1.2,
+			formName,
+		});
+		expect(await pageContentBytes(output, 1)).toEqual(before1);
+		expect(await pageContentBytes(output, 2)).toEqual(before2);
+		expect(await textOf(output, 1)).toContain("FORM ADDED");
+		expect(await textOf(output, 2)).toContain("FORM ADDED");
+		const form = await inspectFormObjects(output, 1, formName);
+		expect(form.objects.some((object) => object.label.includes("FORM ADDED"))).toBe(true);
+	});
+
+	it("replaces a whole string across several Tj shows and several simple fonts", async () => {
+		const doc = await PDFDocument.create();
+		const regular = await doc.embedFont(StandardFonts.Helvetica);
+		const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+		const page = doc.addPage([612, 792]);
+		const f1 = page.node.newFontDictionary("F1", regular.ref).toString().replace(/^\//, "");
+		const f2 = page.node.newFontDictionary("F2", bold.ref).toString().replace(/^\//, "");
+		const content = `BT /${f1} 18 Tf 60 700 Td (ALPHA ) Tj /${f2} 18 Tf (BETA) Tj ET\n`;
+		const stream = Uint8Array.from(content, (character) => character.charCodeAt(0));
+		page.node.addContentStream(doc.context.register(PDFRawStream.of(doc.context.obj({ Length: stream.length }), stream)));
+		const source = await doc.save();
+		const before = await inspectPageObjects(source, 1);
+		const object = before.objects.find((entry) => entry.kind === "text")!;
+		expect(object.fonts).toEqual(["Helvetica", "Helvetica-Bold"]);
+		expect(object.textRuns?.length).toBe(2);
+		const output = await editPageObjectText(source, 1, object.id, "GAM DELTA");
+		const after = await inspectPageObjects(output, 1);
+		const edited = after.objects.find((entry) => entry.kind === "text")!;
+		expect(edited.fonts).toEqual(["Helvetica", "Helvetica-Bold"]);
+		expect(edited.textRuns?.map((run) => run.font)).toEqual(["Helvetica", "Helvetica-Bold"]);
+		expect((await textOf(output, 1)).replace(/\s+/g, " ")).toContain("GAM DELTA");
+		const raw = await pageContentBytes(output, 1);
+		expect(raw.map((entry) => Array.from(entry).map((byte) => String.fromCharCode(byte)).join("")).join("")).toContain(`/${f2} 18 Tf`);
+	});
+
+	it("refuses an ambiguous run mapping and a Type0 font by name", async () => {
+		const doc = await PDFDocument.create();
+		const page = doc.addPage([300, 300]);
+		const noFont = "BT 40 200 Td (NO FONT) Tj ET\n";
+		let stream = Uint8Array.from(noFont, (character) => character.charCodeAt(0));
+		page.node.addContentStream(doc.context.register(PDFRawStream.of(doc.context.obj({ Length: stream.length }), stream)));
+		const ambiguous = await doc.save();
+		const ambiguousObject = (await inspectPageObjects(ambiguous, 1)).objects.find((entry) => entry.kind === "text")!;
+		await expect(editPageObjectText(ambiguous, 1, ambiguousObject.id, "NEW")).rejects.toThrow(/ambiguous/i);
+
+		const doc2 = await PDFDocument.create();
+		const page2 = doc2.addPage([300, 300]);
+		const type0 = doc2.context.register(
+			doc2.context.obj({ Type: "Font", Subtype: "Type0", BaseFont: "Fake", Encoding: "Identity-H" }),
+		);
+		const f0 = page2.node.newFontDictionary("F0", type0).toString().replace(/^\//, "");
+		const content = `BT /${f0} 18 Tf 40 200 Td <00010002> Tj ET\n`;
+		stream = Uint8Array.from(content, (character) => character.charCodeAt(0));
+		page2.node.addContentStream(doc2.context.register(PDFRawStream.of(doc2.context.obj({ Length: stream.length }), stream)));
+		const composite = await doc2.save();
+		const compositeObject = (await inspectPageObjects(composite, 1)).objects.find((entry) => entry.kind === "text")!;
+		await expect(editPageObjectText(composite, 1, compositeObject.id, "NEW")).rejects.toThrow(/Type0/);
+	});
+
 });

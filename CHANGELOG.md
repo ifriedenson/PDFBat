@@ -3,6 +3,30 @@
 All notable changes to PDFBat. Every entry is a released version; the detailed
 capability contract lives in [docs/plan.md](docs/plan.md).
 
+## 0.37.0
+
+Fourth page-object slice: wrapped text boxes, text inside forms, multi-run text replacement, redo and page-operation undo, and a phone-width tool strip.
+
+- **Add text in a box.** Drag a box, type a paragraph, choose left/centre/right alignment
+  and a 0.8-3 line height. Text wraps with standard-font widths and needs no embedded font;
+  a missing glyph is still refused by font name. Lines that need more height than the box
+  are refused with both heights.
+- **Add text inside a form.** With a form row open, the same tool writes a font resource and
+  `BT…ET` block into the form's stream only. Every page that paints the form shows it, and
+  every page content stream stays byte-identical.
+- **Multi-run and multi-font text.** **Edit text** replaces a whole string across several
+  `Tj`/`TJ` shows and simple fonts, splitting by old run length at word boundaries. Every
+  glyph must exist in its replacing font; ambiguous mappings, Type0/CMap, custom encodings,
+  unusable widths and missing glyphs are refused by name. The dialog lists each run's font.
+- **Redo and page undo.** Undo and redo keep 25 snapshots per saved path. Ctrl/Cmd+Z and
+  Ctrl/Cmd+Shift+Z work on an active PDF, and reorder, delete, rotate, insert and extract
+  record the page set before the change. Redaction stays outside the history and says so.
+- **Phone layout.** At 600 px and below the object tools become one scrollable row, so the
+  page stays fully visible at 390 px with the tools open.
+- **Spanish and proof.** Every new label, status and refusal has a Spanish key or pattern.
+  Tests cover three-line wrapping, line width, alignment placement, form text with identical
+  page streams, multi-run replacement and the disk redo stack.
+
 ## 0.36.0
 
 Third page-object slice: an oriented handle frame, Form XObject entry, adding standard-14 text, and undo that survives an Obsidian restart.

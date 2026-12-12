@@ -529,6 +529,8 @@ file menu.
 - **Redact text**
 - **Redact an area or picture**
 - **Edit page objects**
+- **Undo the last PDFBat edit**
+- **Redo the last PDFBat edit**
 - **Protect with a password**
 - **Edit page labels**
 - **Edit bookmarks**

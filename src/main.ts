@@ -221,7 +221,7 @@ import { CompressModal, CompressValues } from "./ui/CompressModal";
 import { RedactModal } from "./ui/RedactModal";
 import { AreaRedactModal } from "./ui/AreaRedactModal";
 import { ObjectEditModal } from "./ui/ObjectEditModal";
-import { loadStoredObjectHistory, storeObjectHistory } from "./pdf/object-history";
+import { loadStoredHistory, storeObjectHistory } from "./pdf/object-history";
 import { ReplacePagesModal } from "./ui/ReplacePagesModal";
 import { ProtectModal } from "./ui/ProtectModal";
 import { PageLabelsModal } from "./ui/PageLabelsModal";
@@ -324,6 +324,17 @@ export default class PdfBatPlugin extends Plugin {
 			this.showRibbonMenu(event),
 		);
 		this.setupStatusBar();
+		const documentRef = this.app.workspace.containerEl?.ownerDocument ?? document;
+		this.registerDomEvent(documentRef, "keydown", (event: KeyboardEvent) => {
+			if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+			if (event.key.toLowerCase() !== "z") return;
+			const target = event.target as HTMLElement | null;
+			if (target?.closest?.("input, textarea, [contenteditable='true'], .modal-container")) return;
+			const file = this.activePdf();
+			if (!file) return;
+			event.preventDefault();
+			void this.historyStep(event.shiftKey ? "redo" : "undo");
+		});
 
 		this.addCommand({
 			id: "pdfbat-merge",
@@ -661,6 +672,16 @@ export default class PdfBatPlugin extends Plugin {
 			id: "pdfbat-object-edit",
 			name: translate("Edit page objects"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.editPageObjects(file)),
+		});
+		this.addCommand({
+			id: "pdfbat-undo-edit",
+			name: translate("Undo the last PDFBat edit"),
+			callback: () => void this.historyStep("undo"),
+		});
+		this.addCommand({
+			id: "pdfbat-redo-edit",
+			name: translate("Redo the last PDFBat edit"),
+			callback: () => void this.historyStep("redo"),
 		});
 		this.addCommand({
 			id: "pdfbat-protect",
@@ -1063,6 +1084,7 @@ export default class PdfBatPlugin extends Plugin {
 							describePageLabel(result.pages),
 							output,
 						);
+						await this.recordPageOperation(saved, bytes);
 						new Notice(`PDFBat: created ${saved.name}`);
 						await this.open(saved);
 					} catch (error) {
@@ -1099,6 +1121,7 @@ export default class PdfBatPlugin extends Plugin {
 							"reordered",
 							output,
 						);
+						await this.recordPageOperation(saved, bytes);
 						new Notice(`PDFBat: created ${saved.name}`);
 						await this.open(saved);
 					} catch (error) {
@@ -1133,6 +1156,7 @@ export default class PdfBatPlugin extends Plugin {
 							`${describePageLabel(result.pages)} rotated ${angle}`,
 							output,
 						);
+						await this.recordPageOperation(saved, bytes);
 						new Notice(`PDFBat: created ${saved.name}`);
 						await this.open(saved);
 					} catch (error) {
@@ -1169,6 +1193,7 @@ export default class PdfBatPlugin extends Plugin {
 							`${describePageLabel(result.pages)} removed`,
 							output,
 						);
+						await this.recordPageOperation(saved, bytes);
 						new Notice(`PDFBat: created ${saved.name}`);
 						await this.open(saved);
 					} catch (error) {
@@ -1823,6 +1848,7 @@ export default class PdfBatPlugin extends Plugin {
 									`inserted ${describePageLabel(result.pages)} from ${source.basename}`,
 									output,
 								);
+								await this.recordPageOperation(saved, targetBytes);
 								new Notice(`PDFBat: created ${saved.name}`);
 								await this.open(saved);
 							} catch (error) {
@@ -4436,21 +4462,69 @@ export default class PdfBatPlugin extends Plugin {
 		try {
 			const bytes = await this.bytes(file);
 			const pageCount = await countPages(bytes);
-			const history = await loadStoredObjectHistory(this.app.vault.adapter, this.manifest.dir ?? "", file.path);
+			const history = await loadStoredHistory(this.app.vault.adapter, this.manifest.dir ?? "", file.path);
 			new ObjectEditModal(this.app, {
 				fileName: file.name,
 				pageCount,
 				bytes,
 				historyKey: file.path,
-				initialHistory: history,
-				onSubmit: (output, nextHistory) => void this.runObjectEdit(file, output, nextHistory),
+				initialHistory: history.undo,
+				initialRedo: history.redo,
+				onSubmit: (output, nextHistory, nextRedo) => void this.runObjectEdit(file, output, nextHistory, nextRedo),
 			}).open();
 		} catch (error) {
 			this.fail(error);
 		}
 	}
 
-	private async runObjectEdit(file: TFile, bytes: Uint8Array, history: Uint8Array[]): Promise<void> {
+	/** Record the page set before a page operation so undo can restore it. */
+	private async recordPageOperation(saved: TFile, before: Uint8Array): Promise<void> {
+		try {
+			const stored = await loadStoredHistory(this.app.vault.adapter, this.manifest.dir ?? "", saved.path);
+			const undo = [...stored.undo, before].slice(-25);
+			await storeObjectHistory(this.app.vault.adapter, this.manifest.dir ?? "", saved.path, undo, []);
+		} catch {
+			// The page operation itself still succeeded when history cannot be written.
+		}
+	}
+
+	/** Undo or redo one snapshot for the active PDF; redaction never enters this history. */
+	private async historyStep(direction: "undo" | "redo"): Promise<void> {
+		const file = this.activePdf();
+		if (!file) return;
+		try {
+			const stored = await loadStoredHistory(this.app.vault.adapter, this.manifest.dir ?? "", file.path);
+			const source = direction === "undo" ? stored.undo : stored.redo;
+			const target = source.at(-1);
+			if (!target) {
+				new Notice(
+					translate(
+						direction === "undo"
+							? "PDFBat: nothing to undo for this PDF. Redaction is not in the history."
+							: "PDFBat: nothing to redo for this PDF. Redaction is not in the history.",
+					),
+					8000,
+				);
+				return;
+			}
+			const current = await this.bytes(file);
+			const undo = direction === "undo" ? stored.undo.slice(0, -1) : [...stored.undo, current].slice(-25);
+			const redo = direction === "undo" ? [...stored.redo, current].slice(-25) : stored.redo.slice(0, -1);
+			await this.app.vault.modifyBinary(file, toArrayBuffer(target));
+			await storeObjectHistory(this.app.vault.adapter, this.manifest.dir ?? "", file.path, undo, redo);
+			new Notice(translate(direction === "undo" ? "PDFBat: undid the last change." : "PDFBat: redid the last change."));
+			await this.app.workspace.getLeaf(false).openFile(file);
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async runObjectEdit(
+		file: TFile,
+		bytes: Uint8Array,
+		history: Uint8Array[],
+		redo: Uint8Array[] = [],
+	): Promise<void> {
 		try {
 			const saved = await this.saveNextTo(
 				this.folderOf(file),
@@ -4459,7 +4533,7 @@ export default class PdfBatPlugin extends Plugin {
 				bytes,
 			);
 			try {
-				await storeObjectHistory(this.app.vault.adapter, this.manifest.dir ?? "", saved.path, history);
+				await storeObjectHistory(this.app.vault.adapter, this.manifest.dir ?? "", saved.path, history, redo);
 			} catch {
 				// The saved PDF is still valid when the history folder cannot be written.
 			}

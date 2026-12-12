@@ -915,6 +915,51 @@
 .pdfbat-object-tools .pdfbat-button {
 	margin: 0;
 }
+.pdfbat-add-text-area {
+	width: 100%;
+	min-height: 84px;
+	resize: vertical;
+	box-sizing: border-box;
+}
+.pdfbat-object-runs ul {
+	margin: 4px 0 0;
+	padding-left: 18px;
+}
+
+/* Phone width: keep the tool strip on one scrollable row so the page stays visible. */
+@media (max-width: 600px) {
+	.pdfbat-object-tools {
+		flex: 0 0 auto;
+		flex-wrap: nowrap;
+		overflow-x: auto;
+		overflow-y: hidden;
+		padding-bottom: 4px;
+		-webkit-overflow-scrolling: touch;
+	}
+	.pdfbat-object-tools .pdfbat-button {
+		flex: 0 0 auto;
+		white-space: nowrap;
+	}
+	.pdfbat-object-list {
+		max-height: 60px;
+	}
+	.pdfbat-object-modal .pdfbat-history-note {
+		display: none;
+	}
+	.pdfbat-object-modal .pdfbat-ink-nav,
+	.pdfbat-object-modal .pdfbat-footer {
+		flex-wrap: nowrap;
+		justify-content: flex-start;
+		overflow-x: auto;
+		overflow-y: hidden;
+		-webkit-overflow-scrolling: touch;
+	}
+	.pdfbat-object-modal .pdfbat-footer .pdfbat-button,
+	.pdfbat-object-modal .pdfbat-ink-nav .pdfbat-button {
+		flex: 0 0 auto;
+		white-space: nowrap;
+	}
+}
 .pdfbat-object-breadcrumb {
 	display: flex;
 	align-items: center;

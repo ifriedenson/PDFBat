@@ -360,6 +360,46 @@ export const SPANISH: Record<string, string> = {
 	"The text size must be between 4 and 144 points. Nothing was written.": "El tamaño del texto debe estar entre 4 y 144 puntos. No se escribió nada.",
 	"The text colour is not valid. Nothing was written.": "El color del texto no es válido. No se escribió nada.",
 	"This font is not one of the standard 14 fonts. Nothing was written.": "Esta fuente no es una de las 14 fuentes estándar. No se escribió nada.",
+	"Drag a box on the page where the new text should wrap.": "Arrastra un recuadro en la página donde debe ajustarse el texto nuevo.",
+	"Text wraps inside the box. Choose the alignment, line height and a standard 14 font. PDFBat does not embed a font.":
+		"El texto se ajusta dentro del recuadro. Elige la alineación, la altura de línea y una de las 14 fuentes estándar. PDFBat no incrusta ninguna fuente.",
+	"Alignment": "Alineación",
+	"Left": "Izquierda",
+	"Centre": "Centro",
+	"Right": "Derecha",
+	"Line height": "Altura de línea",
+	"Redo": "Rehacer",
+	"Undo the last PDFBat edit": "Deshacer la última edición de PDFBat",
+	"PDFBat: nothing to undo for this PDF. Redaction is not in the history.": "PDFBat: no hay nada que deshacer en este PDF. La censura no está en el historial.",
+	"PDFBat: nothing to redo for this PDF. Redaction is not in the history.": "PDFBat: no hay nada que rehacer en este PDF. La censura no está en el historial.",
+	"PDFBat: undid the last change.": "PDFBat: se deshizo el último cambio.",
+	"PDFBat: redid the last change.": "PDFBat: se rehizo el último cambio.",
+	"Redo the last PDFBat edit": "Rehacer la última edición de PDFBat",
+	"Redo the last object edit": "Rehacer la última edición de objeto",
+	"There is no object edit to redo.": "No hay ninguna edición de objeto que rehacer.",
+	"Redid the last object edit.": "Se rehizo la última edición de objeto.",
+	"Undid the last object edit. Press Ctrl/Cmd+Shift+Z to redo.": "Se deshizo la última edición de objeto. Pulsa Ctrl/Cmd+Mayús+Z para rehacer.",
+	"The whole string is replaced. Each show run keeps the font that replaces its own placement, and position, size and spacing stay as they are.":
+		"Se reemplaza toda la cadena. Cada tirada de dibujo conserva la fuente que reemplaza su propia posición, y la posición, el tamaño y el espaciado se mantienen tal como están.",
+	"Runs and fonts:": "Tiradas y fuentes:",
+	"Undo and redo cover object and page edits only. Redaction is not in this history.":
+		"Deshacer y rehacer cubren solo ediciones de objetos y páginas. La censura no está en este historial.",
+	"Type some text before replacing the object. Nothing was written.": "Escribe algún texto antes de reemplazar el objeto. No se escribió nada.",
+	"The new text is wider than the object's box plus 10%. PDFBat does not reflow, so nothing was written.":
+		"El texto nuevo es más ancho que el cuadro del objeto más el 10 %. PDFBat no redistribuye, así que no se escribió nada.",
+	"The new text has a line break. PDFBat does not reflow text, so nothing was written.":
+		"El texto nuevo tiene un salto de línea. PDFBat no redistribuye el texto, así que no se escribió nada.",
+	"This text uses a composite Type0/CMap font. PDFBat cannot map a new string through it, so nothing was written.":
+		"Este texto usa una fuente compuesta Type0/CMap. PDFBat no puede asignar una cadena nueva mediante ella, así que no se escribió nada.",
+	"This text object does not set a font before every show operation. The run mapping is ambiguous, so nothing was written.":
+		"Este objeto de texto no establece una fuente antes de cada operación de dibujo. La asignación de tiradas es ambigua, así que no se escribió nada.",
+	"This text object has no show operation that PDFBat can replace. Nothing was written.":
+		"Este objeto de texto no tiene ninguna operación de dibujo que PDFBat pueda reemplazar. No se escribió nada.",
+	"The text box size is not valid. Nothing was written.": "El tamaño del recuadro de texto no es válido. No se escribió nada.",
+	"The text alignment is not valid. Nothing was written.": "La alineación del texto no es válida. No se escribió nada.",
+	"The line height must be between 0.8 and 3. Nothing was written.": "La altura de línea debe estar entre 0,8 y 3. No se escribió nada.",
+	"The new text has a control character. Nothing was written.": "El texto nuevo tiene un carácter de control. No se escribió nada.",
+	"This form has a singular matrix. PDFBat cannot place text inside it safely.": "Este formulario tiene una matriz singular. PDFBat no puede colocar texto dentro de forma segura.",
 };
 
 export const REQUIRED_ENGLISH: string[] = Object.keys(SPANISH);
@@ -585,6 +625,18 @@ const PATTERNS: Array<[RegExp, (match: RegExpMatchArray) => string]> = [
 	[
 		/^Page (\d+) does not exist; this PDF has (\d+) pages\.$/,
 		(m) => `La página ${m[1]} no existe; este PDF tiene ${m[2]} páginas.`,
+	],
+	[
+		/^The text needs (.+) pt of height but the box is (.+) pt\. Make the box taller or the text shorter; nothing was written\.$/,
+		(m) => `El texto necesita ${m[1]} pt de alto pero el recuadro mide ${m[2]} pt. Haz el recuadro más alto o el texto más corto; no se escribió nada.`,
+	],
+	[
+		/^This text object uses font \/(.+), which is not in this content's resources\. PDFBat cannot edit it, so nothing was written\.$/,
+		(m) => `Este objeto de texto usa la fuente /${m[1]}, que no está en los recursos de este contenido. PDFBat no puede editarlo, así que no se escribió nada.`,
+	],
+	[
+		/^The glyph for "(.+)" is missing from font (.+)\. Nothing was written\.$/,
+		(m) => `Falta el glifo de «${m[1]}» en la fuente ${m[2]}. No se escribió nada.`,
 	],
 ];
 

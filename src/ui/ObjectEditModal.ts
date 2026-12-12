@@ -25,8 +25,9 @@ export interface ObjectEditModalOptions {
 	bytes: Uint8Array;
 	historyKey: string;
 	initialHistory?: Uint8Array[];
+	initialRedo?: Uint8Array[];
 	initialPage?: number;
-	onSubmit: (bytes: Uint8Array, history: Uint8Array[]) => void;
+	onSubmit: (bytes: Uint8Array, history: Uint8Array[], redo: Uint8Array[]) => void;
 }
 
 interface ObjectClipboard {
@@ -88,6 +89,8 @@ export class ObjectEditModal extends Modal {
 	private formName: string | null = null;
 	private addTextMode = false;
 	private undoStack: Uint8Array[] = [];
+	private redoStack: Uint8Array[] = [];
+	private addTextDrag: { start: { x: number; y: number }; current: { x: number; y: number } } | null = null;
 	private renderToken = 0;
 	private pageEl!: HTMLCanvasElement;
 	private overlayEl!: HTMLCanvasElement;
@@ -114,6 +117,7 @@ export class ObjectEditModal extends Modal {
 		this.bytes = options.bytes;
 		this.original = options.bytes;
 		this.undoStack = options.initialHistory ?? getObjectHistory(options.historyKey);
+		this.redoStack = options.initialRedo ?? [];
 		this.page = Math.min(Math.max(1, options.initialPage ?? 1), Math.max(1, options.pageCount));
 	}
 
@@ -130,6 +134,10 @@ export class ObjectEditModal extends Modal {
 			text: `${this.options.fileName}: ${translate("Drag the object or its handles. Only that object's operators change; the original file is never changed.")}`,
 			cls: "pdfbat-description",
 		});
+		body.createEl("p", {
+			text: translate("Undo and redo cover object and page edits only. Redaction is not in this history."),
+			cls: "pdfbat-note pdfbat-history-note",
+		});
 
 		this.breadcrumbEl = body.createDiv({ cls: "pdfbat-object-breadcrumb" });
 		this.breadcrumbEl.hidden = true;
@@ -142,7 +150,7 @@ export class ObjectEditModal extends Modal {
 		addText.type = "button";
 		addText.onclick = () => {
 			this.addTextMode = !this.addTextMode;
-			this.statusEl.setText(translate(this.addTextMode ? "Click the page where the new text starts." : "Add text cancelled."));
+			this.statusEl.setText(translate(this.addTextMode ? "Drag a box on the page where the new text should wrap." : "Add text cancelled."));
 		};
 		const editText = this.toolsEl.createEl("button", { text: translate("Edit text"), cls: "pdfbat-button" });
 		editText.type = "button";
@@ -206,6 +214,12 @@ export class ObjectEditModal extends Modal {
 			attr: { type: "button", "aria-label": translate("Undo the last object edit") },
 		});
 		undo.onclick = () => void this.undo();
+		const redo = footer.createEl("button", {
+			text: translate("Redo"),
+			cls: "pdfbat-button",
+			attr: { type: "button", "aria-label": translate("Redo the last object edit") },
+		});
+		redo.onclick = () => void this.redo();
 		const remove = footer.createEl("button", {
 			text: translate("Delete object"),
 			cls: "pdfbat-button",
@@ -275,7 +289,7 @@ export class ObjectEditModal extends Modal {
 			const narrow = (activeDocument.documentElement.clientWidth || 900) < 500;
 			const availableWidth = Math.max(narrow ? 150 : 260, Math.min(680, (window.innerWidth || 900) - (narrow ? 80 : 120)));
 			const availableHeight = narrow
-				? 220
+				? 160
 				: Math.max(200, Math.min(270, (activeDocument.documentElement.clientHeight || 800) - 530));
 			const scale = Math.max(0.2, Math.min(2, availableWidth / base.width, availableHeight / base.height));
 			const display = page.getViewport({ scale });
@@ -485,6 +499,18 @@ export class ObjectEditModal extends Modal {
 			context.stroke();
 			context.restore();
 		}
+		if (this.addTextDrag) {
+			const start = this.viewport.convertToViewportPoint(this.addTextDrag.start.x, this.addTextDrag.start.y);
+			const end = this.viewport.convertToViewportPoint(this.addTextDrag.current.x, this.addTextDrag.current.y);
+			context.save();
+			context.strokeStyle = "#1c64d8";
+			context.fillStyle = "rgba(64, 120, 220, 0.12)";
+			context.lineWidth = 2;
+			context.setLineDash([6, 4]);
+			context.fillRect(start[0], start[1], end[0] - start[0], end[1] - start[1]);
+			context.strokeRect(start[0], start[1], end[0] - start[0], end[1] - start[1]);
+			context.restore();
+		}
 		const selected = this.selected();
 		if (!selected) return;
 		let corners = selected.corners ?? [];
@@ -603,8 +629,12 @@ export class ObjectEditModal extends Modal {
 		if (!point || !screen) return;
 		if (this.addTextMode) {
 			event.preventDefault();
-			this.addTextMode = false;
-			this.openAddText(point);
+			this.addTextDrag = { start: point, current: point };
+			try {
+				this.overlayEl.setPointerCapture(event.pointerId);
+			} catch {
+				// Drag still works without capture.
+			}
 			return;
 		}
 		const current = this.selected();
@@ -671,6 +701,14 @@ export class ObjectEditModal extends Modal {
 	}
 
 	private pointerMove(event: PointerEvent): void {
+		if (this.addTextDrag) {
+			const point = this.pointFrom(event);
+			if (!point) return;
+			event.preventDefault();
+			this.addTextDrag.current = point;
+			this.redraw();
+			return;
+		}
 		if (!this.drag) return;
 		const point = this.pointFrom(event);
 		if (!point) return;
@@ -692,6 +730,24 @@ export class ObjectEditModal extends Modal {
 	}
 
 	private async pointerUp(event: PointerEvent): Promise<void> {
+		if (this.addTextDrag) {
+			event.preventDefault();
+			const drag = this.addTextDrag;
+			this.addTextDrag = null;
+			this.addTextMode = false;
+			const x = Math.min(drag.start.x, drag.current.x);
+			const y = Math.min(drag.start.y, drag.current.y);
+			const width = Math.abs(drag.current.x - drag.start.x);
+			const height = Math.abs(drag.current.y - drag.start.y);
+			this.openAddText({
+				x: width >= 8 ? x : drag.start.x,
+				y: height >= 8 ? y : drag.start.y - 90,
+				width: width >= 8 ? width : 240,
+				height: height >= 8 ? height : 90,
+			});
+			this.redraw();
+			return;
+		}
 		if (!this.drag) return;
 		event.preventDefault();
 		const drag = this.drag;
@@ -783,7 +839,7 @@ export class ObjectEditModal extends Modal {
 			f: matrix.f,
 		};
 		try {
-			this.undoStack.push(this.bytes);
+			this.beginEdit();
 			this.bytes = await transformPageObject(this.bytes, this.page, object.id, transform, pivot, this.formName ?? undefined);
 			await this.load();
 			this.reselectNearest(object.label, reselect);
@@ -830,7 +886,7 @@ export class ObjectEditModal extends Modal {
 			return;
 		}
 		try {
-			this.undoStack.push(this.bytes);
+			this.beginEdit();
 			this.bytes = await reorderPageObject(this.bytes, this.page, object.id, direction, this.formName ?? undefined);
 			await this.load();
 			this.reselectNearest(object.label, object.box);
@@ -847,24 +903,30 @@ export class ObjectEditModal extends Modal {
 			this.statusEl.setText(translate("Select a text object first."));
 			return;
 		}
-		new TextObjectModal(this.app, object.label, (value) => void this.replaceText(object.id, object.label, object.box, value)).open();
+		new TextObjectModal(this.app, object.label, object.textRuns ?? [], (value) => void this.replaceText(object.id, object.label, object.box, value)).open();
 	}
 
-	private openAddText(point: { x: number; y: number }): void {
-		if (this.formName) {
-			this.statusEl.setText(translate("Return to the page before adding new text. This slice adds text to page content, not inside a form."));
-			return;
-		}
-		new AddTextModal(this.app, (options) => void this.addText(point, options)).open();
+	private openAddText(box: { x: number; y: number; width: number; height: number }): void {
+		new AddTextModal(this.app, box, (options) => void this.addText(box, options)).open();
 	}
 
-	private async addText(point: { x: number; y: number }, options: Omit<AddTextOptions, "x" | "y">): Promise<void> {
+	private async addText(
+		box: { x: number; y: number; width: number; height: number },
+		options: Omit<AddTextOptions, "x" | "y" | "width" | "height" | "formName">,
+	): Promise<void> {
 		try {
-			this.undoStack.push(this.bytes);
-			this.bytes = await addPageText(this.bytes, this.page, { ...options, x: point.x, y: point.y });
+			this.beginEdit();
+			this.bytes = await addPageText(this.bytes, this.page, {
+				...options,
+				x: box.x,
+				y: box.y,
+				width: box.width,
+				height: box.height,
+				formName: this.formName ?? undefined,
+			});
 			await this.load();
-			this.reselectNearest(options.text, point);
-			this.statusEl.setText(`${translate("Added text")} "${options.text}".`);
+			this.reselectNearest(options.text.split("\n")[0] ?? options.text, { x: box.x, y: box.y });
+			this.statusEl.setText(`${translate("Added text")} "${options.text.split("\n")[0]}".`);
 		} catch (error) {
 			this.undoStack.pop();
 			this.statusEl.setText(translate(error instanceof Error ? error.message : String(error)));
@@ -873,7 +935,7 @@ export class ObjectEditModal extends Modal {
 
 	private async replaceText(id: string, label: string, box: PageObjectInfo["box"], value: string): Promise<void> {
 		try {
-			this.undoStack.push(this.bytes);
+			this.beginEdit();
 			this.bytes = await editPageObjectText(this.bytes, this.page, id, value, this.formName ?? undefined);
 			await this.load();
 			this.reselectNearest(label, box);
@@ -891,12 +953,12 @@ export class ObjectEditModal extends Modal {
 	}
 
 	private async keyDown(event: KeyboardEvent): Promise<void> {
-		if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "z") {
+		if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "z") {
 			const target = event.target as HTMLElement | null;
 			if (target?.closest("input, textarea")) return;
 			event.preventDefault();
 			event.stopPropagation();
-			await this.undo();
+			await (event.shiftKey ? this.redo() : this.undo());
 			return;
 		}
 		const object = this.selected();
@@ -921,7 +983,7 @@ export class ObjectEditModal extends Modal {
 			return;
 		}
 		try {
-			this.undoStack.push(this.bytes);
+			this.beginEdit();
 			this.bytes = await movePageObject(this.bytes, this.page, object.id, dx, dy, this.formName ?? undefined);
 			await this.load();
 			const expectedX = object.box.x + dx;
@@ -954,7 +1016,7 @@ export class ObjectEditModal extends Modal {
 			return;
 		}
 		try {
-			this.undoStack.push(this.bytes);
+			this.beginEdit();
 			this.bytes = await deletePageObject(this.bytes, this.page, object.id, this.formName ?? undefined);
 			this.selectedId = null;
 			await this.load();
@@ -999,7 +1061,7 @@ export class ObjectEditModal extends Modal {
 			return;
 		}
 		try {
-			this.undoStack.push(this.bytes);
+			this.beginEdit();
 			const result = await copyPageObjectAdapted(
 				clipboard.bytes,
 				clipboard.page,
@@ -1023,16 +1085,35 @@ export class ObjectEditModal extends Modal {
 		}
 	}
 
+	private beginEdit(): void {
+		this.undoStack.push(this.bytes);
+		this.redoStack = [];
+	}
+
 	private async undo(): Promise<void> {
 		const previous = this.undoStack.pop();
 		if (!previous) {
 			this.statusEl.setText(translate("There is no object edit to undo."));
 			return;
 		}
+		this.redoStack.push(this.bytes);
 		this.bytes = previous;
 		this.selectedId = null;
 		await this.load();
-		this.statusEl.setText(translate("Undid the last object edit."));
+		this.statusEl.setText(translate("Undid the last object edit. Press Ctrl/Cmd+Shift+Z to redo."));
+	}
+
+	private async redo(): Promise<void> {
+		const next = this.redoStack.pop();
+		if (!next) {
+			this.statusEl.setText(translate("There is no object edit to redo."));
+			return;
+		}
+		this.undoStack.push(this.bytes);
+		this.bytes = next;
+		this.selectedId = null;
+		await this.load();
+		this.statusEl.setText(translate("Redid the last object edit."));
 	}
 
 	private updateSaveState(): void {
@@ -1044,7 +1125,7 @@ export class ObjectEditModal extends Modal {
 			this.statusEl.setText(translate("PDFBat: no object edit to save."));
 			return;
 		}
-		this.options.onSubmit(this.bytes, [...this.undoStack]);
+		this.options.onSubmit(this.bytes, [...this.undoStack], [...this.redoStack]);
 		this.close();
 	}
 
@@ -1060,7 +1141,15 @@ export class ObjectEditModal extends Modal {
 class AddTextModal extends Modal {
 	constructor(
 		app: App,
-		private readonly apply: (options: { text: string; size: number; color: { r: number; g: number; b: number }; font: AddTextFont }) => void,
+		private readonly box: { x: number; y: number; width: number; height: number },
+		private readonly apply: (options: {
+			text: string;
+			size: number;
+			color: { r: number; g: number; b: number };
+			font: AddTextFont;
+			align: "left" | "center" | "right";
+			lineHeight: number;
+		}) => void,
 	) {
 		super(app);
 	}
@@ -1068,8 +1157,15 @@ class AddTextModal extends Modal {
 	override onOpen(): void {
 		this.titleEl.setText(translate("Add text"));
 		const body = this.contentEl.createDiv({ cls: "pdfbat-body" });
-		body.createEl("p", { text: translate("One line of text in a standard 14 font. PDFBat does not embed a font."), cls: "pdfbat-note" });
-		const text = body.createEl("input", { cls: "pdfbat-input", type: "text", attr: { "aria-label": translate("Text to add") } });
+		body.createEl("p", {
+			text: translate("Text wraps inside the box. Choose the alignment, line height and a standard 14 font. PDFBat does not embed a font."),
+			cls: "pdfbat-note",
+		});
+		body.createEl("p", { text: `${Math.round(this.box.width)} × ${Math.round(this.box.height)} pt`, cls: "pdfbat-note" });
+		const text = body.createEl("textarea", {
+			cls: "pdfbat-input pdfbat-add-text-area",
+			attr: { "aria-label": translate("Text to add"), rows: "4" },
+		});
 		const sizeRow = body.createEl("label", { cls: "pdfbat-add-text-row" });
 		sizeRow.createSpan({ text: translate("Text size") });
 		const size = sizeRow.createEl("input", { cls: "pdfbat-input", type: "number", attr: { "aria-label": translate("Text size"), min: "4", max: "144", step: "1" } });
@@ -1084,6 +1180,16 @@ class AddTextModal extends Modal {
 		for (const name of ["Helvetica", "Helvetica-Bold", "Times-Roman", "Times-Bold", "Courier", "Courier-Bold"] as AddTextFont[]) {
 			font.createEl("option", { text: name, value: name });
 		}
+		const alignRow = body.createEl("label", { cls: "pdfbat-add-text-row" });
+		alignRow.createSpan({ text: translate("Alignment") });
+		const align = alignRow.createEl("select", { cls: "pdfbat-input", attr: { "aria-label": translate("Alignment") } });
+		for (const [value, label] of [["left", "Left"], ["center", "Centre"], ["right", "Right"]] as const) {
+			align.createEl("option", { text: translate(label), value });
+		}
+		const lineRow = body.createEl("label", { cls: "pdfbat-add-text-row" });
+		lineRow.createSpan({ text: translate("Line height") });
+		const lineHeight = lineRow.createEl("input", { cls: "pdfbat-input", type: "number", attr: { "aria-label": translate("Line height"), min: "0.8", max: "3", step: "0.1" } });
+		lineHeight.value = "1.2";
 		const footer = this.contentEl.createDiv({ cls: "pdfbat-actions" });
 		const cancel = footer.createEl("button", { text: translate("Cancel"), cls: "pdfbat-button", attr: { type: "button" } });
 		cancel.onclick = () => this.close();
@@ -1097,14 +1203,17 @@ class AddTextModal extends Modal {
 				size: Number(size.value) || 18,
 				color: { r: Number.parseInt(rgb.slice(0, 2), 16) / 255, g: Number.parseInt(rgb.slice(2, 4), 16) / 255, b: Number.parseInt(rgb.slice(4, 6), 16) / 255 },
 				font: font.value as AddTextFont,
+				align: align.value as "left" | "center" | "right",
+				lineHeight: Number(lineHeight.value) || 1.2,
 			});
 			this.close();
 		};
 		text.onkeydown = (event) => {
-			if (event.key === "Enter") {
+			if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
 				event.preventDefault();
 				apply.click();
 			}
+			if (event.key === "Escape") event.stopPropagation();
 		};
 		text.focus();
 	}
@@ -1114,6 +1223,7 @@ class TextObjectModal extends Modal {
 	constructor(
 		app: App,
 		private readonly current: string,
+		private readonly runs: Array<{ font: string; text: string }>,
 		private readonly apply: (value: string) => void,
 	) {
 		super(app);
@@ -1122,7 +1232,16 @@ class TextObjectModal extends Modal {
 	override onOpen(): void {
 		this.titleEl.setText(translate("Edit text"));
 		const body = this.contentEl.createDiv({ cls: "pdfbat-body" });
-		body.createEl("p", { text: translate("Only the string changes. Position, size, spacing and the existing font stay as they are."), cls: "pdfbat-note" });
+		body.createEl("p", {
+			text: translate("The whole string is replaced. Each show run keeps the font that replaces its own placement, and position, size and spacing stay as they are."),
+			cls: "pdfbat-note",
+		});
+		if (this.runs.length > 0) {
+			const fonts = body.createDiv({ cls: "pdfbat-object-runs" });
+			fonts.createEl("p", { text: translate("Runs and fonts:"), cls: "pdfbat-description" });
+			const list = fonts.createEl("ul", { cls: "pdfbat-note" });
+			for (const run of this.runs) list.createEl("li", { text: `${run.font}: "${run.text}"` });
+		}
 		const input = body.createEl("input", { cls: "pdfbat-input", type: "text", attr: { "aria-label": translate("New text") } });
 		input.value = this.current;
 		input.onkeydown = (event) => {
