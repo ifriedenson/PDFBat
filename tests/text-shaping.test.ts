@@ -111,6 +111,34 @@ describe("shaped text", () => {
 		expect(ink(await render(output))).toBeGreaterThan(100);
 	});
 
+	it("writes Hebrew in visual order and keeps the logical copy", async () => {
+		const source = await blank();
+		const output = await addPageText(source, 1, {
+			x: 30, y: 180, width: 400, height: 100, text: "שלום", size: 36,
+			color: { r: 0, g: 0, b: 0 }, font: "hebrew",
+			fonts: [{ name: "hebrew", label: "Noto Sans Hebrew", data: font("NotoSansHebrew-Subset.ttf") }],
+		});
+		const contentText = await content(output);
+		expect(contentText.match(/<[0-9a-f]{4}> Tj/g)?.length).toBe(4);
+		const object = (await inspectPageObjects(output, 1)).objects.find((entry) => entry.kind === "text")!;
+		expect(await copyPageObjectText(output, 1, object.id)).toBe("שלום");
+		expect(ink(await render(output))).toBeGreaterThan(100);
+	});
+
+	it("reorders Bengali matras and keeps the logical copy", async () => {
+		const source = await blank();
+		const output = await addPageText(source, 1, {
+			x: 30, y: 180, width: 400, height: 100, text: "বাংলা", size: 36,
+			color: { r: 0, g: 0, b: 0 }, font: "bengali",
+			fonts: [{ name: "bengali", label: "Noto Sans Bengali", data: font("NotoSansBengali-Subset.ttf") }],
+		});
+		const contentText = await content(output);
+		expect(contentText.match(/<[0-9a-f]{4}> Tj/g)?.length).toBe(5);
+		const object = (await inspectPageObjects(output, 1)).objects.find((entry) => entry.kind === "text")!;
+		expect(await copyPageObjectText(output, 1, object.id)).toBe("বাংলা");
+		expect(ink(await render(output))).toBeGreaterThan(100);
+	});
+
 	it("applies Thai mark offsets instead of dropping GPOS", async () => {
 		const source = await blank();
 		const output = await addPageText(source, 1, {
