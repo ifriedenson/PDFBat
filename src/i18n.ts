@@ -107,6 +107,55 @@ export const SPANISH: Record<string, string> = {
 	"Keep": "Mantener",
 
 	"Redact an area or picture": "Censurar un área o una imagen",
+	"Edit page objects": "Editar objetos de la página",
+	"Select, move, delete or copy text, images and paths": "Seleccionar, mover, eliminar o copiar texto, imágenes y trazados",
+	"Select a text run, image or path, then move, delete, copy or paste it.":
+		"Seleccione texto, una imagen o un trazado y muévalo, elimínelo, cópielo o péguelo.",
+	"Select a text run, image or path. Move it, delete it, or copy and paste it on another page. Only that object's operators change; the original is never changed.":
+		"Seleccione un fragmento de texto, una imagen o un trazado. Muévalo, elimínelo, o cópielo y péguelo en otra página. Solo cambian los operadores de ese objeto; el archivo original nunca cambia.",
+	"Select a text run, image or path. Drag it or use the arrow keys to move it. Delete it, or copy it and paste it on another page of this file or another open PDF. Only that object's operators change; the original file is never changed.":
+		"Seleccione un fragmento de texto, una imagen o un trazado. Arrástrelo o use las teclas de flecha para moverlo. Elimínelo, o cópielo y péguelo en otra página de este archivo o de otro PDF abierto. Solo cambian los operadores de ese objeto; el archivo original nunca cambia.",
+	"Page object overlay": "Superposición de objetos de la página",
+	"Objects on this page": "Objetos de esta página",
+	"Undo the last object edit": "Deshacer la última edición de objeto",
+	"Delete object": "Eliminar objeto",
+	"Delete the selected object": "Eliminar el objeto seleccionado",
+	"Copy object": "Copiar objeto",
+	"Copy the selected object": "Copiar el objeto seleccionado",
+	"Paste here": "Pegar aquí",
+	"Paste the copied object on this page": "Pegar el objeto copiado en esta página",
+	"Save a new copy": "Guardar una copia nueva",
+	"This page has no text, image or path objects in its content stream.":
+		"Esta página no tiene objetos de texto, imagen o trazado en su flujo de contenido.",
+	"Select an object. This page has a transparency group, so copy is refused and move or delete stays on this page.":
+		"Seleccione un objeto. Esta página tiene un grupo de transparencia, así que se rechaza copiar y mover o eliminar se queda en esta página.",
+	"Select an object on the page or in the list. Arrow keys move it by 1 pt; hold Shift for 10 pt.":
+		"Seleccione un objeto en la página o en la lista. Las flechas lo mueven 1 pt; mantenga Mayús para 10 pt.",
+	"No objects are listed for this page.": "No hay objetos listados para esta página.",
+	"Select an object first.": "Seleccione un objeto primero.",
+	"Copy an object first, then paste it here.": "Copie un objeto primero y luego péguelo aquí.",
+	"There is no object edit to undo.": "No hay ninguna edición de objeto que deshacer.",
+	"Undid the last object edit.": "Se deshizo la última edición de objeto.",
+	"PDFBat: no object edit to save.": "PDFBat: no hay ninguna edición de objeto que guardar.",
+	"PDFBat: saved object edits in": "PDFBat: ediciones de objeto guardadas en",
+	"object on page": "objeto en la página",
+	"page": "página",
+	"ready to move, delete or copy.": "listo para mover, eliminar o copiar.",
+	"Moved": "Movido",
+	"Deleted": "Eliminado",
+	"Copied": "Copiado",
+	"Pasted": "Pegado",
+	"Paste here, or open another PDF's object view and paste it there.":
+		"Pegue aquí, o abra la vista de objetos de otro PDF y pegue allí.",
+	"on this page": "en esta página",
+	"Text object": "Objeto de texto",
+	"This object is inside a clipping path. This slice cannot split a clip, so PDFBat will not move or delete it.":
+		"Este objeto está dentro de una ruta de recorte. Esta entrega no puede dividir un recorte, así que PDFBat no lo moverá ni lo eliminará.",
+	"Cannot copy this object:": "No se puede copiar este objeto:",
+	"it is inside a clipping path": "está dentro de una ruta de recorte",
+	"it uses a soft mask or blend mode": "usa una máscara suave o un modo de fusión",
+	"it uses a named colour space": "usa un espacio de color con nombre",
+	"the page has a transparency group": "la página tiene un grupo de transparencia",
 	"Previous page": "Página anterior",
 	"Next page": "Página siguiente",
 	"Undo last box": "Deshacer último recuadro",
@@ -183,6 +232,7 @@ export const SPANISH: Record<string, string> = {
 	"Compare PDFs": "Comparar PDF",
 	"Visual": "Vista visual",
 	"Text": "Texto",
+	"Path": "Trazado",
 	"Second PDF": "Segundo PDF",
 	"Export report": "Exportar informe",
 	"Compare": "Comparar",
@@ -354,6 +404,82 @@ const PATTERNS: Array<[RegExp, (match: RegExpMatchArray) => string]> = [
 		/^The OCR add-on is not installed correctly \((.+)\)\. (\d+) required files are missing\. Reinstall it from the release or a vault zip\. The engine runs locally on this device; no vault content is ever sent anywhere\.$/,
 		(m) =>
 			`El complemento OCR no está instalado correctamente (${m[1]}). Faltan ${m[2]} archivos necesarios. Reinstálelo desde la versión o desde un zip del cofre. El motor se ejecuta localmente en este dispositivo; ningún contenido del cofre se envía a ninguna parte.`,
+	],
+	[
+		/^Page (\d+) draws an inline image\. This slice cannot edit inline images, so no objects were listed\.$/,
+		(m) => `La página ${m[1]} dibuja una imagen en línea. Esta entrega no puede editar imágenes en línea, así que no se listó ningún objeto.`,
+	],
+	[
+		/^Page (\d+) has an unbalanced (Q|q) operator\. PDFBat cannot map its objects safely\.$/,
+		(m) => `La página ${m[1]} tiene un operador ${m[2]} desequilibrado. PDFBat no puede asignar sus objetos de forma segura.`,
+	],
+	[
+		/^Page (\d+) has nested BT operators\. PDFBat cannot split its text objects safely\.$/,
+		(m) => `La página ${m[1]} tiene operadores BT anidados. PDFBat no puede dividir sus objetos de texto de forma segura.`,
+	],
+	[
+		/^Page (\d+) has an ET without BT\. PDFBat cannot split its text objects safely\.$/,
+		(m) => `La página ${m[1]} tiene un ET sin BT. PDFBat no puede dividir sus objetos de texto de forma segura.`,
+	],
+	[
+		/^Page (\d+) draws text outside BT and ET\. PDFBat cannot list that text safely\.$/,
+		(m) => `La página ${m[1]} dibuja texto fuera de BT y ET. PDFBat no puede listar ese texto de forma segura.`,
+	],
+	[
+		/^Page (\d+) has a text object that crosses a content stream\. This slice cannot split it safely\.$/,
+		(m) => `La página ${m[1]} tiene un objeto de texto que cruza un flujo de contenido. Esta entrega no puede dividirlo de forma segura.`,
+	],
+	[
+		/^Page (\d+) draws XObject \/(.+), but its resource is missing\. PDFBat cannot list its objects safely\.$/,
+		(m) => `La página ${m[1]} dibuja el XObject /${m[2]}, pero falta su recurso. PDFBat no puede listar sus objetos de forma segura.`,
+	],
+	[
+		/^Page (\d+) draws Form XObject \/(.+)\. This slice cannot edit objects inside a form, so no objects were listed\.$/,
+		(m) => `La página ${m[1]} dibuja el XObject de formulario /${m[2]}. Esta entrega no puede editar objetos dentro de un formulario, así que no se listó ningún objeto.`,
+	],
+	[
+		/^Page (\d+) draws XObject \/(.+) of type (.+)\. This slice can edit only image XObjects\.$/,
+		(m) => `La página ${m[1]} dibuja el XObject /${m[2]} de tipo ${m[3]}. Esta entrega solo puede editar XObjects de imagen.`,
+	],
+	[
+		/^This page has a transparency group\. This slice cannot copy from it safely\.$/,
+		() => `Esta página tiene un grupo de transparencia. Esta entrega no puede copiar desde ella de forma segura.`,
+	],
+	[
+		/^This object is inside a clipping path\. This slice cannot split a clip, so nothing was changed\.$/,
+		() => `Este objeto está dentro de una ruta de recorte. Esta entrega no puede dividir un recorte, así que no se cambió nada.`,
+	],
+	[
+		/^This object is inside a clipping path\. This slice cannot split a clip, so nothing was copied\.$/,
+		() => `Este objeto está dentro de una ruta de recorte. Esta entrega no puede dividir un recorte, así que no se copió nada.`,
+	],
+	[
+		/^This object uses a soft mask or blend mode\. This slice cannot copy it safely\.$/,
+		() => `Este objeto usa una máscara suave o un modo de fusión. Esta entrega no puede copiarlo de forma segura.`,
+	],
+	[
+		/^This object uses a named colour space\. This slice cannot copy it safely\.$/,
+		() => `Este objeto usa un espacio de color con nombre. Esta entrega no puede copiarlo de forma segura.`,
+	],
+	[
+		/^This object has a singular transform\. PDFBat cannot move it safely\.$/,
+		() => `Este objeto tiene una transformación singular. PDFBat no puede moverlo de forma segura.`,
+	],
+	[
+		/^That page object is no longer in this PDF\. Refresh the object list\.$/,
+		() => `Ese objeto de página ya no está en este PDF. Actualice la lista de objetos.`,
+	],
+	[
+		/^Page (\d+) does not exist in the target PDF\.$/,
+		(m) => `La página ${m[1]} no existe en el PDF de destino.`,
+	],
+	[
+		/^The page content stream changed while editing\. Nothing was written\.$/,
+		() => `El flujo de contenido de la página cambió durante la edición. No se escribió nada.`,
+	],
+	[
+		/^The page content stream is missing\. Nothing was written\.$/,
+		() => `Falta el flujo de contenido de la página. No se escribió nada.`,
 	],
 ];
 

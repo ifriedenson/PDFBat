@@ -528,6 +528,7 @@ file menu.
 - **Reduce PDF size**
 - **Redact text**
 - **Redact an area or picture**
+- **Edit page objects**
 - **Protect with a password**
 - **Edit page labels**
 - **Edit bookmarks**

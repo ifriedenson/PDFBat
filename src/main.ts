@@ -220,6 +220,7 @@ import { MetadataModal } from "./ui/MetadataModal";
 import { CompressModal, CompressValues } from "./ui/CompressModal";
 import { RedactModal } from "./ui/RedactModal";
 import { AreaRedactModal } from "./ui/AreaRedactModal";
+import { ObjectEditModal } from "./ui/ObjectEditModal";
 import { ReplacePagesModal } from "./ui/ReplacePagesModal";
 import { ProtectModal } from "./ui/ProtectModal";
 import { PageLabelsModal } from "./ui/PageLabelsModal";
@@ -656,6 +657,11 @@ export default class PdfBatPlugin extends Plugin {
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.redactArea(file)),
 		});
 		this.addCommand({
+			id: "pdfbat-object-edit",
+			name: translate("Edit page objects"),
+			callback: () => void this.withPdf(this.activePdf(), (file) => this.editPageObjects(file)),
+		});
+		this.addCommand({
 			id: "pdfbat-protect",
 			name: translate("Protect with a password"),
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.protect(file)),
@@ -814,6 +820,7 @@ export default class PdfBatPlugin extends Plugin {
 					["Reduce file size\u2026", () => void this.reduceSize(file)],
 					["Redact text\u2026", () => void this.redact(file)],
 					["Redact an area or picture\u2026", () => void this.redactArea(file)],
+					["Edit page objects\u2026", () => void this.editPageObjects(file)],
 					["Protect with a password\u2026", () => void this.protect(file)],
 					["Edit page labels\u2026", () => void this.editPageLabels(file)],
 					["Edit bookmarks\u2026", () => void this.editBookmarks(file)],
@@ -2740,6 +2747,9 @@ export default class PdfBatPlugin extends Plugin {
 			case "redact-area":
 				void this.redactArea(file);
 				break;
+			case "object-edit":
+				void this.editPageObjects(file);
+				break;
 			case "protect":
 				void this.protect(file);
 				break;
@@ -4416,6 +4426,36 @@ export default class PdfBatPlugin extends Plugin {
 				bytes,
 				onSubmit: (targets) => void this.runAreaRedact(file, bytes, targets),
 			}).open();
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async editPageObjects(file: TFile): Promise<void> {
+		try {
+			const bytes = await this.bytes(file);
+			const pageCount = await countPages(bytes);
+			new ObjectEditModal(this.app, {
+				fileName: file.name,
+				pageCount,
+				bytes,
+				onSubmit: (output) => void this.runObjectEdit(file, output),
+			}).open();
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async runObjectEdit(file: TFile, bytes: Uint8Array): Promise<void> {
+		try {
+			const saved = await this.saveNextTo(
+				this.folderOf(file),
+				file.basename,
+				"objects",
+				bytes,
+			);
+			new Notice(`${translate("PDFBat: saved object edits in")} ${saved.name}.`, 9000);
+			await this.open(saved);
 		} catch (error) {
 			this.fail(error);
 		}

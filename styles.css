@@ -18,6 +18,7 @@
 	flex: 1 1 auto;
 	min-height: 0;
 	overflow-y: auto;
+	overflow-x: hidden;
 	display: flex;
 	flex-direction: column;
 	gap: 12px;
@@ -871,6 +872,35 @@
 	max-width: 100%;
 	margin: 8px auto;
 }
+.pdfbat-object-list {
+	flex: 0 0 auto;
+	min-height: 92px;
+	max-height: 150px;
+	width: 100%;
+	box-sizing: border-box;
+	overflow-x: hidden;
+}
+.pdfbat-object-list .pdfbat-file-row {
+	justify-content: flex-start;
+	text-align: left;
+	width: 100%;
+	box-sizing: border-box;
+}
+.pdfbat-object-list .pdfbat-file-text {
+	align-items: flex-start;
+	text-align: left;
+	min-width: 0;
+}
+.pdfbat-object-list .pdfbat-file-name,
+.pdfbat-object-list .pdfbat-file-detail {
+	max-width: 100%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.pdfbat-object-stage {
+	flex: 0 0 auto;
+}
 .pdfbat-ink-page {
 	display: block;
 	width: auto;
@@ -895,6 +925,10 @@
 	align-items: center;
 	gap: 6px;
 	margin: 8px 0;
+}
+.pdfbat-ink-nav {
+	flex: 0 0 auto;
+	justify-content: center;
 }
 .pdfbat-ink-toolbar button,
 .pdfbat-ink-nav button {
@@ -1470,5 +1504,11 @@
 	.pdfbat-footer .pdfbat-button {
 		padding: 6px 10px;
 		font-size: var(--font-ui-small);
+	}
+	.pdfbat-object-list {
+		max-height: 96px;
+	}
+	.pdfbat-ink-modal .pdfbat-description {
+		font-size: var(--font-ui-smaller);
 	}
 }

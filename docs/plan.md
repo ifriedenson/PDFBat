@@ -127,6 +127,7 @@ pages. A boundary row is never described as complete in the UI or the README.
 | 74 | Optional-content layers (OCGs) | Implementable | shipped (0.21.0) | Lists layers and their default visibility from /OCProperties, toggles visibility in a new copy, and exports an image-only flattened copy with all layers visible at 2x. Flattening loses text, links, forms, annotations and metadata; PDFBat does not claim to flatten while preserving them. |
 | 75 | 3D and portfolio inspection | Implementable | shipped (0.21.0) | Lists 3D annotations with their decoded /3DD or /3DV stream size and view count, reports whether the catalog has a /Collection, and extracts non-PDF embedded assets byte for byte. It never renders, parses or executes 3D content or collection previews. |
 | 77 | Resize pages | Implementable | shipped (0.27.0) | Fits selected pages to A4, Letter, Legal or a custom size. Fit keeps proportions and adds white margins; stretch fills the new page. Content, annotations and custom page boxes scale and move together; rotation, other pages and the source bytes are unchanged. Text is not reflowed. The Acrobat menu audit is in `docs/acrobat-parity.md`. |
+| 78 | Select, move, delete and copy page objects | Partial | first slice (0.34.0) | The content stream is tokenised, the `q`/`Q` and `cm` state is followed, and each whole `BT…ET` text block, image `Do` and painted `m`/`l`/`c`/`re` path is listed with a box over the rendered page. Delete removes only that object's operators; move wraps them in a new `cm` and supports undo; copy clones the font or image XObject under a new `PdfBatObj…` name and appends a content stream to another page of this file or another open PDF. Form XObjects, inline images, clipped objects and transparency groups are refused by name before a change. It still cannot edit text content, resize, rotate, reorder or add new objects, enter a form, split a clip, copy from a transparency group, select shadings/patterns/annotation appearances, or copy at a new position. This row stays Partial because those are the general page-object editor, not this slice. |
 
 ## Tier 6 - From PDF to practice
 
@@ -138,9 +139,9 @@ pages. A boundary row is never described as complete in the UI or the README.
 ## Counts
 
 - **Implementable: 54** (page operations, annotations, ink and shapes, stamps, metadata and initial view, redaction, protection, labels, bookmarks, attachments, comment browser, annotation layers, links, imposition, creation and export, cleanup, comparison, split rules, range merge, transitions, layers, 3D/portfolio inspection, scan cleanup, page rendering, page resizing, study notes, search, the panel, packaging and reachability)
-- **Partial: 0**
+- **Partial: 1** (page-object editing, row 78; the first slice is shipped)
 - **Boundary: 23** (2 of them are closed as **never-do**: rows 23 and 39)
-- 77 rows in total.
+- 78 rows in total.
 
 ## Named refusals
 

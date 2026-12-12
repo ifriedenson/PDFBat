@@ -3,6 +3,29 @@
 All notable changes to PDFBat. Every entry is a released version; the detailed
 capability contract lives in [docs/plan.md](docs/plan.md).
 
+## 0.34.0
+
+First slice of page-object editing: select, move, delete and copy text runs, images and vector paths.
+
+- **Object view.** The page content stream is parsed into whole `BT…ET` text blocks, image
+  `Do` objects and paths built from `m`/`l`/`c`/`re` with a paint operator. Each object has
+  a box over the rendered page and a row in the list. The transform stack is followed, so
+  boxes and moves use page coordinates.
+- **Real edits.** Delete removes only the selected object's operators. Move wraps them in
+  a new transform, by drag or arrow keys, with in-memory undo. Save writes a new file;
+  the source is untouched.
+- **Copy and paste.** Font and image resources are cloned under new names, including an
+  image SMask, so paste works on another page or in another open PDF. A path keeps its
+  inherited fill and stroke colour.
+- **Named refusals.** Form XObjects, inline images, clipped objects and transparency
+  groups are refused before a change. No partial writes.
+- **Proof.** Tests check object counts, byte-identical untouched operators, pdf.js text
+  after delete and copy, and rendered pixels before and after an image move, image
+  delete and path copy.
+- **Spanish stays complete.** New labels, status messages, accessible names and refusals
+  have English and Spanish keys or patterns; the page-object row remains Partial with
+  its exact scope in `docs/plan.md`.
+
 ## 0.33.0
 
 Pixel-level redaction inside image XObjects and upright OCR on pages rotated 90, 180 or 270.

@@ -57,6 +57,7 @@ export type PanelActionId =
 	| "compress"
 	| "redact"
 	| "redact-area"
+	| "object-edit"
 	| "protect"
 	| "page-labels"
 	| "outline-edit"
@@ -103,6 +104,7 @@ export const PANEL_ACTION_GROUPS: PanelActionGroup[] = [
 			{ id: "rotate", label: "Rotate pages", description: "Turn pages in a new copy" },
 			{ id: "crop", label: "Crop pages", description: "Shrink the visible area of pages" },
 			{ id: "resize", label: "Resize pages", description: "Fit or stretch pages to a new page size" },
+			{ id: "object-edit", label: "Edit page objects", description: "Select, move, delete or copy text, images and paths" },
 		],
 	},
 	{
