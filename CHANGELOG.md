@@ -3,6 +3,27 @@
 All notable changes to PDFBat. Every entry is a released version; the detailed
 capability contract lives in [docs/plan.md](docs/plan.md).
 
+## 0.45.0
+
+The page-object editor is closed.
+
+- **Clips.** A clipped object can be split out of its clip, or given its own copy
+  of a shared clip. Every other object keeps its exact operators and pixels.
+- **Annotation appearances.** `/AP /N` and `/AP /R` open in the object editor;
+  text, colour and position changes are written back. Stateful dictionaries,
+  Type3 fonts and image-only streams are refused by name.
+- **Transparency groups.** A safe group splits into its members or has one member
+  copied. Non-Normal `/BM`, `/SMask`, alpha below 1, nested groups and clipped
+  members are refused with the reason.
+- **Nested and cross-file copy.** Objects copy between pages and nested Form
+  XObjects, including across files, with the 0.35.0 adaptive remapping. Rotated
+  or skewed target forms are refused by name.
+- **Proof.** Fixture PDFs, before/after PDFs, before/after PNGs and JSON proofs
+  are in `docs/screenshots/0.45.0/proof`; 48 screenshots cover 1280×800 and
+  390×844, light/dark, English/Spanish in `docs/screenshots/0.45.0/visual`.
+- **Kept behaviour.** 25-snapshot undo/redo, save as copy, untouched sources,
+  complete Spanish, desktop and mobile, pure JavaScript.
+
 ## 0.44.0
 
 The phone and tablet pass.

@@ -1,0 +1,216 @@
+{
+  "tag": "390x844-es-light",
+  "viewport": {
+    "width": 390,
+    "height": 844,
+    "lang": "es",
+    "theme": "light"
+  },
+  "panels": [
+    {
+      "name": "01-object-editor",
+      "title": "Editar objetos de la página",
+      "modal": {
+        "x": 0,
+        "y": 0,
+        "w": 390,
+        "h": 844,
+        "sw": 390,
+        "cw": 390,
+        "sh": 844,
+        "ch": 844
+      },
+      "content": {
+        "x": 0,
+        "y": 60.796875,
+        "w": 390,
+        "h": 783.203125,
+        "sw": 390,
+        "cw": 390,
+        "sh": 783,
+        "ch": 783
+      },
+      "controls": 15,
+      "small": [],
+      "cut": [],
+      "doc": {
+        "sw": 390,
+        "cw": 390,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Editar objetos de la página\nSeleccione un objeto en la página o en la lista. Arrastre una esquina para cambiar el tamaño; arrastre el tirador redondo para girar. Las flechas lo mueven 1 pt; mantenga Mayús para 10 pt.\n4 pt\nTrazado · página 1 · x 50, y 250\n4 pt\nTrazado · página 1 · x 110, y 250\n/Grouped-7098480789 transparency group\nFormulario · página 1 · x 240, y 260\n/Outer-9742682568\nFormulario ·"
+    },
+    {
+      "name": "02-clip-actions",
+      "title": "Editar objetos de la página",
+      "modal": {
+        "x": 0,
+        "y": 0,
+        "w": 390,
+        "h": 844,
+        "sw": 390,
+        "cw": 390,
+        "sh": 844,
+        "ch": 844
+      },
+      "content": {
+        "x": 0,
+        "y": 60.796875,
+        "w": 390,
+        "h": 783.203125,
+        "sw": 390,
+        "cw": 390,
+        "sh": 783,
+        "ch": 783
+      },
+      "controls": 17,
+      "small": [],
+      "cut": [],
+      "doc": {
+        "sw": 390,
+        "cw": 390,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Editar objetos de la página\n4 pt: listo para mover o eliminar. No se puede copiar este objeto: su trazado de recorte no se copia.\n4 pt\nTrazado · página 1 · x 50, y 250\n4 pt\nTrazado · página 1 · x 110, y 250\n/Grouped-7098480789 transparency group\nFormulario · página 1 · x 240, y 260\n/Outer-9742682568\nFormulario · página 1 · x 240, y 60\nAnnotation /Square appearance\nAnotación · página 1 · x 40, y 40"
+    },
+    {
+      "name": "03-annotation-actions",
+      "title": "Editar objetos de la página",
+      "modal": {
+        "x": 0,
+        "y": 0,
+        "w": 390,
+        "h": 844,
+        "sw": 390,
+        "cw": 390,
+        "sh": 844,
+        "ch": 844
+      },
+      "content": {
+        "x": 0,
+        "y": 60.796875,
+        "w": 390,
+        "h": 783.203125,
+        "sw": 390,
+        "cw": 390,
+        "sh": 783,
+        "ch": 783
+      },
+      "controls": 16,
+      "small": [],
+      "cut": [],
+      "doc": {
+        "sw": 390,
+        "cw": 390,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Editar objetos de la página\nAnnotation /Square appearance: listo para mover o eliminar. No se puede copiar este objeto: no se puede copiar el flujo de apariencia de una anotación.\n4 pt\nTrazado · página 1 · x 50, y 250\n4 pt\nTrazado · página 1 · x 110, y 250\n/Grouped-7098480789 transparency group\nFormulario · página 1 · x 240, y 260\n/Outer-9742682568\nFormulario · página 1 · x 240, y 60\nAnnotation /S"
+    },
+    {
+      "name": "04-appearance",
+      "title": "Editar objetos de la página",
+      "modal": {
+        "x": 0,
+        "y": 0,
+        "w": 390,
+        "h": 844,
+        "sw": 390,
+        "cw": 390,
+        "sh": 844,
+        "ch": 844
+      },
+      "content": {
+        "x": 0,
+        "y": 60.796875,
+        "w": 390,
+        "h": 783.203125,
+        "sw": 390,
+        "cw": 390,
+        "sh": 783,
+        "ch": 783
+      },
+      "controls": 14,
+      "small": [],
+      "cut": [],
+      "doc": {
+        "sw": 390,
+        "cw": 390,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Editar objetos de la página\nPágina 1\n›\nApariencia /N\nDentro de la apariencia de la anotación /N. Los cambios aquí se aplican solo a esta anotación.\nAPPEARANCE\nTexto · página 1 · x 10, y 27\n4 pt\nTrazado · página 1 · x 10, y 10\nPágina anterior\nPágina 1 de 1\nPágina siguiente\nDeshacer\nRehacer\nEliminar objeto\nCopiar objeto\nPegar aquí\nHerramientas del objeto\nCancelar\nGuardar una copia nueva"
+    },
+    {
+      "name": "05-group-actions",
+      "title": "Editar objetos de la página",
+      "modal": {
+        "x": 0,
+        "y": 0,
+        "w": 390,
+        "h": 844,
+        "sw": 390,
+        "cw": 390,
+        "sh": 844,
+        "ch": 844
+      },
+      "content": {
+        "x": 0,
+        "y": 60.796875,
+        "w": 390,
+        "h": 783.203125,
+        "sw": 390,
+        "cw": 390,
+        "sh": 783,
+        "ch": 783
+      },
+      "controls": 17,
+      "small": [],
+      "cut": [],
+      "doc": {
+        "sw": 390,
+        "cw": 390,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Editar objetos de la página\nEste es un objeto Form XObject. Ábrelo para editar los objetos de dentro.\n4 pt\nTrazado · página 1 · x 50, y 250\n4 pt\nTrazado · página 1 · x 110, y 250\n/Grouped-7098480789 transparency group\nFormulario · página 1 · x 240, y 260\n/Outer-9742682568\nFormulario · página 1 · x 240, y 60\nAnnotation /Square appearance\nAnotación · página 1 · x 40, y 40\nAbrir formulario /Grouped-7"
+    },
+    {
+      "name": "06-nested-form",
+      "title": "Editar objetos de la página",
+      "modal": {
+        "x": 0,
+        "y": 0,
+        "w": 390,
+        "h": 844,
+        "sw": 390,
+        "cw": 390,
+        "sh": 844,
+        "ch": 844
+      },
+      "content": {
+        "x": 0,
+        "y": 60.796875,
+        "w": 390,
+        "h": 783.203125,
+        "sw": 390,
+        "cw": 390,
+        "sh": 783,
+        "ch": 783
+      },
+      "controls": 14,
+      "small": [],
+      "cut": [],
+      "doc": {
+        "sw": 390,
+        "cw": 390,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Editar objetos de la página\nPágina 1\n›\n/Outer-9742682568\n›\n/Inner\nDentro del formulario /Outer-9742682568/Inner. Los cambios aquí se aplican en cada página que pinta este formulario: 1.\nNESTED\nTexto · página 1 · x 248, y 81\nPágina anterior\nPágina 1 de 1\nPágina siguiente\nDeshacer\nRehacer\nEliminar objeto\nCopiar objeto\nPegar aquí\nHerramientas del objeto\nCancelar\nGuardar una copia nueva"
+    }
+  ],
+  "errors": []
+}

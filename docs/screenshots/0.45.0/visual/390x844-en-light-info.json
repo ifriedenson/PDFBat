@@ -1,0 +1,216 @@
+{
+  "tag": "390x844-en-light",
+  "viewport": {
+    "width": 390,
+    "height": 844,
+    "lang": "en",
+    "theme": "light"
+  },
+  "panels": [
+    {
+      "name": "01-object-editor",
+      "title": "Edit page objects",
+      "modal": {
+        "x": 0,
+        "y": 0,
+        "w": 390,
+        "h": 844,
+        "sw": 390,
+        "cw": 390,
+        "sh": 844,
+        "ch": 844
+      },
+      "content": {
+        "x": 0,
+        "y": 60.796875,
+        "w": 390,
+        "h": 783.203125,
+        "sw": 390,
+        "cw": 390,
+        "sh": 783,
+        "ch": 783
+      },
+      "controls": 15,
+      "small": [],
+      "cut": [],
+      "doc": {
+        "sw": 390,
+        "cw": 390,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Edit page objects\nSelect an object on the page or in the list. Drag a corner to resize; drag the round handle to rotate. Arrow keys move it by 1 pt; hold Shift for 10 pt.\n4 pt\nPath · page 1 · x 50, y 250\n4 pt\nPath · page 1 · x 110, y 250\n/Grouped-7098480789 transparency group\nForm · page 1 · x 240, y 260\n/Outer-9742682568\nForm · page 1 · x 240, y 60\nAnnotation /Square appearance\nAnnotation · page "
+    },
+    {
+      "name": "02-clip-actions",
+      "title": "Edit page objects",
+      "modal": {
+        "x": 0,
+        "y": 0,
+        "w": 390,
+        "h": 844,
+        "sw": 390,
+        "cw": 390,
+        "sh": 844,
+        "ch": 844
+      },
+      "content": {
+        "x": 0,
+        "y": 60.796875,
+        "w": 390,
+        "h": 783.203125,
+        "sw": 390,
+        "cw": 390,
+        "sh": 783,
+        "ch": 783
+      },
+      "controls": 17,
+      "small": [],
+      "cut": [],
+      "doc": {
+        "sw": 390,
+        "cw": 390,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Edit page objects\n4 pt: ready to move or delete. Cannot copy this object: its clipping path is not copied.\n4 pt\nPath · page 1 · x 50, y 250\n4 pt\nPath · page 1 · x 110, y 250\n/Grouped-7098480789 transparency group\nForm · page 1 · x 240, y 260\n/Outer-9742682568\nForm · page 1 · x 240, y 60\nAnnotation /Square appearance\nAnnotation · page 1 · x 40, y 40\nGive this object its own clip\nSplit out of clip\nP"
+    },
+    {
+      "name": "03-annotation-actions",
+      "title": "Edit page objects",
+      "modal": {
+        "x": 0,
+        "y": 0,
+        "w": 390,
+        "h": 844,
+        "sw": 390,
+        "cw": 390,
+        "sh": 844,
+        "ch": 844
+      },
+      "content": {
+        "x": 0,
+        "y": 60.796875,
+        "w": 390,
+        "h": 783.203125,
+        "sw": 390,
+        "cw": 390,
+        "sh": 783,
+        "ch": 783
+      },
+      "controls": 16,
+      "small": [],
+      "cut": [],
+      "doc": {
+        "sw": 390,
+        "cw": 390,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Edit page objects\nAnnotation /Square appearance: ready to move or delete. Cannot copy this object: an annotation appearance stream cannot be copied.\n4 pt\nPath · page 1 · x 50, y 250\n4 pt\nPath · page 1 · x 110, y 250\n/Grouped-7098480789 transparency group\nForm · page 1 · x 240, y 260\n/Outer-9742682568\nForm · page 1 · x 240, y 60\nAnnotation /Square appearance\nAnnotation · page 1 · x 40, y 40\nOpen ap"
+    },
+    {
+      "name": "04-appearance",
+      "title": "Edit page objects",
+      "modal": {
+        "x": 0,
+        "y": 0,
+        "w": 390,
+        "h": 844,
+        "sw": 390,
+        "cw": 390,
+        "sh": 844,
+        "ch": 844
+      },
+      "content": {
+        "x": 0,
+        "y": 60.796875,
+        "w": 390,
+        "h": 783.203125,
+        "sw": 390,
+        "cw": 390,
+        "sh": 783,
+        "ch": 783
+      },
+      "controls": 14,
+      "small": [],
+      "cut": [],
+      "doc": {
+        "sw": 390,
+        "cw": 390,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Edit page objects\nPage 1\n›\nAppearance /N\nInside annotation appearance /N. Changes here apply to this annotation only.\nAPPEARANCE\nText · page 1 · x 10, y 27\n4 pt\nPath · page 1 · x 10, y 10\nPrevious page\nPage 1 of 1\nNext page\nUndo\nRedo\nDelete object\nCopy object\nPaste here\nObject tools\nCancel\nSave a new copy"
+    },
+    {
+      "name": "05-group-actions",
+      "title": "Edit page objects",
+      "modal": {
+        "x": 0,
+        "y": 0,
+        "w": 390,
+        "h": 844,
+        "sw": 390,
+        "cw": 390,
+        "sh": 844,
+        "ch": 844
+      },
+      "content": {
+        "x": 0,
+        "y": 60.796875,
+        "w": 390,
+        "h": 783.203125,
+        "sw": 390,
+        "cw": 390,
+        "sh": 783,
+        "ch": 783
+      },
+      "controls": 17,
+      "small": [],
+      "cut": [],
+      "doc": {
+        "sw": 390,
+        "cw": 390,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Edit page objects\nThis is a Form XObject. Open it to edit the objects inside.\n4 pt\nPath · page 1 · x 50, y 250\n4 pt\nPath · page 1 · x 110, y 250\n/Grouped-7098480789 transparency group\nForm · page 1 · x 240, y 260\n/Outer-9742682568\nForm · page 1 · x 240, y 60\nAnnotation /Square appearance\nAnnotation · page 1 · x 40, y 40\nOpen form /Grouped-7098480789\nSplit transparency group\nPrevious page\nPage 1 of"
+    },
+    {
+      "name": "06-nested-form",
+      "title": "Edit page objects",
+      "modal": {
+        "x": 0,
+        "y": 0,
+        "w": 390,
+        "h": 844,
+        "sw": 390,
+        "cw": 390,
+        "sh": 844,
+        "ch": 844
+      },
+      "content": {
+        "x": 0,
+        "y": 60.796875,
+        "w": 390,
+        "h": 783.203125,
+        "sw": 390,
+        "cw": 390,
+        "sh": 783,
+        "ch": 783
+      },
+      "controls": 14,
+      "small": [],
+      "cut": [],
+      "doc": {
+        "sw": 390,
+        "cw": 390,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Edit page objects\nPage 1\n›\n/Outer-9742682568\n›\n/Inner\nInside form /Outer-9742682568/Inner. Changes here apply on every page that paints this form: 1.\nNESTED\nText · page 1 · x 248, y 81\nPrevious page\nPage 1 of 1\nNext page\nUndo\nRedo\nDelete object\nCopy object\nPaste here\nObject tools\nCancel\nSave a new copy"
+    }
+  ],
+  "errors": []
+}

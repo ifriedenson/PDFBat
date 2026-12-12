@@ -1,0 +1,216 @@
+{
+  "tag": "1280x800-es-dark",
+  "viewport": {
+    "width": 1280,
+    "height": 800,
+    "lang": "es",
+    "theme": "dark"
+  },
+  "panels": [
+    {
+      "name": "01-object-editor",
+      "title": "Editar objetos de la página",
+      "modal": {
+        "x": 160,
+        "y": 60,
+        "w": 960,
+        "h": 680,
+        "sw": 958,
+        "cw": 958,
+        "sh": 678,
+        "ch": 678
+      },
+      "content": {
+        "x": 177,
+        "y": 109.796875,
+        "w": 926,
+        "h": 613.203125,
+        "sw": 926,
+        "cw": 926,
+        "sh": 613,
+        "ch": 613
+      },
+      "controls": 15,
+      "small": [],
+      "cut": [],
+      "doc": {
+        "sw": 1280,
+        "cw": 1280,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Editar objetos de la página\n\nobject-edit-demo-045.pdf: Arrastre el objeto o sus tiradores. Solo cambian los operadores de ese objeto; el archivo original nunca cambia.\n\nDeshacer y rehacer cubren solo ediciones de objetos y páginas. La censura no está en este historial.\n\nSeleccione un objeto en la página o en la lista. Arrastre una esquina para cambiar el tamaño; arrastre el tirador redondo para gi"
+    },
+    {
+      "name": "02-clip-actions",
+      "title": "Editar objetos de la página",
+      "modal": {
+        "x": 160,
+        "y": 60,
+        "w": 960,
+        "h": 680,
+        "sw": 958,
+        "cw": 958,
+        "sh": 678,
+        "ch": 678
+      },
+      "content": {
+        "x": 177,
+        "y": 109.796875,
+        "w": 926,
+        "h": 613.203125,
+        "sw": 926,
+        "cw": 926,
+        "sh": 613,
+        "ch": 613
+      },
+      "controls": 17,
+      "small": [],
+      "cut": [],
+      "doc": {
+        "sw": 1280,
+        "cw": 1280,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Editar objetos de la página\n\nobject-edit-demo-045.pdf: Arrastre el objeto o sus tiradores. Solo cambian los operadores de ese objeto; el archivo original nunca cambia.\n\nDeshacer y rehacer cubren solo ediciones de objetos y páginas. La censura no está en este historial.\n\n4 pt: listo para mover o eliminar. No se puede copiar este objeto: su trazado de recorte no se copia.\n4 pt\nTrazado · página 1 · x"
+    },
+    {
+      "name": "03-annotation-actions",
+      "title": "Editar objetos de la página",
+      "modal": {
+        "x": 160,
+        "y": 60,
+        "w": 960,
+        "h": 680,
+        "sw": 958,
+        "cw": 958,
+        "sh": 678,
+        "ch": 678
+      },
+      "content": {
+        "x": 177,
+        "y": 109.796875,
+        "w": 926,
+        "h": 613.203125,
+        "sw": 926,
+        "cw": 926,
+        "sh": 613,
+        "ch": 613
+      },
+      "controls": 16,
+      "small": [],
+      "cut": [],
+      "doc": {
+        "sw": 1280,
+        "cw": 1280,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Editar objetos de la página\n\nobject-edit-demo-045.pdf: Arrastre el objeto o sus tiradores. Solo cambian los operadores de ese objeto; el archivo original nunca cambia.\n\nDeshacer y rehacer cubren solo ediciones de objetos y páginas. La censura no está en este historial.\n\nAnnotation /Square appearance: listo para mover o eliminar. No se puede copiar este objeto: no se puede copiar el flujo de aparie"
+    },
+    {
+      "name": "04-appearance",
+      "title": "Editar objetos de la página",
+      "modal": {
+        "x": 160,
+        "y": 60,
+        "w": 960,
+        "h": 680,
+        "sw": 958,
+        "cw": 958,
+        "sh": 678,
+        "ch": 678
+      },
+      "content": {
+        "x": 177,
+        "y": 109.796875,
+        "w": 926,
+        "h": 613.203125,
+        "sw": 926,
+        "cw": 926,
+        "sh": 613,
+        "ch": 613
+      },
+      "controls": 14,
+      "small": [],
+      "cut": [],
+      "doc": {
+        "sw": 1280,
+        "cw": 1280,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Editar objetos de la página\n\nobject-edit-demo-045.pdf: Arrastre el objeto o sus tiradores. Solo cambian los operadores de ese objeto; el archivo original nunca cambia.\n\nDeshacer y rehacer cubren solo ediciones de objetos y páginas. La censura no está en este historial.\n\nPágina 1\n›\nApariencia /N\nDentro de la apariencia de la anotación /N. Los cambios aquí se aplican solo a esta anotación.\nAPPEARANC"
+    },
+    {
+      "name": "05-group-actions",
+      "title": "Editar objetos de la página",
+      "modal": {
+        "x": 160,
+        "y": 60,
+        "w": 960,
+        "h": 680,
+        "sw": 958,
+        "cw": 958,
+        "sh": 678,
+        "ch": 678
+      },
+      "content": {
+        "x": 177,
+        "y": 109.796875,
+        "w": 926,
+        "h": 613.203125,
+        "sw": 926,
+        "cw": 926,
+        "sh": 613,
+        "ch": 613
+      },
+      "controls": 17,
+      "small": [],
+      "cut": [],
+      "doc": {
+        "sw": 1280,
+        "cw": 1280,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Editar objetos de la página\n\nobject-edit-demo-045.pdf: Arrastre el objeto o sus tiradores. Solo cambian los operadores de ese objeto; el archivo original nunca cambia.\n\nDeshacer y rehacer cubren solo ediciones de objetos y páginas. La censura no está en este historial.\n\nEste es un objeto Form XObject. Ábrelo para editar los objetos de dentro.\n4 pt\nTrazado · página 1 · x 50, y 250\n4 pt\nTrazado · pá"
+    },
+    {
+      "name": "06-nested-form",
+      "title": "Editar objetos de la página",
+      "modal": {
+        "x": 160,
+        "y": 60,
+        "w": 960,
+        "h": 680,
+        "sw": 958,
+        "cw": 958,
+        "sh": 678,
+        "ch": 678
+      },
+      "content": {
+        "x": 177,
+        "y": 109.796875,
+        "w": 926,
+        "h": 613.203125,
+        "sw": 926,
+        "cw": 926,
+        "sh": 613,
+        "ch": 613
+      },
+      "controls": 14,
+      "small": [],
+      "cut": [],
+      "doc": {
+        "sw": 1280,
+        "cw": 1280,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Editar objetos de la página\n\nobject-edit-demo-045.pdf: Arrastre el objeto o sus tiradores. Solo cambian los operadores de ese objeto; el archivo original nunca cambia.\n\nDeshacer y rehacer cubren solo ediciones de objetos y páginas. La censura no está en este historial.\n\nPágina 1\n›\n/Outer-9742682568\n›\n/Inner\nDentro del formulario /Outer-9742682568/Inner. Los cambios aquí se aplican en cada página q"
+    }
+  ],
+  "errors": []
+}

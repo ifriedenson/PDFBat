@@ -1,0 +1,12 @@
+{
+  "normalKeys": [
+    "N",
+    "R"
+  ],
+  "editedText": "AP NEW",
+  "editedColour": "1 0 0 rg",
+  "type3Refusal": "Annotation 1 /AP /N uses a Type3 font. PDFBat cannot edit Type3 appearance text safely. Nothing was written.",
+  "imageOnlyRefusal": "Annotation appearance @ap:0:N is an image-only stream. PDFBat cannot edit its text or colour, so nothing was written.",
+  "beforeBytes": 1039,
+  "afterBytes": 1092
+}

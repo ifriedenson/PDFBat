@@ -154,6 +154,25 @@ export const SPANISH: Record<string, string> = {
 	"Redact an area or picture": "Censurar un área o una imagen",
 	"Give this page its own copy": "Dar a esta página su propia copia",
 	"Give this page its own copy of the shared form": "Dar a esta página su propia copia del formulario compartido",
+	"Give this object its own clip": "Dar a este objeto su propio recorte",
+	"Give this object its own copy of the shared clipping path": "Dar a este objeto su propia copia de la ruta de recorte compartida",
+	"Split out of clip": "Separar del recorte",
+	"Remove the clipping path from this object": "Quitar la ruta de recorte de este objeto",
+	"Split transparency group": "Dividir grupo de transparencia",
+	"Split a safe transparency group into its member objects": "Dividir un grupo de transparencia seguro en sus objetos miembros",
+	"Open appearance": "Abrir apariencia",
+	"Open annotation appearance": "Abrir apariencia de la anotación",
+	"Appearance": "Apariencia",
+	"Colour": "Color",
+	"This object now has its own clipping path. Other objects keep the shared clip.":
+		"Este objeto ahora tiene su propia ruta de recorte. Los demás objetos conservan el recorte compartido.",
+	"The clip was removed from this object. Other objects keep their clip.":
+		"Se quitó el recorte de este objeto. Los demás objetos conservan su recorte.",
+	"The safe transparency group was split into its member objects.":
+		"El grupo de transparencia seguro se dividió en sus objetos miembros.",
+	"The object colour changed.": "Cambió el color del objeto.",
+	"its transparency group has a blend mode, soft mask or alpha below 1":
+		"su grupo de transparencia tiene un modo de fusión, una máscara suave o alfa por debajo de 1",
 	"This page now has its own copy of the form. Other pages keep the shared form.":
 		"Esta página ahora tiene su propia copia del formulario. Las demás páginas conservan el formulario compartido.",
 	"This page has no text, image, path, form, inline image, shading, pattern or annotation objects in its content stream.":
@@ -407,8 +426,11 @@ export const SPANISH: Record<string, string> = {
 	"Added text": "Texto añadido",
 	"Open form": "Abrir formulario",
 	"Open the selected form and list its objects": "Abrir el formulario seleccionado y listar sus objetos",
+	"Open the selected annotation appearance and list its objects": "Abrir la apariencia de anotación seleccionada y listar sus objetos",
 	"This is a Form XObject. Open it to edit the objects inside.": "Este es un objeto Form XObject. Ábrelo para editar los objetos de dentro.",
 	"Inside form": "Dentro del formulario",
+	"Inside annotation appearance": "Dentro de la apariencia de la anotación",
+	"Changes here apply to this annotation only.": "Los cambios aquí se aplican solo a esta anotación.",
 	"Changes here apply on every page that paints this form:": "Los cambios aquí se aplican en cada página que pinta este formulario:",
 	"Back to page": "Volver a la página",
 	"Back to the page object list": "Volver a la lista de objetos de la página",
@@ -704,6 +726,114 @@ const PATTERNS: Array<[RegExp, (match: RegExpMatchArray) => string]> = [
 	[
 		/^This page has a transparency group\. This slice cannot copy from it safely\.$/,
 		() => `Esta página tiene un grupo de transparencia. Esta entrega no puede copiar desde ella de forma segura.`,
+	],
+	[
+		/^Annotation (\d+) \/AP \/(N|R) has no .*$/,
+		(m) => `La anotación ${m[1]} no tiene un flujo de apariencia /AP /${m[2]}. PDFBat no puede editarla. No se escribió nada.`,
+	],
+	[
+		/^Annotation (\d+) \/AP \/(N|R) is a stateful appearance dictionary\..*$/,
+		(m) => `La anotación ${m[1]} /AP /${m[2]} es un diccionario de apariencia con estados. PDFBat edita un solo flujo de apariencia, así que no se escribió nada.`,
+	],
+	[
+		/^Annotation (\d+) \/AP \/(N|R) is not a readable stream\..*$/,
+		(m) => `La anotación ${m[1]} /AP /${m[2]} no es un flujo legible. No se escribió nada.`,
+	],
+	[
+		/^Annotation (\d+) \/AP \/(N|R) is not a stream\..*$/,
+		(m) => `La anotación ${m[1]} /AP /${m[2]} no es un flujo. No se escribió nada.`,
+	],
+	[
+		/^Annotation (\d+) \/AP \/(N|R) is not a Form XObject\..*$/,
+		(m) => `La anotación ${m[1]} /AP /${m[2]} no es un Form XObject. PDFBat no puede editarla. No se escribió nada.`,
+	],
+	[
+		/^Annotation (\d+) \/AP \/(N|R) uses a Type3 font\..*$/,
+		(m) => `La anotación ${m[1]} /AP /${m[2]} usa una fuente Type3. PDFBat no puede editar texto de apariencia Type3 de forma segura. No se escribió nada.`,
+	],
+	[
+		/^Annotation appearance @ap:\d+:(N|R) is an image-only stream\..*$/,
+		(m) => `La apariencia de anotación /${m[1]} es un flujo solo de imagen. PDFBat no puede editar su texto ni su color, así que no se escribió nada.`,
+	],
+	[
+		/^Annotation (\d+) is no longer on page (\d+)\..*$/,
+		(m) => `La anotación ${m[1]} ya no está en la página ${m[2]}. Actualice la lista de objetos.`,
+	],
+	[
+		/^Form \/(.+) is a transparency group, but (.+)\. PDFBat cannot (copy a member|paste into it|split it) without changing the result, so nothing was (copied|written)\.$/,
+		(m) => `El formulario /${m[1]} es un grupo de transparencia, pero ${m[2]}. PDFBat no puede ${m[3] === "copy a member" ? "copiar un miembro" : m[3] === "paste into it" ? "pegar en él" : "dividirlo"} sin cambiar el resultado, así que no se ${m[4] === "copied" ? "copió" : "escribió"} nada.`,
+	],
+	[
+		/^Form \/(.+) is rotated or skewed\..*$/,
+		(m) => `El formulario /${m[1]} está girado o inclinado. PDFBat no puede reasignar un objeto en él con exactitud, así que no se copió nada.`,
+	],
+	[
+		/^Form \/(.+) is nested inside another form\..*$/,
+		(m) => `El formulario /${m[1]} está anidado dentro de otro formulario. PDFBat solo divide un grupo de transparencia de nivel superior. No se escribió nada.`,
+	],
+	[
+		/^Form \/(.+) is painted more than once on page (\d+)\..*$/,
+		(m) => `El formulario /${m[1]} se pinta más de una vez en la página ${m[2]}. PDFBat no puede dividirlo de forma segura. No se escribió nada.`,
+	],
+	[
+		/^Form \/(.+) is not painted once on page (\d+)\..*$/,
+		(m) => `El formulario /${m[1]} no se pinta una sola vez en la página ${m[2]}. PDFBat no puede dividirlo de forma segura. No se escribió nada.`,
+	],
+	[
+		/^(.+) is clipped outside a q…Q block\..*$/,
+		(m) => `${m[1]} está recortado fuera de un bloque q…Q. PDFBat no puede dividir ese recorte de forma segura. No se escribió nada.`,
+	],
+	[
+		/^(.+) already has its own clipping path\..*$/,
+		(m) => `${m[1]} ya tiene su propia ruta de recorte. PDFBat no hizo ninguna copia.`,
+	],
+	[
+		/^(.+) is not inside a clipping path\..*$/,
+		(m) => `${m[1]} no está dentro de una ruta de recorte. No hay ningún recorte que dividir.`,
+	],
+	[
+		/^(.+) inside \/(.+) is clipped\..*$/,
+		(m) => `${m[1]} dentro de /${m[2]} está recortado. PDFBat no puede dividir un grupo con un miembro recortado. No se escribió nada.`,
+	],
+	[
+		/^(.+) is not text or a path\..*$/,
+		(m) => `${m[1]} no es texto ni un trazado. PDFBat no puede cambiar su color. No se escribió nada.`,
+	],
+	[
+		/^(.+) is not a transparency group\..*$/,
+		(m) => `${m[1]} no es un grupo de transparencia. No hay nada que dividir.`,
+	],
+	[
+		/^An annotation appearance is not a transparency group\..*$/,
+		() => `Una apariencia de anotación no es un grupo de transparencia. No se escribió nada.`,
+	],
+	[
+		/^The colour must have red, green and blue values from 0 to 1\..*$/,
+		() => `El color debe tener valores de rojo, verde y azul de 0 a 1. No se escribió nada.`,
+	],
+	[
+		/^Form \/(.+) has a singular transform\..*$/,
+		(m) => `El formulario /${m[1]} tiene una transformación singular. PDFBat no puede copiar desde él de forma segura. No se copió nada.`,
+	],
+	[
+		/^Form \/(.+) is not painted on page (\d+)\..*$/,
+		(m) => `El formulario /${m[1]} no se pinta en la página ${m[2]}. Actualice la lista de objetos.`,
+	],
+	[
+		/^Form \/(.+) has no object reference\..*$/,
+		(m) => `El formulario /${m[1]} no tiene referencia de objeto. PDFBat no puede editarlo de forma segura.`,
+	],
+	[
+		/^Form \/(.+) has no readable content stream\..*$/,
+		(m) => `El formulario /${m[1]} no tiene un flujo de contenido legible.`,
+	],
+	[
+		/^Form \/(.+) calls itself or a cyclic form tree\..*$/,
+		(m) => `El formulario /${m[1]} se llama a sí mismo o forma un árbol cíclico. PDFBat se detuvo antes de leerlo, así que no se escribió nada.`,
+	],
+	[
+		/^Form \/(.+) is already used only on page (\d+)\..*$/,
+		(m) => `El formulario /${m[1]} ya se usa solo en la página ${m[2]}. PDFBat no hizo ninguna copia.`,
 	],
 	[
 		/^This object is inside a clipping path\. This slice cannot split a clip, so nothing was changed\.$/,

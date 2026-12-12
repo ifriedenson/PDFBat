@@ -15,10 +15,14 @@ import {
 	deletePageObject,
 	editPageObjectText,
 	giveFormPageCopy,
+	giveObjectOwnClip,
 	inspectFormObjects,
 	inspectPageObjects,
 	movePageObject,
 	reorderPageObject,
+	setPageObjectColour,
+	splitObjectClip,
+	splitTransparencyGroup,
 	transformPageObject,
 } from "../pdf/object-edit";
 import type { AddTextEmbeddedFont } from "../pdf/rich-text";
@@ -54,6 +58,7 @@ interface ObjectClipboard {
 	page: number;
 	objectId: string;
 	label: string;
+	formName?: string;
 }
 
 let clipboard: ObjectClipboard | null = null;
@@ -140,6 +145,11 @@ export class ObjectEditModal extends Modal {
 	private breadcrumbEl!: HTMLElement;
 	private openFormButton!: HTMLButtonElement;
 	private pageCopyButton!: HTMLButtonElement;
+	private ownClipButton!: HTMLButtonElement;
+	private splitClipButton!: HTMLButtonElement;
+	private groupSplitButton!: HTMLButtonElement;
+	private appearanceButtons!: HTMLElement;
+	private colourInput!: HTMLInputElement;
 	private saveButton: HTMLButtonElement | null = null;
 	private toolsEl!: HTMLElement;
 	private drag: DragState | null = null;
@@ -217,6 +227,10 @@ export class ObjectEditModal extends Modal {
 		const forward = this.toolsEl.createEl("button", { text: translate("Bring forward"), cls: "pdfbat-button" });
 		forward.type = "button";
 		forward.onclick = () => void this.reorder("forward");
+		const colourLabel = this.toolsEl.createEl("label", { text: translate("Colour"), cls: "pdfbat-object-colour" });
+		this.colourInput = colourLabel.createEl("input", { type: "color" });
+		this.colourInput.value = "#1c64d8";
+		this.colourInput.onchange = () => void this.applyColour();
 
 		this.listEl = body.createDiv({ cls: "pdfbat-file-list pdfbat-object-list" });
 		this.listEl.setAttribute("role", "listbox");
@@ -235,6 +249,29 @@ export class ObjectEditModal extends Modal {
 		});
 		this.pageCopyButton.hidden = true;
 		this.pageCopyButton.onclick = () => void this.givePageCopy();
+		this.ownClipButton = body.createEl("button", {
+			text: translate("Give this object its own clip"),
+			cls: "pdfbat-button pdfbat-object-clip-own",
+			attr: { type: "button", "aria-label": translate("Give this object its own copy of the shared clipping path") },
+		});
+		this.ownClipButton.hidden = true;
+		this.ownClipButton.onclick = () => void this.giveOwnClip();
+		this.splitClipButton = body.createEl("button", {
+			text: translate("Split out of clip"),
+			cls: "pdfbat-button pdfbat-object-clip-split",
+			attr: { type: "button", "aria-label": translate("Remove the clipping path from this object") },
+		});
+		this.splitClipButton.hidden = true;
+		this.splitClipButton.onclick = () => void this.splitClip();
+		this.groupSplitButton = body.createEl("button", {
+			text: translate("Split transparency group"),
+			cls: "pdfbat-button pdfbat-object-group-split",
+			attr: { type: "button", "aria-label": translate("Split a safe transparency group into its member objects") },
+		});
+		this.groupSplitButton.hidden = true;
+		this.groupSplitButton.onclick = () => void this.splitGroup();
+		this.appearanceButtons = body.createDiv({ cls: "pdfbat-object-appearance-buttons" });
+		this.appearanceButtons.hidden = true;
 
 		const nav = body.createDiv({ cls: "pdfbat-ink-nav" });
 		const previous = nav.createEl("button", {
@@ -380,7 +417,12 @@ export class ObjectEditModal extends Modal {
 				this.statusEl.setText(translate(this.view.blocked));
 			} else if (this.view.form) {
 				const pages = this.view.form.pages.join(", ") || String(this.page);
-				this.statusEl.setText(`${translate("Inside form")} /${this.view.form.name}. ${translate("Changes here apply on every page that paints this form:")} ${pages}.`);
+				const appearance = this.view.form.name.match(/^@ap:\d+:(N|R)$/);
+				this.statusEl.setText(
+					appearance
+						? `${translate("Inside annotation appearance")} /${appearance[1]}. ${translate("Changes here apply to this annotation only.")}`
+						: `${translate("Inside form")} /${this.view.form.name}. ${translate("Changes here apply on every page that paints this form:")} ${pages}.`,
+				);
 			} else if (this.view.objects.length === 0) {
 				this.statusEl.setText(translate("This page has no text, image, path, form, inline image, shading, pattern or annotation objects in its content stream."));
 			} else {
@@ -422,10 +464,13 @@ export class ObjectEditModal extends Modal {
 		};
 		for (let index = 0; index < path.length; index += 1) {
 			this.breadcrumbEl.createSpan({ text: " › ", cls: "pdfbat-object-breadcrumb-sep" });
+			const rawName = path[index];
+			const appearance = rawName.match(/^@ap:\d+:(N|R)$/);
+			const label = appearance ? `${translate("Appearance")} /${appearance[1]}` : `/${rawName}`;
 			const level = this.breadcrumbEl.createEl("button", {
-				text: `/${path[index]}`,
+				text: label,
 				cls: "pdfbat-button pdfbat-object-breadcrumb-level",
-				attr: { type: "button", "aria-label": `${translate("Open form")} /${path.slice(0, index + 1).join("/")}` },
+				attr: { type: "button", "aria-label": `${translate("Open form")} ${label}` },
 			});
 			if (index === path.length - 1) level.addClass("mod-cta");
 			level.onclick = () => {
@@ -450,6 +495,82 @@ export class ObjectEditModal extends Modal {
 			this.undoStack.pop();
 			this.statusEl.setText(translate(error instanceof Error ? error.message : String(error)));
 		}
+	}
+
+	private async giveOwnClip(): Promise<void> {
+		const object = this.selected();
+		if (!object?.clipped) return;
+		try {
+			this.beginEdit();
+			this.bytes = await giveObjectOwnClip(this.bytes, this.page, object.id, this.formName ?? undefined);
+			this.selectedId = null;
+			await this.load();
+			this.statusEl.setText(translate("This object now has its own clipping path. Other objects keep the shared clip."));
+		} catch (error) {
+			this.undoStack.pop();
+			this.statusEl.setText(translate(error instanceof Error ? error.message : String(error)));
+		}
+	}
+
+	private async splitClip(): Promise<void> {
+		const object = this.selected();
+		if (!object?.clipped) return;
+		try {
+			this.beginEdit();
+			this.bytes = await splitObjectClip(this.bytes, this.page, object.id, this.formName ?? undefined);
+			this.selectedId = null;
+			await this.load();
+			this.statusEl.setText(translate("The clip was removed from this object. Other objects keep their clip."));
+		} catch (error) {
+			this.undoStack.pop();
+			this.statusEl.setText(translate(error instanceof Error ? error.message : String(error)));
+		}
+	}
+
+	private async splitGroup(): Promise<void> {
+		const object = this.selected();
+		if (!object?.formName || !object.group) return;
+		try {
+			this.beginEdit();
+			this.bytes = await splitTransparencyGroup(this.bytes, this.page, object.formName);
+			this.selectedId = null;
+			await this.load();
+			this.statusEl.setText(translate("The safe transparency group was split into its member objects."));
+		} catch (error) {
+			this.undoStack.pop();
+			this.statusEl.setText(translate(error instanceof Error ? error.message : String(error)));
+		}
+	}
+
+	private async applyColour(): Promise<void> {
+		const object = this.selected();
+		if (!object) return;
+		const value = this.colourInput.value.replace(/^#/, "");
+		if (!/^[0-9a-fA-F]{6}$/.test(value)) return;
+		const colour = {
+			r: Number.parseInt(value.slice(0, 2), 16) / 255,
+			g: Number.parseInt(value.slice(2, 4), 16) / 255,
+			b: Number.parseInt(value.slice(4, 6), 16) / 255,
+		};
+		try {
+			this.beginEdit();
+			this.bytes = await setPageObjectColour(this.bytes, this.page, object.id, colour, this.formName ?? undefined);
+			await this.load();
+			this.statusEl.setText(translate("The object colour changed."));
+		} catch (error) {
+			this.undoStack.pop();
+			this.statusEl.setText(translate(error instanceof Error ? error.message : String(error)));
+		}
+	}
+
+	private async openAppearance(key: string): Promise<void> {
+		const object = this.selected();
+		if (!object?.appearanceKeys?.includes(key)) return;
+		const index = object.id.match(/^n(\d+):/)?.[1];
+		if (index === undefined) return;
+		this.formName = `@ap:${index}:${key}`;
+		this.selectedId = null;
+		await this.load();
 	}
 
 	private renderList(): void {
@@ -495,6 +616,19 @@ export class ObjectEditModal extends Modal {
 		const selected = this.selected();
 		this.openFormButton.hidden = !selected?.formName;
 		this.openFormButton.setText(selected?.formName ? `${translate("Open form")} /${selected.formName}` : translate("Open form"));
+		this.ownClipButton.hidden = !(selected?.clipped && selected.clipShared);
+		this.splitClipButton.hidden = !selected?.clipped;
+		this.groupSplitButton.hidden = !(selected?.group && selected.formName);
+		this.appearanceButtons.empty();
+		this.appearanceButtons.hidden = !(selected?.appearanceKeys?.length);
+		for (const key of selected?.appearanceKeys ?? []) {
+			const button = this.appearanceButtons.createEl("button", {
+				text: `${translate("Open appearance")} /${key}`,
+				cls: "pdfbat-button",
+				attr: { type: "button", "aria-label": `${translate("Open annotation appearance")} /${key}` },
+			});
+			button.onclick = () => void this.openAppearance(key);
+		}
 	}
 
 	private async openSelectedForm(): Promise<void> {
@@ -1424,6 +1558,7 @@ export class ObjectEditModal extends Modal {
 		if (known.includes("named colour")) reasons.push(translate("it uses a named colour space"));
 		if (known.includes("annotation")) reasons.push(translate("an annotation appearance stream cannot be copied"));
 		if (known.includes("XObject")) reasons.push(translate("this XObject type cannot be copied"));
+		if (known.includes("transparency group")) reasons.push(translate("its transparency group has a blend mode, soft mask or alpha below 1"));
 		return `${translate("Cannot copy this object:")} ${reasons.join(", ")}.`;
 	}
 
@@ -1437,7 +1572,7 @@ export class ObjectEditModal extends Modal {
 			this.statusEl.setText(this.copyReason(object));
 			return;
 		}
-		clipboard = { bytes: this.bytes, page: this.page, objectId: object.id, label: object.label };
+		clipboard = { bytes: this.bytes, page: this.page, objectId: object.id, label: object.label, formName: this.formName ?? undefined };
 		this.statusEl.setText(
 			`${translate("Copied")} ${object.label}. ${translate("Paste here, or open another PDF's object view and paste it there.")}`,
 		);
@@ -1456,6 +1591,7 @@ export class ObjectEditModal extends Modal {
 				clipboard.objectId,
 				this.bytes,
 				this.page,
+				{ sourceFormName: clipboard.formName, targetFormName: this.formName ?? undefined },
 			);
 			this.bytes = result.bytes;
 			await this.load();

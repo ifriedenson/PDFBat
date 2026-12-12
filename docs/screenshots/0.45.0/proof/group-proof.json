@@ -1,0 +1,13 @@
+{
+  "members": [
+    "path",
+    "path"
+  ],
+  "refusals": {
+    "blendMode": "Form /Grouped-7098480789 is a transparency group, but its /BM is Multiply, not Normal. PDFBat cannot split it without changing the result, so nothing was written.",
+    "softMask": "Form /Grouped-7098480789 is a transparency group, but it has an /SMask. PDFBat cannot split it without changing the result, so nothing was written.",
+    "alpha": "Form /Grouped-7098480789 is a transparency group, but its /ca is 0.5, below 1. PDFBat cannot split it without changing the result, so nothing was written."
+  },
+  "beforeBytes": 972,
+  "afterBytes": 1275
+}

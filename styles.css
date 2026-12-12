@@ -1085,8 +1085,27 @@
 	margin: 0;
 }
 .pdfbat-object-form-open[hidden],
-.pdfbat-object-form-copy[hidden] {
+.pdfbat-object-form-copy[hidden],
+.pdfbat-object-clip-own[hidden],
+.pdfbat-object-clip-split[hidden],
+.pdfbat-object-group-split[hidden],
+.pdfbat-object-appearance-buttons[hidden] {
 	display: none;
+}
+.pdfbat-object-appearance-buttons {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+.pdfbat-object-colour {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+.pdfbat-object-colour input[type="color"] {
+	width: 44px;
+	height: 44px;
+	padding: 2px;
 }
 .pdfbat-object-form-copy {
 	margin-top: 2px;
