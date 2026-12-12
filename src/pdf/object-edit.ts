@@ -11,6 +11,7 @@ import {
 	PDFStream,
 	PDFString,
 } from "pdf-lib";
+import { Encodings, Font } from "@pdf-lib/standard-fonts";
 import { PdfOpError } from "./ops";
 import {
 	Token,
@@ -28,6 +29,24 @@ export interface PageObjectBox {
 	y: number;
 	width: number;
 	height: number;
+}
+
+export interface PageTransform {
+	a: number;
+	b: number;
+	c: number;
+	d: number;
+	e: number;
+	f: number;
+}
+
+export interface CopyPageResult {
+	bytes: Uint8Array;
+	scaledX: number;
+	scaledY: number;
+	sourceRotation: number;
+	targetRotation: number;
+	uprightCorrection: number;
 }
 
 export interface PageObjectInfo {
@@ -76,6 +95,9 @@ interface RawObject {
 	kind: PageObjectKind;
 	start: number;
 	end: number;
+	/** The q…Q block that contains only this object, when it has one. */
+	outerStart?: number;
+	outerEnd?: number;
 	ctm: Matrix;
 	box: Box;
 	label: string;
@@ -90,6 +112,8 @@ interface RawObject {
 const IDENTITY: Matrix = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
 const PATH_STARTS = new Set(["m", "l", "c", "v", "y", "re"]);
 const PAINT = new Set(["S", "s", "f", "F", "f*", "B", "B*", "b", "b*"]);
+export const TEXT_WIDTH_TOLERANCE = 0.1;
+
 const FILL_COLOUR = new Set(["g", "rg", "k", "cs", "sc", "scn"]);
 const STROKE_COLOUR = new Set(["G", "RG", "K", "CS", "SC", "SCN"]);
 const LINE_STYLE = new Set(["w", "J", "j", "M", "d"]);
@@ -105,8 +129,26 @@ function multiply(left: Matrix, right: Matrix): Matrix {
 	};
 }
 
+function numberText(value: number): string {
+	if (!Number.isFinite(value) || Math.abs(value) < 1e-9) return "0";
+	return value.toFixed(6).replace(/0+$/, "").replace(/\.$/, "");
+}
+
+function matrixText(matrix: Matrix): string {
+	return `${numberText(matrix.a)} ${numberText(matrix.b)} ${numberText(matrix.c)} ${numberText(matrix.d)} ${numberText(matrix.e)} ${numberText(matrix.f)}`;
+}
+
 function translate(x: number, y: number): Matrix {
 	return { a: 1, b: 0, c: 0, d: 1, e: x, f: y };
+}
+
+function rotate(degrees: number): Matrix {
+	const radians = (degrees * Math.PI) / 180;
+	return { a: Math.cos(radians), b: Math.sin(radians), c: -Math.sin(radians), d: Math.cos(radians), e: 0, f: 0 };
+}
+
+function aroundPivot(matrix: Matrix, pivot: { x: number; y: number }): Matrix {
+	return multiply(multiply(translate(pivot.x, pivot.y), matrix), translate(-pivot.x, -pivot.y));
 }
 
 function inverse(matrix: Matrix): Matrix | null {
@@ -305,6 +347,7 @@ function parsePage(doc: PDFDocument, pageIndex: number): { objects: RawObject[];
 	let ctm = IDENTITY;
 	const stack: Matrix[] = [];
 	const clipStack: boolean[] = [];
+	const blockStack: Array<{ token: number; count: number }> = [];
 	let clipActive = false;
 	let fillStyle = "";
 	let strokeStyle = "";
@@ -352,10 +395,19 @@ function parsePage(doc: PDFDocument, pageIndex: number): { objects: RawObject[];
 			if (op === "q") {
 				stack.push(ctm);
 				clipStack.push(clipActive);
+				blockStack.push({ token: index, count: objects.length });
 			} else if (op === "Q") {
 				if (stack.length === 0) {
 					blocked = `Page ${pageIndex + 1} has an unbalanced Q operator. PDFBat cannot map its objects safely.`;
 					return { objects: [], blocked, pageGroup };
+				}
+				const frame = blockStack.pop();
+				if (frame && objects.length === frame.count + 1) {
+					const only = objects[objects.length - 1];
+					if (only && only.slot === slotIndex && only.start > frame.token) {
+						only.outerStart = frame.token;
+						only.outerEnd = index;
+					}
 				}
 				ctm = stack.pop() as Matrix;
 				clipActive = clipStack.pop() ?? false;
@@ -613,22 +665,84 @@ export async function movePageObject(
 	if (!Number.isFinite(dx) || !Number.isFinite(dy) || (Math.abs(dx) < 0.001 && Math.abs(dy) < 0.001)) {
 		return bytes;
 	}
+	return transformPageObject(bytes, pageNumber, objectId, { a: 1, b: 0, c: 0, d: 1, e: dx, f: dy });
+}
+
+/** Apply a page-space affine transform around a pivot, inside the object's own cm wrapper. */
+export async function transformPageObject(
+	bytes: Uint8Array,
+	pageNumber: number,
+	objectId: string,
+	matrix: PageTransform,
+	pivot?: { x: number; y: number },
+): Promise<Uint8Array> {
 	const doc = await PDFDocument.load(bytes, { updateMetadata: false });
 	const found = sourceObject(doc, pageNumber, objectId);
 	const inverseCtm = inverse(found.object.ctm);
 	if (!inverseCtm) throw new PdfOpError("This object has a singular transform. PDFBat cannot move it safely.");
-	const local = {
-		x: inverseCtm.a * dx + inverseCtm.c * dy,
-		y: inverseCtm.b * dx + inverseCtm.d * dy,
-	};
+	const pageTransform = pivot
+		? aroundPivot(matrix, pivot)
+		: matrix;
+	const local = multiply(multiply(inverseCtm, pageTransform), found.object.ctm);
 	const slots = contentSlots(doc, pageNumber - 1);
 	const slot = slots[found.slot];
 	if (!slot) throw new PdfOpError("The page content stream is missing. Nothing was written.");
 	const tokens = tokenize(bytesToLatin1(slot.bytes));
 	const before = tokens.slice(0, found.object.start).map((token) => token.raw).join("");
 	const after = tokens.slice(found.object.end + 1).map((token) => token.raw).join("");
-	const wrapper = `\nq\n1 0 0 1 ${local.x} ${local.y} cm\n`;
+	const wrapper = `\nq\n${matrixText(local)} cm\n`;
 	const next = `${before}${wrapper}${found.object.raw}\nQ\n${after}`;
+	writeSlot(doc, pageNumber - 1, found.slot, next);
+	return doc.save({ useObjectStreams: true, updateFieldAppearances: false });
+}
+
+function objectBlock(object: RawObject): { start: number; end: number } {
+	return {
+		start: object.outerStart ?? object.start,
+		end: object.outerEnd ?? object.end,
+	};
+}
+
+/** Move one object earlier or later in its own content stream, so paint order changes. */
+export async function reorderPageObject(
+	bytes: Uint8Array,
+	pageNumber: number,
+	objectId: string,
+	direction: "forward" | "backward" | "front" | "back",
+): Promise<Uint8Array> {
+	const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+	const found = sourceObject(doc, pageNumber, objectId);
+	const siblings = found.parsed.objects
+		.filter((entry) => entry.slot === found.slot)
+		.sort((left, right) => left.start - right.start);
+	const index = siblings.findIndex((entry) => entry.start === found.object.start && entry.end === found.object.end);
+	if (index < 0) throw new PdfOpError("That page object is no longer in this PDF. Refresh the object list.");
+	const targetIndex =
+		direction === "forward" ? index + 1 : direction === "backward" ? index - 1 : direction === "front" ? siblings.length - 1 : 0;
+	if (targetIndex < 0 || targetIndex >= siblings.length || targetIndex === index) {
+		throw new PdfOpError("This object is already at the edge of its content stream. PDFBat cannot move it further in that direction.");
+	}
+	const target = siblings[targetIndex];
+	const sourceBlock = objectBlock(found.object);
+	const targetBlock = objectBlock(target);
+	const slots = contentSlots(doc, pageNumber - 1);
+	const slot = slots[found.slot];
+	if (!slot) throw new PdfOpError("The page content stream is missing. Nothing was written.");
+	const tokens = tokenize(bytesToLatin1(slot.bytes));
+	const sourceText = tokens.slice(sourceBlock.start, sourceBlock.end + 1).map((token) => token.raw).join("");
+	const isolated = `\nq\n${found.object.style}${sourceText}\nQ\n`;
+	let next: string;
+	if (sourceBlock.start < targetBlock.start) {
+		const before = tokens.slice(0, sourceBlock.start).map((token) => token.raw).join("");
+		const middle = tokens.slice(sourceBlock.end + 1, targetBlock.end + 1).map((token) => token.raw).join("");
+		const after = tokens.slice(targetBlock.end + 1).map((token) => token.raw).join("");
+		next = `${before}${middle}${isolated}${after}`;
+	} else {
+		const before = tokens.slice(0, targetBlock.start).map((token) => token.raw).join("");
+		const middle = tokens.slice(targetBlock.start, sourceBlock.start).map((token) => token.raw).join("");
+		const after = tokens.slice(sourceBlock.end + 1).map((token) => token.raw).join("");
+		next = `${before}${isolated}${middle}${after}`;
+	}
 	writeSlot(doc, pageNumber - 1, found.slot, next);
 	return doc.save({ useObjectStreams: true, updateFieldAppearances: false });
 }
@@ -749,14 +863,207 @@ function remapRaw(
 	return tokens.map((token) => token.raw).join("");
 }
 
-/** Copy one object to another page, in this file or another file. */
-export async function copyPageObject(
+interface FontGlyph {
+	code: number;
+	name: string;
+	width: number;
+}
+
+interface TextPlan {
+	fontSize: number;
+	tokens: Token[];
+	replace: Token;
+	glyphs: Map<number, FontGlyph>;
+	oldWidth: number;
+}
+
+function asArray(doc: PDFDocument, value: unknown): PDFArray | null {
+	const found = value instanceof PDFRef ? doc.context.lookup(value) : value;
+	return found instanceof PDFArray ? found : null;
+}
+
+function simpleEncoding(doc: PDFDocument, font: PDFDict): { glyphs: Map<number, FontGlyph>; byName: Map<string, FontGlyph> } {
+	if (font.get(PDFName.of("Subtype"))?.toString() === "/Type0") {
+		throw new PdfOpError("This text uses a composite font. This slice cannot map a new string through its character map, so nothing was written.");
+	}
+	const encodingValue = font.get(PDFName.of("Encoding"));
+	if (encodingValue instanceof PDFDict) {
+		throw new PdfOpError("This text uses a custom font encoding. This slice cannot map a new string through it, so nothing was written.");
+	}
+	const encodingName = encodingValue?.toString().replace(/^\//, "") ?? "StandardEncoding";
+	if (encodingName !== "WinAnsiEncoding" && encodingName !== "StandardEncoding") {
+		throw new PdfOpError("This text uses a font encoding other than WinAnsi or Standard. This slice cannot edit it, so nothing was written.");
+	}
+	const encoding = Encodings.WinAnsi;
+	const widthsValue = font.get(PDFName.of("Widths"));
+	const widths = widthsValue ? asArray(doc, widthsValue) : null;
+	const firstCharValue = font.get(PDFName.of("FirstChar"));
+	const firstChar = firstCharValue instanceof PDFNumber ? firstCharValue.asNumber() : 0;
+	const descriptor = asDict(doc, font.get(PDFName.of("FontDescriptor")));
+	const missingValue = descriptor?.get(PDFName.of("MissingWidth"));
+	const missingWidth = missingValue instanceof PDFNumber ? missingValue.asNumber() : 0;
+	const baseName = font.get(PDFName.of("BaseFont"))?.toString().replace(/^\//, "").replace(/^[A-Z]{6}\+/, "") ?? "";
+	let standard: ReturnType<typeof Font.load> | null = null;
+	try {
+		standard = baseName ? Font.load(baseName as never) : null;
+	} catch {
+		standard = null;
+	}
+	if (!widths && !standard) {
+		throw new PdfOpError("This text uses an embedded font with no usable widths. This slice cannot measure a new string, so nothing was written.");
+	}
+	const glyphs = new Map<number, FontGlyph>();
+	const byName = new Map<string, FontGlyph>();
+	for (const codepoint of encoding.supportedCodePoints) {
+		if (encodingName === "StandardEncoding" && codepoint > 126) continue;
+		const mapped = encoding.encodeUnicodeCodePoint(codepoint);
+		const widthEntry = widths?.asArray()[mapped.code - firstChar];
+		const width = widths
+			? (widthEntry instanceof PDFNumber ? widthEntry.asNumber() : missingWidth)
+			: standard?.getWidthOfGlyph(mapped.name) ?? 0;
+		if (!width || width <= 0) continue;
+		const glyph = { code: mapped.code, name: mapped.name, width };
+		glyphs.set(mapped.code, glyph);
+		byName.set(String.fromCodePoint(codepoint), glyph);
+	}
+	return { glyphs, byName };
+}
+
+function textEditPlan(doc: PDFDocument, pageNumber: number, object: RawObject): TextPlan {
+	const tokens = tokenize(object.raw);
+	const fontNames = new Set<string>();
+	let fontSize = 10;
+	let shows = 0;
+	let show: Token | null = null;
+	let replace: Token | null = null;
+	let operands: Token[] = [];
+	for (const token of tokens) {
+		if (token.kind !== "operator") {
+			if (token.kind !== "space" && token.kind !== "comment") operands.push(token);
+			continue;
+		}
+		if (token.raw === "Tf") {
+			const name = nameToken(operands);
+			if (name) fontNames.add(name);
+			const size = numbers(operands).at(-1);
+			if (size !== undefined) fontSize = Math.abs(size) || 10;
+		} else if (token.raw === "Tj" || token.raw === "TJ") {
+			shows += 1;
+			const candidate = token.raw === "TJ" ? operands.find((entry) => entry.kind === "array") : operands.at(-1);
+			if (!candidate) continue;
+			if (candidate.kind === "array") {
+				const strings = (candidate.children ?? []).filter((entry) => entry.kind === "string" || entry.kind === "hexstring");
+				if (strings.length !== 1) {
+					throw new PdfOpError("This text object has more than one string run in TJ. This slice cannot replace it without reflowing, so nothing was written.");
+				}
+				show = candidate;
+				replace = strings[0]!;
+			} else if (candidate.kind === "string" || candidate.kind === "hexstring") {
+				show = candidate;
+				replace = candidate;
+			} else {
+				throw new PdfOpError("This text object has a show operator without a string. This slice cannot edit it, so nothing was written.");
+			}
+		}
+		operands = [];
+	}
+	if (shows !== 1 || !show || !replace) {
+		throw new PdfOpError("This text object has more than one show operation. This slice can edit only a single Tj or TJ run, so nothing was written.");
+	}
+	if (fontNames.size !== 1) {
+		throw new PdfOpError("This text object uses more than one font. This slice cannot map a new string through those fonts, so nothing was written.");
+	}
+	const resources = doc.getPage(pageNumber - 1).node.Resources();
+	const fonts = resources ? asDict(doc, resources.get(PDFName.of("Font"))) : null;
+	const font = fonts ? asDict(doc, fonts.get(PDFName.of([...fontNames][0]))) : null;
+	if (!font) throw new PdfOpError("This text object uses a font that is not in its page resources. This slice cannot edit it, so nothing was written.");
+	const { glyphs, byName } = simpleEncoding(doc, font);
+	let oldWidth = 0;
+	for (const byte of stringBytes(replace)) {
+		const glyph = glyphs.get(byte);
+		if (glyph) oldWidth += glyph.width;
+	}
+	oldWidth = (oldWidth / 1000) * fontSize;
+	return {
+		fontSize,
+		tokens,
+		replace: replace,
+		glyphs: new Map([...byName.entries()].map(([character, glyph]) => [character.codePointAt(0) ?? 0, glyph])),
+		oldWidth,
+	};
+}
+
+/** Replace one text show string only when every glyph already exists in its font. */
+export async function editPageObjectText(
+	bytes: Uint8Array,
+	pageNumber: number,
+	objectId: string,
+	newText: string,
+): Promise<Uint8Array> {
+	if (/[\r\n]/.test(newText)) {
+		throw new PdfOpError("The new text has a line break. This slice does not reflow text, so nothing was written.");
+	}
+	const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+	const found = sourceObject(doc, pageNumber, objectId);
+	if (found.object.kind !== "text") throw new PdfOpError("The selected object is not text. Nothing was written.");
+	const plan = textEditPlan(doc, pageNumber, found.object);
+	const codes: number[] = [];
+	let newWidth = 0;
+	for (const character of newText) {
+		const codepoint = character.codePointAt(0) ?? 0;
+		const glyph = plan.glyphs.get(codepoint);
+		if (!glyph) {
+			if (codepoint < 32) {
+				throw new PdfOpError(`The character U+${codepoint.toString(16).toUpperCase().padStart(4, "0")} is a control character. Nothing was written.`);
+			}
+			throw new PdfOpError(`The glyph for "${character}" is missing from this text object's font. Nothing was written.`);
+		}
+		codes.push(glyph.code);
+		newWidth += glyph.width;
+	}
+	newWidth = (newWidth / 1000) * plan.fontSize;
+	const limit = Math.max(plan.oldWidth, found.object.box.maxX - found.object.box.minX) * (1 + TEXT_WIDTH_TOLERANCE);
+	if (newWidth > limit + 0.01) {
+		throw new PdfOpError(
+			`The new text is wider than the object's box plus 10%. This slice does not reflow, so nothing was written.`,
+		);
+	}
+	const hex = Array.from(codes, (code) => code.toString(16).toUpperCase().padStart(2, "0")).join("");
+	plan.replace.raw = `<${hex}>`;
+	const next = plan.tokens.map((token) => token.raw).join("");
+	const slots = contentSlots(doc, pageNumber - 1);
+	const slot = slots[found.slot];
+	if (!slot) throw new PdfOpError("The page content stream is missing. Nothing was written.");
+	const before = tokenize(bytesToLatin1(slot.bytes));
+	const nextSlot = [
+		...before.slice(0, found.object.start).map((token) => token.raw),
+		next,
+		...before.slice(found.object.end + 1).map((token) => token.raw),
+	].join("");
+	writeSlot(doc, pageNumber - 1, found.slot, nextSlot);
+	return doc.save({ useObjectStreams: true, updateFieldAppearances: false });
+}
+
+function pageBox(doc: PDFDocument, pageNumber: number): { x: number; y: number; width: number; height: number } {
+	const box = doc.getPage(pageNumber - 1).getCropBox();
+	return { x: box.x, y: box.y, width: Math.max(1, box.width), height: Math.max(1, box.height) };
+}
+
+function pageRotation(doc: PDFDocument, pageNumber: number): number {
+	const value = doc.getPage(pageNumber - 1).node.get(PDFName.of("Rotate"));
+	if (!(value instanceof PDFNumber)) return 0;
+	const raw = value.asNumber();
+	return ((Math.round(raw / 90) * 90) % 360 + 360) % 360;
+}
+
+/** Copy one object to a page and adapt its page box and rotation. */
+export async function copyPageObjectAdapted(
 	sourceBytes: Uint8Array,
 	sourcePage: number,
 	objectId: string,
 	targetBytes: Uint8Array,
 	targetPage: number,
-): Promise<Uint8Array> {
+): Promise<CopyPageResult> {
 	const source = await PDFDocument.load(sourceBytes, { updateMetadata: false });
 	const target = await PDFDocument.load(targetBytes, { updateMetadata: false });
 	if (targetPage < 1 || targetPage > target.getPageCount()) {
@@ -767,13 +1074,54 @@ export async function copyPageObject(
 	if (found.object.clipped) throw new PdfOpError("This object is inside a clipping path. This slice cannot split a clip, so nothing was copied.");
 	if (found.object.transparent) throw new PdfOpError("This object uses a soft mask or blend mode. This slice cannot copy it safely.");
 	if (found.object.namedColour) throw new PdfOpError("This object uses a named colour space. This slice cannot copy it safely.");
+	const sourceBox = pageBox(source, sourcePage);
+	const targetBox = pageBox(target, targetPage);
+	const scaleX = targetBox.width / sourceBox.width;
+	const scaleY = targetBox.height / sourceBox.height;
+	const sourceCenter = {
+		x: (found.object.box.minX + found.object.box.maxX) / 2,
+		y: (found.object.box.minY + found.object.box.maxY) / 2,
+	};
+	const mappedCenter = {
+		x: targetBox.x + (sourceCenter.x - sourceBox.x) * scaleX,
+		y: targetBox.y + (sourceCenter.y - sourceBox.y) * scaleY,
+	};
+	const sourceRotation = pageRotation(source, sourcePage);
+	const targetRotation = pageRotation(target, targetPage);
+	const uprightCorrection = sourceRotation - targetRotation;
+	const baseMap = multiply(
+		multiply(translate(targetBox.x, targetBox.y), { a: scaleX, b: 0, c: 0, d: scaleY, e: 0, f: 0 }),
+		translate(-sourceBox.x, -sourceBox.y),
+	);
+	const pageMap = uprightCorrection
+		? multiply(aroundPivot(rotate(uprightCorrection), mappedCenter), baseMap)
+		: baseMap;
 	const refs = new Map<string, PDFRef>();
 	const raw = remapRaw(found.object.raw, source, target, targetPage - 1, sourcePage - 1, refs);
-	const ctm = found.object.ctm;
-	const content = `q\n${ctm.a} ${ctm.b} ${ctm.c} ${ctm.d} ${ctm.e} ${ctm.f} cm\n${found.object.style}${raw}\nQ\n`;
+	const finalMap = multiply(pageMap, found.object.ctm);
+	const content = `q\n${matrixText(finalMap)} cm\n${found.object.style}${raw}\nQ\n`;
 	const streamRef = target.context.register(
 		PDFRawStream.of(target.context.obj({ Length: latin1ToBytes(content).length }), latin1ToBytes(content)),
 	);
 	target.getPage(targetPage - 1).node.addContentStream(streamRef);
-	return target.save({ useObjectStreams: true, updateFieldAppearances: false });
+	const bytes = await target.save({ useObjectStreams: true, updateFieldAppearances: false });
+	return {
+		bytes,
+		scaledX: scaleX,
+		scaledY: scaleY,
+		sourceRotation,
+		targetRotation,
+		uprightCorrection,
+	};
+}
+
+/** Copy one object to another page, in this file or another file. */
+export async function copyPageObject(
+	sourceBytes: Uint8Array,
+	sourcePage: number,
+	objectId: string,
+	targetBytes: Uint8Array,
+	targetPage: number,
+): Promise<Uint8Array> {
+	return (await copyPageObjectAdapted(sourceBytes, sourcePage, objectId, targetBytes, targetPage)).bytes;
 }

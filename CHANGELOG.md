@@ -3,6 +3,27 @@
 All notable changes to PDFBat. Every entry is a released version; the detailed
 capability contract lives in [docs/plan.md](docs/plan.md).
 
+## 0.35.0
+
+Second page-object slice: resize, rotate, shear, z-order, adaptive paste, document-level undo and one-string text replacement.
+
+- **Handles and transforms.** Eight resize handles and a rotate knob; 15° rotate, 10° shear,
+  and forward/backward z-order in **Object tools**. Each change goes into the object's own
+  `cm` wrapper, and rotation stays around the object centre after save and reopen.
+- **Adaptive paste.** Paste maps the source CropBox to the target CropBox, including
+  origins and separate X/Y scale, and corrects a different target `/Rotate` so the object
+  is upright. The dialog states the scale and rotation correction.
+- **Undo after close.** The last 25 snapshots live with the saved document path, so
+  Ctrl/Cmd+Z still works after the object view is closed and reopened. Save hands the
+  history to the new copy.
+- **Text replacement, not a text editor.** One `Tj` or one-string `TJ` can change when a
+  single simple font has every glyph, and the result stays within the box plus 10%.
+  Position, size and spacing are unchanged; missing glyphs, multiple fonts, unmappable
+  encodings and overflow refuse before any write.
+- **Spanish and proof.** All new labels and refusals have Spanish keys and patterns; the
+  build fails on a missing key. Tests prove transform geometry, z-order by pixel colour,
+  adaptive paste centre and rotation, text refusals and the 25-snapshot limit.
+
 ## 0.34.0
 
 First slice of page-object editing: select, move, delete and copy text runs, images and vector paths.

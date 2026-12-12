@@ -872,10 +872,13 @@
 	max-width: 100%;
 	margin: 8px auto;
 }
+.pdfbat-object-modal {
+	width: min(960px, 94vw);
+}
 .pdfbat-object-list {
 	flex: 0 0 auto;
-	min-height: 92px;
-	max-height: 150px;
+	min-height: 72px;
+	max-height: 110px;
 	width: 100%;
 	box-sizing: border-box;
 	overflow-x: hidden;
@@ -900,6 +903,17 @@
 }
 .pdfbat-object-stage {
 	flex: 0 0 auto;
+}
+.pdfbat-object-tools {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+.pdfbat-object-tools[hidden] {
+	display: none;
+}
+.pdfbat-object-tools .pdfbat-button {
+	margin: 0;
 }
 .pdfbat-ink-page {
 	display: block;
@@ -1487,6 +1501,16 @@
 	word-break: break-word;
 }
 @media (max-width: 480px) {
+	.pdfbat-object-modal .pdfbat-description {
+		display: none;
+	}
+	.pdfbat-object-modal .pdfbat-ink-nav .pdfbat-button {
+		padding: 5px 8px;
+		font-size: var(--font-ui-smaller);
+	}
+	.pdfbat-object-list {
+		max-height: 92px;
+	}
 	.pdfbat-stamp-candidate {
 		flex-direction: column-reverse;
 	}

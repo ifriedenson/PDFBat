@@ -121,6 +121,36 @@ describe("complete Spanish catalog", () => {
 		}
 	});
 
+	it("covers the 0.35 labels and refusals", () => {
+		for (const key of [
+			"Object tools",
+			"Edit text",
+			"Rotate left",
+			"Rotate right",
+			"Shear left",
+			"Shear right",
+			"Send backward",
+			"Bring forward",
+			"New text",
+			"Apply text",
+			"Rotated",
+			"Resized",
+			"Sheared",
+			"Scaled to the target page box",
+			"Target page rotation corrected",
+			"This text object uses more than one font. This slice cannot map a new string through those fonts, so nothing was written.",
+			"The new text is wider than the object's box plus 10%. This slice does not reflow, so nothing was written.",
+		]) {
+			expect(REQUIRED_ENGLISH).toContain(key);
+			expect(SPANISH[key]).toBeTruthy();
+			expect(SPANISH[key]).not.toBe(key);
+		}
+		setPdfBatLanguageForTests("es");
+		expect(translate('The glyph for "漢" is missing from this text object\'s font. Nothing was written.')).toContain("Falta el glifo");
+		expect(translate("Scaled to the target page box")).toBe("Escalado al cuadro de página de destino");
+		setPdfBatLanguageForTests(null);
+	});
+
 	it("switches translation on for Spanish", () => {
 		setPdfBatLanguageForTests("es");
 		expect(translate("Cancel")).toBe("Cancelar");

@@ -66,7 +66,7 @@ reader is pdf.js. It never runs PDF JavaScript and never asks an AI service abou
 | Action | Status | Evidence | Plan and reason |
 |---|---|---|---|
 | Undo / Redo | No | - | Cannot: PDFBat edits a copy and opens it. A general undo stack would need a document session model in the host. |
-| Cut / Copy / Paste page objects | Partial | `pdfbat-object-edit`, `src/pdf/object-edit.ts` | **First slice in 0.34.0.** Lists whole text blocks, image `Do` objects and painted paths from the page content stream; delete, move with undo, and copy/paste to another page or open PDF work. Still Partial: no text-content edit, resize, rotate, z-order, form internals, clip splitting or copy from a transparency group. |
+| Cut / Copy / Paste page objects | Partial | `pdfbat-object-edit`, `src/pdf/object-edit.ts` | **Two slices: 0.34.0 and 0.35.0.** Lists whole text blocks, image `Do` objects and painted paths; delete, move, resize, rotate, shear, reorder, copy and paste work. Paste maps the source page box and origin onto the target and corrects target `/Rotate`; undo keeps 25 snapshots per saved doc across dialog closes; one simple-font string can be replaced when every glyph exists and the width stays inside the box tolerance. Still Partial: no adding text or objects, reflow, font changes, multi-show/multi-font text, form internals, clip splitting, transparency-group copy or inline/shading/pattern selection. |
 | Select all / Select object | No | - | Later. The reader has no object-selection layer; text selection is not a PDF object editor. |
 | Find | Yes | `pdfbat-find` | Shipped. Text-layer find, with ticked hits written as highlights. |
 | Advanced search across files | Yes | `pdfbat-search-vault` | Shipped. Folder search, case and whole-word switches, capped runs. |
@@ -297,11 +297,11 @@ The largest ordinary-PDF gaps left after 0.29.0 are:
    still never executed.
 3. **Accessibility tagging, preflight, measurement and full print production.** Each
    needs a specialist engine or editor, not a command over the existing page tree.
-4. **Arbitrary page-object editing.** 0.34.0 ships the first slice: select, move,
-   delete and copy text blocks, image `Do` objects and painted paths. Editing text
-   content, resizing, z-order, form internals, clip splitting and copy from a
-   transparency group still need a full content editor; text and picture redaction do
-   not replace it.
+4. **Arbitrary page-object editing.** 0.34.0 and 0.35.0 ship two slices: select, move,
+   delete, copy, resize, rotate, shear and reorder text blocks, image `Do` objects and
+   painted paths, plus one-string text replacement. Adding objects or text, reflow,
+   form internals, clip splitting and transparency-group copy still need a full content
+   editor; text and picture redaction do not replace it.
 
 The refusals are deliberate: Office conversion, cloud review and signing, AI, PDF
 JavaScript, XFA layout, 3D/multimedia playback, certificate trust chains and OS

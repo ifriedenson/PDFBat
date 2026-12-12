@@ -129,8 +129,57 @@ export const SPANISH: Record<string, string> = {
 		"Esta página no tiene objetos de texto, imagen o trazado en su flujo de contenido.",
 	"Select an object. This page has a transparency group, so copy is refused and move or delete stays on this page.":
 		"Seleccione un objeto. Esta página tiene un grupo de transparencia, así que se rechaza copiar y mover o eliminar se queda en esta página.",
-	"Select an object on the page or in the list. Arrow keys move it by 1 pt; hold Shift for 10 pt.":
-		"Seleccione un objeto en la página o en la lista. Las flechas lo mueven 1 pt; mantenga Mayús para 10 pt.",
+	"Select an object on the page or in the list. Drag a corner to resize; drag the round handle to rotate. Arrow keys move it by 1 pt; hold Shift for 10 pt.":
+		"Seleccione un objeto en la página o en la lista. Arrastre una esquina para cambiar el tamaño; arrastre el tirador redondo para girar. Las flechas lo mueven 1 pt; mantenga Mayús para 10 pt.",
+	"Drag the object or its handles. Only that object's operators change; the original file is never changed.":
+		"Arrastre el objeto o sus tiradores. Solo cambian los operadores de ese objeto; el archivo original nunca cambia.",
+	"Object tools": "Herramientas del objeto",
+	"Show object transform, text and z-order tools": "Mostrar herramientas de transformación, texto y orden de capas del objeto",
+	"Edit text": "Editar texto",
+	"Rotate left": "Girar a la izquierda",
+	"Rotate right": "Girar a la derecha",
+	"Shear left": "Inclinar a la izquierda",
+	"Shear right": "Inclinar a la derecha",
+	"Send backward": "Enviar atrás",
+	"Bring forward": "Traer adelante",
+	"Only the string changes. Position, size, spacing and the existing font stay as they are.":
+		"Solo cambia la cadena. La posición, el tamaño, el espaciado y la fuente existente se mantienen tal como están.",
+	"New text": "Texto nuevo",
+	"Apply text": "Aplicar texto",
+	"Select a text object first.": "Seleccione primero un objeto de texto.",
+	"Rotated": "Girado",
+	"Resized": "Redimensionado",
+	"Sheared": "Inclinado",
+	"Changed text to": "Texto cambiado a",
+	"Moved one step later in the paint order.": "Movido un paso después en el orden de pintado.",
+	"Moved one step earlier in the paint order.": "Movido un paso antes en el orden de pintado.",
+	"Scaled to the target page box": "Escalado al cuadro de página de destino",
+	"Target page rotation corrected": "Rotación de la página de destino corregida",
+	"This object is already at the edge of its content stream. PDFBat cannot move it further in that direction.":
+		"Este objeto ya está en el borde de su flujo de contenido. PDFBat no puede moverlo más en esa dirección.",
+	"This text uses a composite font. This slice cannot map a new string through its character map, so nothing was written.":
+		"Este texto usa una fuente compuesta. Esta entrega no puede asignar una cadena nueva mediante su mapa de caracteres, así que no se escribió nada.",
+	"This text uses a custom font encoding. This slice cannot map a new string through it, so nothing was written.":
+		"Este texto usa una codificación de fuente personalizada. Esta entrega no puede asignar una cadena nueva mediante ella, así que no se escribió nada.",
+	"This text uses a font encoding other than WinAnsi or Standard. This slice cannot edit it, so nothing was written.":
+		"Este texto usa una codificación de fuente distinta de WinAnsi o Standard. Esta entrega no puede editarlo, así que no se escribió nada.",
+	"This text uses an embedded font with no usable widths. This slice cannot measure a new string, so nothing was written.":
+		"Este texto usa una fuente incrustada sin anchos utilizables. Esta entrega no puede medir una cadena nueva, así que no se escribió nada.",
+	"This text object has more than one string run in TJ. This slice cannot replace it without reflowing, so nothing was written.":
+		"Este objeto de texto tiene más de una tirada de cadena en TJ. Esta entrega no puede reemplazarlo sin redistribuir, así que no se escribió nada.",
+	"This text object has a show operator without a string. This slice cannot edit it, so nothing was written.":
+		"Este objeto de texto tiene un operador de dibujo sin cadena. Esta entrega no puede editarlo, así que no se escribió nada.",
+	"This text object has more than one show operation. This slice can edit only a single Tj or TJ run, so nothing was written.":
+		"Este objeto de texto tiene más de una operación de dibujo. Esta entrega solo puede editar una única tirada Tj o TJ, así que no se escribió nada.",
+	"This text object uses more than one font. This slice cannot map a new string through those fonts, so nothing was written.":
+		"Este objeto de texto usa más de una fuente. Esta entrega no puede asignar una cadena nueva mediante esas fuentes, así que no se escribió nada.",
+	"This text object uses a font that is not in its page resources. This slice cannot edit it, so nothing was written.":
+		"Este objeto de texto usa una fuente que no está en los recursos de su página. Esta entrega no puede editarlo, así que no se escribió nada.",
+	"The new text has a line break. This slice does not reflow text, so nothing was written.":
+		"El texto nuevo tiene un salto de línea. Esta entrega no redistribuye el texto, así que no se escribió nada.",
+	"The selected object is not text. Nothing was written.": "El objeto seleccionado no es texto. No se escribió nada.",
+	"The new text is wider than the object's box plus 10%. This slice does not reflow, so nothing was written.":
+		"El texto nuevo es más ancho que el cuadro del objeto más un 10 %. Esta entrega no redistribuye, así que no se escribió nada.",
 	"No objects are listed for this page.": "No hay objetos listados para esta página.",
 	"Select an object first.": "Seleccione un objeto primero.",
 	"Copy an object first, then paste it here.": "Copie un objeto primero y luego péguelo aquí.",
@@ -480,6 +529,14 @@ const PATTERNS: Array<[RegExp, (match: RegExpMatchArray) => string]> = [
 	[
 		/^The page content stream is missing\. Nothing was written\.$/,
 		() => `Falta el flujo de contenido de la página. No se escribió nada.`,
+	],
+	[
+		/^The glyph for "(.+)" is missing from this text object's font\. Nothing was written\.$/,
+		(m) => `Falta el glifo de «${m[1]}» en la fuente de este objeto de texto. No se escribió nada.`,
+	],
+	[
+		/^The character U\+([0-9A-F]+) is a control character\. Nothing was written\.$/,
+		(m) => `El carácter U+${m[1]} es un carácter de control. No se escribió nada.`,
 	],
 ];
 

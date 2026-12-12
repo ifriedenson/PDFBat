@@ -221,6 +221,7 @@ import { CompressModal, CompressValues } from "./ui/CompressModal";
 import { RedactModal } from "./ui/RedactModal";
 import { AreaRedactModal } from "./ui/AreaRedactModal";
 import { ObjectEditModal } from "./ui/ObjectEditModal";
+import { setObjectHistory } from "./pdf/object-history";
 import { ReplacePagesModal } from "./ui/ReplacePagesModal";
 import { ProtectModal } from "./ui/ProtectModal";
 import { PageLabelsModal } from "./ui/PageLabelsModal";
@@ -4439,14 +4440,15 @@ export default class PdfBatPlugin extends Plugin {
 				fileName: file.name,
 				pageCount,
 				bytes,
-				onSubmit: (output) => void this.runObjectEdit(file, output),
+				historyKey: file.path,
+				onSubmit: (output, history) => void this.runObjectEdit(file, output, history),
 			}).open();
 		} catch (error) {
 			this.fail(error);
 		}
 	}
 
-	private async runObjectEdit(file: TFile, bytes: Uint8Array): Promise<void> {
+	private async runObjectEdit(file: TFile, bytes: Uint8Array, history: Uint8Array[]): Promise<void> {
 		try {
 			const saved = await this.saveNextTo(
 				this.folderOf(file),
@@ -4454,6 +4456,7 @@ export default class PdfBatPlugin extends Plugin {
 				"objects",
 				bytes,
 			);
+			setObjectHistory(saved.path, history);
 			new Notice(`${translate("PDFBat: saved object edits in")} ${saved.name}.`, 9000);
 			await this.open(saved);
 		} catch (error) {
