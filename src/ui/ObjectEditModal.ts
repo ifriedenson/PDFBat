@@ -3,11 +3,13 @@ import { translate } from "../i18n";
 import {
 	AddTextFont,
 	AddTextOptions,
+	AddTextRunSpec,
 	PageObjectInfo,
 	PageObjectView,
 	PageTransform,
 	addPageText,
 	copyPageObjectAdapted,
+	measureAddText,
 	deletePageObject,
 	editPageObjectText,
 	inspectFormObjects,
@@ -916,6 +918,14 @@ export class ObjectEditModal extends Modal {
 	): Promise<void> {
 		try {
 			this.beginEdit();
+			const measured = measureAddText({
+				...options,
+				x: box.x,
+				y: box.y,
+				width: box.width,
+				height: box.height,
+				formName: this.formName ?? undefined,
+			});
 			this.bytes = await addPageText(this.bytes, this.page, {
 				...options,
 				x: box.x,
@@ -926,7 +936,7 @@ export class ObjectEditModal extends Modal {
 			});
 			await this.load();
 			this.reselectNearest(options.text.split("\n")[0] ?? options.text, { x: box.x, y: box.y });
-			this.statusEl.setText(`${translate("Added text")} "${options.text.split("\n")[0]}".`);
+			this.statusEl.setText(`${translate("Added text")} · ${measured.size.toFixed(1)} pt: "${options.text.split("\n")[0]}".`);
 		} catch (error) {
 			this.undoStack.pop();
 			this.statusEl.setText(translate(error instanceof Error ? error.message : String(error)));
@@ -1138,48 +1148,123 @@ export class ObjectEditModal extends Modal {
 	}
 }
 
+interface AddTextRunRow {
+	element: HTMLElement;
+	text: HTMLTextAreaElement;
+	font: HTMLSelectElement;
+	size: HTMLInputElement;
+	colour: HTMLInputElement;
+	remove?: HTMLButtonElement;
+}
+
 class AddTextModal extends Modal {
 	constructor(
 		app: App,
 		private readonly box: { x: number; y: number; width: number; height: number },
-		private readonly apply: (options: {
-			text: string;
-			size: number;
-			color: { r: number; g: number; b: number };
-			font: AddTextFont;
-			align: "left" | "center" | "right";
-			lineHeight: number;
-		}) => void,
+		private readonly apply: (options: Omit<AddTextOptions, "x" | "y" | "width" | "height" | "formName">) => void,
 	) {
 		super(app);
 	}
 
 	override onOpen(): void {
+		this.modalEl.addClass("pdfbat-modal");
+		this.modalEl.addClass("pdfbat-add-text-modal");
 		this.titleEl.setText(translate("Add text"));
 		const body = this.contentEl.createDiv({ cls: "pdfbat-body" });
 		body.createEl("p", {
-			text: translate("Text wraps inside the box. Choose the alignment, line height and a standard 14 font. PDFBat does not embed a font."),
+			text: translate("Text wraps inside the box. Choose a standard or vault font. A vault TTF or OTF is embedded as a subset; a missing glyph is refused."),
 			cls: "pdfbat-note",
 		});
 		body.createEl("p", { text: `${Math.round(this.box.width)} × ${Math.round(this.box.height)} pt`, cls: "pdfbat-note" });
-		const text = body.createEl("textarea", {
-			cls: "pdfbat-input pdfbat-add-text-area",
-			attr: { "aria-label": translate("Text to add"), rows: "4" },
-		});
-		const sizeRow = body.createEl("label", { cls: "pdfbat-add-text-row" });
-		sizeRow.createSpan({ text: translate("Text size") });
-		const size = sizeRow.createEl("input", { cls: "pdfbat-input", type: "number", attr: { "aria-label": translate("Text size"), min: "4", max: "144", step: "1" } });
-		size.value = "18";
-		const colourRow = body.createEl("label", { cls: "pdfbat-add-text-row" });
-		colourRow.createSpan({ text: translate("Text colour") });
-		const colour = colourRow.createEl("input", { cls: "pdfbat-input pdfbat-add-text-colour", type: "color", attr: { "aria-label": translate("Text colour") } });
-		colour.value = "#000000";
-		const fontRow = body.createEl("label", { cls: "pdfbat-add-text-row" });
-		fontRow.createSpan({ text: translate("Font") });
-		const font = fontRow.createEl("select", { cls: "pdfbat-input", attr: { "aria-label": translate("Font") } });
-		for (const name of ["Helvetica", "Helvetica-Bold", "Times-Roman", "Times-Bold", "Courier", "Courier-Bold"] as AddTextFont[]) {
-			font.createEl("option", { text: name, value: name });
-		}
+		const vaultFonts = this.app.vault
+			.getFiles()
+			.filter((file) => /\.(ttf|otf)$/i.test(file.path))
+			.sort((left, right) => left.path.localeCompare(right.path));
+		const fontCache = new Map<string, Uint8Array>();
+		const readFont = async (path: string): Promise<Uint8Array> => {
+			const cached = fontCache.get(path);
+			if (cached) return cached;
+			try {
+				const data = new Uint8Array(await this.app.vault.adapter.readBinary(path));
+				fontCache.set(path, data);
+				return data;
+			} catch {
+				throw new Error("The font file could not be read. Nothing was written.");
+			}
+		};
+		const fillFonts = (select: HTMLSelectElement, selected: string) => {
+			select.empty();
+			for (const name of ["Helvetica", "Helvetica-Bold", "Times-Roman", "Times-Bold", "Courier", "Courier-Bold"] as AddTextFont[]) {
+				select.createEl("option", { text: name, value: name });
+			}
+			if (vaultFonts.length > 0) {
+				const group = select.createEl("optgroup", { attr: { label: translate("Vault fonts") } });
+				for (const file of vaultFonts) {
+					const label = file.basename ?? file.name.replace(/\.(ttf|otf)$/i, "");
+					group.createEl("option", { text: label, value: `vault:${file.path}` });
+				}
+			}
+			select.value = selected;
+		};
+		const readColour = (input: HTMLInputElement) => {
+			const rgb = /^#([0-9a-f]{6})$/i.exec(input.value)?.[1] ?? "000000";
+			return {
+				r: Number.parseInt(rgb.slice(0, 2), 16) / 255,
+				g: Number.parseInt(rgb.slice(2, 4), 16) / 255,
+				b: Number.parseInt(rgb.slice(4, 6), 16) / 255,
+			};
+		};
+		const rows: AddTextRunRow[] = [];
+		const runSection = body.createDiv({ cls: "pdfbat-add-runs" });
+		const addRunRow = (first: boolean, selectedFont: string): AddTextRunRow => {
+			const element = runSection.createDiv({ cls: "pdfbat-add-run" });
+			const heading = element.createDiv({ cls: "pdfbat-add-run-heading" });
+			heading.createSpan({ text: `${translate("Run")} ${rows.length + 1}` });
+			const text = element.createEl("textarea", {
+				cls: `pdfbat-input${first ? " pdfbat-add-text-area" : " pdfbat-add-run-text"}`,
+				attr: { "aria-label": translate("Text to add"), rows: first ? "4" : "2" },
+			});
+			const controls = element.createDiv({ cls: "pdfbat-add-run-controls" });
+			const fontLabel = controls.createEl("label", { cls: "pdfbat-add-text-row" });
+			fontLabel.createSpan({ text: translate("Font") });
+			const font = fontLabel.createEl("select", { cls: "pdfbat-input", attr: { "aria-label": translate("Font") } });
+			fillFonts(font, first ? selectedFont : selectedFont);
+			const sizeLabel = controls.createEl("label", { cls: "pdfbat-add-text-row" });
+			sizeLabel.createSpan({ text: translate("Text size") });
+			const size = sizeLabel.createEl("input", { cls: "pdfbat-input", type: "number", attr: { "aria-label": translate("Text size"), min: "4", max: "144", step: "1" } });
+			size.value = "18";
+			const colourLabel = controls.createEl("label", { cls: "pdfbat-add-text-row" });
+			colourLabel.createSpan({ text: translate("Text colour") });
+			const colour = colourLabel.createEl("input", { cls: "pdfbat-input pdfbat-add-text-colour", type: "color", attr: { "aria-label": translate("Text colour") } });
+			colour.value = "#000000";
+			const row: AddTextRunRow = { element, text, font, size, colour };
+			if (!first) {
+				const remove = heading.createEl("button", { text: translate("Remove run"), cls: "pdfbat-button pdfbat-add-run-remove", attr: { type: "button" } });
+				row.remove = remove;
+				remove.onclick = () => {
+					const index = rows.indexOf(row);
+					if (index >= 0) rows.splice(index, 1);
+					element.remove();
+					refreshRunLabels();
+					schedulePreview();
+				};
+			}
+			rows.push(row);
+			for (const input of [text, size, colour]) input.addEventListener("input", schedulePreview);
+			font.addEventListener("change", schedulePreview);
+			return row;
+		};
+		const refreshRunLabels = () => {
+			rows.forEach((row, index) => {
+				const label = row.element.querySelector(".pdfbat-add-run-heading > span");
+				if (label) label.textContent = `${translate("Run")} ${index + 1}`;
+			});
+		};
+		const firstRow = addRunRow(true, "Helvetica");
+		const firstText = firstRow.text;
+		const firstSize = firstRow.size;
+		firstText.focus();
+
 		const alignRow = body.createEl("label", { cls: "pdfbat-add-text-row" });
 		alignRow.createSpan({ text: translate("Alignment") });
 		const align = alignRow.createEl("select", { cls: "pdfbat-input", attr: { "aria-label": translate("Alignment") } });
@@ -1190,32 +1275,116 @@ class AddTextModal extends Modal {
 		lineRow.createSpan({ text: translate("Line height") });
 		const lineHeight = lineRow.createEl("input", { cls: "pdfbat-input", type: "number", attr: { "aria-label": translate("Line height"), min: "0.8", max: "3", step: "0.1" } });
 		lineHeight.value = "1.2";
+		const fitRow = body.createEl("label", { cls: "pdfbat-add-text-row" });
+		const fit = fitRow.createEl("input", { type: "checkbox", attr: { "aria-label": translate("Fit text to box width") } });
+		fitRow.createSpan({ text: translate("Fit text to box width") });
+		const minimumLabel = body.createEl("label", { cls: "pdfbat-add-text-row" });
+		minimumLabel.createSpan({ text: translate("Minimum size") });
+		const minimum = minimumLabel.createEl("input", { cls: "pdfbat-input", type: "number", attr: { "aria-label": translate("Minimum size"), min: "4", max: "144", step: "0.5" } });
+		minimum.value = "6";
+		const fitStatus = body.createDiv({ cls: "pdfbat-note", attr: { role: "status" } });
+		const addButton = body.createEl("button", { text: translate("Add another run"), cls: "pdfbat-button", attr: { type: "button" } });
+		addButton.onclick = () => {
+			addRunRow(false, firstRow.font.value);
+			refreshRunLabels();
+			schedulePreview();
+		};
+
+		let previewTimer = 0;
+		let previewToken = 0;
+		const collect = async () => {
+			const chosen = rows.filter((row) => row.text.value.length > 0);
+			if (chosen.length === 0) throw new Error("Type some text before adding it. Nothing was written.");
+			const fonts: Array<{ name: string; label: string; data: Uint8Array }> = [];
+			const seen = new Set<string>();
+			const runs: AddTextRunSpec[] = [];
+			for (const row of chosen) {
+				let fontName = row.font.value;
+				if (fontName.startsWith("vault:")) {
+					const path = fontName.slice("vault:".length);
+					const data = await readFont(path);
+					const label = path.split("/").pop()?.replace(/\.(ttf|otf)$/i, "") ?? path;
+					if (!seen.has(fontName)) {
+						fonts.push({ name: fontName, label, data });
+						seen.add(fontName);
+					}
+				}
+				runs.push({
+					text: row.text.value,
+					font: fontName,
+					size: Number(row.size.value) || 18,
+					color: readColour(row.colour),
+				});
+			}
+			const primary = chosen[0];
+			const firstFont = primary.font.value;
+			return {
+				text: primary.text.value,
+				size: Number(primary.size.value) || 18,
+				color: readColour(primary.colour),
+				font: firstFont,
+				runs,
+				fonts,
+				align: align.value as "left" | "center" | "right",
+				lineHeight: Number(lineHeight.value) || 1.2,
+				fitToWidth: fit.checked,
+				minSize: Number(minimum.value) || 6,
+			};
+		};
+		const updatePreview = async () => {
+			const token = ++previewToken;
+			if (!fit.checked) {
+				fitStatus.setText(`${translate("Text size")}: ${firstSize.value} pt.`);
+				return;
+			}
+			fitStatus.setText(translate("Calculating the fitted size…"));
+			try {
+				const options = await collect();
+				const measured = measureAddText({
+					...options,
+					x: this.box.x,
+					y: this.box.y,
+					width: this.box.width,
+					height: this.box.height,
+					fitToWidth: true,
+				});
+				if (token !== previewToken) return;
+				fitStatus.setText(`${translate("Fits at")} ${measured.size.toFixed(1)} pt.`);
+			} catch (error) {
+				if (token !== previewToken) return;
+				fitStatus.setText(translate(error instanceof Error ? error.message : String(error)));
+			}
+		};
+		function schedulePreview(): void {
+			if (previewTimer) window.clearTimeout(previewTimer);
+			previewTimer = window.setTimeout(() => void updatePreview(), 220);
+		}
+		for (const input of [firstText, firstSize, align, lineHeight, minimum]) input.addEventListener("input", schedulePreview);
+		fit.addEventListener("change", schedulePreview);
+		void updatePreview();
+
 		const footer = this.contentEl.createDiv({ cls: "pdfbat-actions" });
 		const cancel = footer.createEl("button", { text: translate("Cancel"), cls: "pdfbat-button", attr: { type: "button" } });
 		cancel.onclick = () => this.close();
 		const apply = footer.createEl("button", { text: translate("Add text"), cls: "pdfbat-button is-primary", attr: { type: "button" } });
 		apply.onclick = () => {
-			const value = text.value;
-			if (!value.trim()) return;
-			const rgb = /^#([0-9a-f]{6})$/i.exec(colour.value)?.[1] ?? "000000";
-			this.apply({
-				text: value,
-				size: Number(size.value) || 18,
-				color: { r: Number.parseInt(rgb.slice(0, 2), 16) / 255, g: Number.parseInt(rgb.slice(2, 4), 16) / 255, b: Number.parseInt(rgb.slice(4, 6), 16) / 255 },
-				font: font.value as AddTextFont,
-				align: align.value as "left" | "center" | "right",
-				lineHeight: Number(lineHeight.value) || 1.2,
-			});
-			this.close();
+			void (async () => {
+				try {
+					const options = await collect();
+					this.apply(options);
+					this.close();
+				} catch (error) {
+					fitStatus.setText(translate(error instanceof Error ? error.message : String(error)));
+				}
+			})();
 		};
-		text.onkeydown = (event) => {
+		firstText.onkeydown = (event) => {
 			if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
 				event.preventDefault();
 				apply.click();
 			}
 			if (event.key === "Escape") event.stopPropagation();
 		};
-		text.focus();
 	}
 }
 

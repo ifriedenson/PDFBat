@@ -86,10 +86,11 @@ jobs:
           subject-path: |
             main.js
             manifest.json
+            versions.json
             styles.css
 
       - name: Write checksums
-        run: sha256sum main.js manifest.json styles.css > SHA256SUMS
+        run: sha256sum main.js manifest.json versions.json styles.css > SHA256SUMS
 
       - name: Ensure the version tag exists
         if: github.ref_type != 'tag'
@@ -115,16 +116,16 @@ jobs:
           tag="${{ steps.version.outputs.version }}"
           notes="docs/release-notes/$tag.md"
           if gh release view "$tag" > /dev/null 2>&1; then
-            gh release upload "$tag" main.js manifest.json styles.css SHA256SUMS --clobber
+            gh release upload "$tag" main.js manifest.json versions.json styles.css SHA256SUMS --clobber
             if [ -f "$notes" ]; then
               gh release edit "$tag" --notes-file "$notes"
             fi
           elif [ -f "$notes" ]; then
-            gh release create "$tag" main.js manifest.json styles.css SHA256SUMS \
+            gh release create "$tag" main.js manifest.json versions.json styles.css SHA256SUMS \
               --title "PDFBat $tag" \
               --notes-file "$notes"
           else
-            gh release create "$tag" main.js manifest.json styles.css SHA256SUMS \
+            gh release create "$tag" main.js manifest.json versions.json styles.css SHA256SUMS \
               --title "PDFBat $tag" \
               --generate-notes
           fi
@@ -139,7 +140,7 @@ jobs:
           node <<'JS'
           const fs = require("fs");
           const record = JSON.parse(fs.readFileSync("release.json", "utf8"));
-          const expected = ["main.js", "manifest.json", "styles.css", "SHA256SUMS"];
+          const expected = ["main.js", "manifest.json", "versions.json", "styles.css", "SHA256SUMS"];
           const assets = record.assets.map((asset) => ({ name: asset.name, size: asset.size }));
           const problems = [];
 

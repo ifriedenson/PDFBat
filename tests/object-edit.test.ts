@@ -1,9 +1,12 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { createCanvas } from "@napi-rs/canvas";
 import {
 	PDFArray,
+	PDFDict,
 	PDFDocument,
 	PDFRawStream,
+	PDFName,
 	PDFStream,
 	StandardFonts,
 	concatTransformationMatrix as cm,
@@ -17,6 +20,7 @@ import {
 } from "pdf-lib";
 import {
 	addPageText,
+	measureAddText,
 	copyPageObject,
 	copyPageObjectAdapted,
 	deletePageObject,
@@ -108,7 +112,7 @@ async function render(bytes: Uint8Array, pageNumber: number): Promise<{ pixels: 
 	const pdf = await openPdfWithWorker({
 		data: new Uint8Array(bytes),
 		isEvalSupported: false,
-		disableFontFace: false,
+		disableFontFace: true,
 		isOffscreenCanvasSupported: false,
 		canvasFactory,
 		verbosity: 0,
@@ -612,6 +616,167 @@ describe("page object editing", () => {
 		expect(await textOf(output, 2)).toContain("FORM ADDED");
 		const form = await inspectFormObjects(output, 1, formName);
 		expect(form.objects.some((object) => object.label.includes("FORM ADDED"))).toBe(true);
+	});
+
+	it("embeds a TrueType font as Type0/CIDFontType2 with ToUnicode and a real subset", async () => {
+		const data = new Uint8Array(readFileSync("tests/fixtures/fonts/NotoSans-Regular.ttf"));
+		const doc = await PDFDocument.create();
+		doc.addPage([612, 792]);
+		const source = await doc.save();
+		const output = await addPageText(source, 1, {
+			x: 60,
+			y: 500,
+			width: 420,
+			height: 160,
+			text: "Café Привет",
+			size: 22,
+			color: { r: 0.1, g: 0.1, b: 0.1 },
+			font: "noto",
+			fonts: [{ name: "noto", label: "Noto Sans", data }],
+			align: "left",
+			lineHeight: 1.2,
+		});
+		expect((await textOf(output, 1)).replace(/\s+/g, " ")).toContain("Café Привет");
+		const loaded = await PDFDocument.load(output);
+		const fonts = loaded.getPage(0).node.Resources()!.lookup(PDFName.of("Font")) as PDFDict;
+		const font = loaded.context.lookup(fonts.entries()[0]![1]) as PDFDict;
+		expect(font.get(PDFName.of("Subtype"))?.toString()).toBe("/Type0");
+		expect(font.get(PDFName.of("Encoding"))?.toString()).toBe("/Identity-H");
+		const toUnicode = loaded.context.lookup(font.get(PDFName.of("ToUnicode")));
+		expect(toUnicode).toBeInstanceOf(PDFStream);
+		const descendants = (font.get(PDFName.of("DescendantFonts")) as PDFArray).asArray();
+		const cid = loaded.context.lookup(descendants[0]!) as PDFDict;
+		expect(cid.get(PDFName.of("Subtype"))?.toString()).toBe("/CIDFontType2");
+		expect(cid.get(PDFName.of("W"))).toBeTruthy();
+		const descriptor = loaded.context.lookup(cid.get(PDFName.of("FontDescriptor"))) as PDFDict;
+		expect(descriptor.get(PDFName.of("FontFile2"))).toBeTruthy();
+		const pixels = await render(output, 1);
+		let ink = 0;
+		for (let offset = 0; offset < pixels.pixels.length; offset += 4) if (pixels.pixels[offset]! < 250) ink += 1;
+		expect(ink).toBeGreaterThan(200);
+		const object = (await inspectPageObjects(output, 1)).objects.find((entry) => entry.kind === "text")!;
+		expect(object.label).toContain("Café Привет");
+		const replaced = await editPageObjectText(output, 1, object.id, "Café Приве");
+		expect((await textOf(replaced, 1)).replace(/\s+/g, " ")).toContain("Café Приве");
+		await expect(editPageObjectText(output, 1, object.id, "漢")).rejects.toThrow(/missing from font/i);
+		await expect(addPageText(source, 1, {
+			x: 10, y: 10, text: "漢", size: 18, color: { r: 0, g: 0, b: 0 }, font: "noto",
+			fonts: [{ name: "noto", label: "Noto Sans", data }],
+		})).rejects.toThrow(/no glyph.*U\+6F22/i);
+	});
+
+	it("embeds a CFF outline font as CIDFontType0 and extracts its accented text", async () => {
+		const data = new Uint8Array(readFileSync("tests/fixtures/fonts/SourceSans3-Regular.otf"));
+		const doc = await PDFDocument.create();
+		doc.addPage([612, 792]);
+		const source = await doc.save();
+		const output = await addPageText(source, 1, {
+			x: 60, y: 500, width: 360, height: 120,
+			text: "Café déjà vu", size: 24, color: { r: 0, g: 0, b: 0 },
+			font: "source", fonts: [{ name: "source", label: "Source Sans 3", data }],
+		});
+		expect(await textOf(output, 1)).toContain("Café déjà vu");
+		const loaded = await PDFDocument.load(output);
+		const fonts = loaded.getPage(0).node.Resources()!.lookup(PDFName.of("Font")) as PDFDict;
+		const font = loaded.context.lookup(fonts.entries()[0]![1]) as PDFDict;
+		const cid = loaded.context.lookup((font.get(PDFName.of("DescendantFonts")) as PDFArray).asArray()[0]!) as PDFDict;
+		expect(cid.get(PDFName.of("Subtype"))?.toString()).toBe("/CIDFontType0");
+		const descriptor = loaded.context.lookup(cid.get(PDFName.of("FontDescriptor"))) as PDFDict;
+		expect(descriptor.get(PDFName.of("FontFile3"))).toBeTruthy();
+		const pixels = await render(output, 1);
+		let ink = 0;
+		for (let offset = 0; offset < pixels.pixels.length; offset += 4) if (pixels.pixels[offset]! < 250) ink += 1;
+		expect(ink).toBeGreaterThan(200);
+	});
+
+	it("writes mixed fonts, sizes and colours as separate Tf/Tj runs", async () => {
+		const noto = new Uint8Array(readFileSync("tests/fixtures/fonts/NotoSans-Regular.ttf"));
+		const source = new Uint8Array(readFileSync("tests/fixtures/fonts/SourceSans3-Regular.otf"));
+		const doc = await PDFDocument.create();
+		doc.addPage([612, 792]);
+		const input = await doc.save();
+		const output = await addPageText(input, 1, {
+			x: 50, y: 500, width: 460, height: 160, text: "Café Привет", size: 20,
+			color: { r: 0, g: 0, b: 0 }, font: "noto",
+			fonts: [
+				{ name: "noto", label: "Noto Sans", data: noto },
+				{ name: "source", label: "Source Sans 3", data: source },
+			],
+			runs: [
+				{ text: "Café ", font: "noto", size: 20, color: { r: 0.8, g: 0.1, b: 0.1 } },
+				{ text: "Привет", font: "source", size: 13, color: { r: 0.1, g: 0.2, b: 0.8 } },
+			],
+		});
+		expect((await textOf(output, 1)).replace(/\s+/g, " ")).toContain("Café Привет");
+		const content = (await pageContentBytes(output, 1)).map((entry) => Buffer.from(entry).toString("latin1")).join("");
+		expect(content.match(/\/PdfBatAddFont\d+ 20 Tf/g)?.length).toBe(1);
+		expect(content.match(/\/PdfBatAddFont\d+ 13 Tf/g)?.length).toBe(1);
+		expect(content.match(/ Tj/g)?.length).toBe(2);
+		expect(content).toContain("0.8 0.1 0.1 rg");
+		expect(content).toContain("0.1 0.2 0.8 rg");
+	});
+
+	it("fits text to the box width and refuses below the minimum size", async () => {
+		const data = new Uint8Array(readFileSync("tests/fixtures/fonts/NotoSans-Regular.ttf"));
+		const doc = await PDFDocument.create();
+		doc.addPage([612, 792]);
+		const source = await doc.save();
+		const options = {
+			x: 80, y: 400, width: 120, height: 320, text: "AUTOFITTHISLONGLINEWITHOUTSPACES",
+			size: 32, color: { r: 0, g: 0, b: 0 }, font: "noto",
+			fonts: [{ name: "noto", label: "Noto Sans", data }],
+			fitToWidth: true, minSize: 6,
+		};
+		const measured = measureAddText(options);
+		expect(measured.size).toBeLessThan(32);
+		expect(measured.size).toBeGreaterThanOrEqual(6);
+		expect(measured.lines.length).toBeGreaterThanOrEqual(1);
+		const output = await addPageText(source, 1, options);
+		const items = await textItems(output, 1);
+		for (const item of items) expect((item.width ?? 0)).toBeLessThanOrEqual(120.5);
+		expect(await textOf(output, 1)).toContain("AUTOFIT");
+		await expect(addPageText(source, 1, {
+			...options, text: "TOO SMALL FOR THIS BOX", width: 12, minSize: 14,
+		})).rejects.toThrow(/below the 14\.0 pt minimum/i);
+	});
+
+	it("adds rich embedded text inside a form and keeps every page stream byte-identical", async () => {
+		const noto = new Uint8Array(readFileSync("tests/fixtures/fonts/NotoSans-Regular.ttf"));
+		const source = new Uint8Array(readFileSync("tests/fixtures/fonts/SourceSans3-Regular.otf"));
+		const doc = await PDFDocument.create();
+		const content = "0 1 0 rg 20 20 60 20 re f\n";
+		const formRef = doc.context.register(
+			PDFRawStream.of(
+				doc.context.obj({ Type: "XObject", Subtype: "Form", BBox: [0, 0, 300, 120], Resources: doc.context.obj({}) }),
+				Uint8Array.from(content, (character) => character.charCodeAt(0)),
+			),
+		);
+		let formName = "";
+		for (let index = 0; index < 2; index += 1) {
+			const page = doc.addPage([612, 792]);
+			const name = page.node.newXObject(index === 0 ? "RichForm" : "RichFormCopy", formRef);
+			if (index === 0) formName = name.toString().replace(/^\//, "");
+			page.pushOperators(q(), cm(1, 0, 0, 1, 100, 50), Do(name), Q());
+		}
+		const input = await doc.save();
+		const before = [await pageContentBytes(input, 1), await pageContentBytes(input, 2)];
+		const output = await addPageText(input, 1, {
+			x: 120, y: 60, width: 180, height: 80, text: "FORME", size: 12,
+			color: { r: 0, g: 0, b: 0 }, font: "noto",
+			fonts: [
+				{ name: "noto", label: "Noto Sans", data: noto },
+				{ name: "source", label: "Source Sans 3", data: source },
+			],
+			runs: [
+				{ text: "FORM", font: "noto", size: 12, color: { r: 0.8, g: 0.1, b: 0.1 } },
+				{ text: "É", font: "source", size: 12, color: { r: 0.1, g: 0.2, b: 0.8 } },
+			],
+			formName,
+		});
+		expect(await pageContentBytes(output, 1)).toEqual(before[0]);
+		expect(await pageContentBytes(output, 2)).toEqual(before[1]);
+		expect((await textOf(output, 1)).replace(/\s+/g, " ")).toMatch(/FORM É/);
+		expect((await textOf(output, 2)).replace(/\s+/g, " ")).toMatch(/FORM É/);
 	});
 
 	it("replaces a whole string across several Tj shows and several simple fonts", async () => {

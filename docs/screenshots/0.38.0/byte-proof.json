@@ -1,0 +1,123 @@
+{
+  "file": ".render-rig/job2-030/vault/object-edit-038-1280-en-light - objects.pdf",
+  "bytes": 19897,
+  "type0Fonts": 4,
+  "embeddedTrueType": 3,
+  "embeddedCFF": 1,
+  "toUnicodeFonts": 4,
+  "fontRecords": [
+    {
+      "resource": "/Helvetica-Bold-7098480789",
+      "subtype": "/Type1",
+      "encoding": "/WinAnsiEncoding",
+      "baseFont": "/Helvetica-Bold",
+      "cidSubtype": null,
+      "toUnicodeBytes": 0,
+      "fontFile2Bytes": 0,
+      "fontFile3Bytes": 0,
+      "widthEntries": 0
+    },
+    {
+      "resource": "/Helvetica-9742682568",
+      "subtype": "/Type1",
+      "encoding": "/WinAnsiEncoding",
+      "baseFont": "/Helvetica",
+      "cidSubtype": null,
+      "toUnicodeBytes": 0,
+      "fontFile2Bytes": 0,
+      "fontFile3Bytes": 0,
+      "widthEntries": 0
+    },
+    {
+      "resource": "/M1-8450180107",
+      "subtype": "/Type1",
+      "encoding": "/WinAnsiEncoding",
+      "baseFont": "/Helvetica",
+      "cidSubtype": null,
+      "toUnicodeBytes": 0,
+      "fontFile2Bytes": 0,
+      "fontFile3Bytes": 0,
+      "widthEntries": 0
+    },
+    {
+      "resource": "/M2-8659871878",
+      "subtype": "/Type1",
+      "encoding": "/WinAnsiEncoding",
+      "baseFont": "/Helvetica-Bold",
+      "cidSubtype": null,
+      "toUnicodeBytes": 0,
+      "fontFile2Bytes": 0,
+      "fontFile3Bytes": 0,
+      "widthEntries": 0
+    },
+    {
+      "resource": "/Helvetica-5824662338",
+      "subtype": "/Type1",
+      "encoding": "/WinAnsiEncoding",
+      "baseFont": "/Helvetica",
+      "cidSubtype": null,
+      "toUnicodeBytes": 0,
+      "fontFile2Bytes": 0,
+      "fontFile3Bytes": 0,
+      "widthEntries": 0
+    },
+    {
+      "resource": "/Helvetica-1848524175",
+      "subtype": "/Type1",
+      "encoding": "/WinAnsiEncoding",
+      "baseFont": "/Helvetica",
+      "cidSubtype": null,
+      "toUnicodeBytes": 0,
+      "fontFile2Bytes": 0,
+      "fontFile3Bytes": 0,
+      "widthEntries": 0
+    },
+    {
+      "resource": "/PdfBatAddFont1",
+      "subtype": "/Type0",
+      "encoding": "/Identity-H",
+      "baseFont": "/NotoSans-Regular-7098",
+      "cidSubtype": "/CIDFontType2",
+      "toUnicodeBytes": 304,
+      "fontFile2Bytes": 4282,
+      "fontFile3Bytes": 0,
+      "widthEntries": 2
+    },
+    {
+      "resource": "/PdfBatAddFont2",
+      "subtype": "/Type0",
+      "encoding": "/Identity-H",
+      "baseFont": "/NotoSans-Regular-7098",
+      "cidSubtype": "/CIDFontType2",
+      "toUnicodeBytes": 248,
+      "fontFile2Bytes": 3104,
+      "fontFile3Bytes": 0,
+      "widthEntries": 2
+    },
+    {
+      "resource": "/PdfBatAddFont3",
+      "subtype": "/Type0",
+      "encoding": "/Identity-H",
+      "baseFont": "/SourceSans3-Regular-9742",
+      "cidSubtype": "/CIDFontType0",
+      "toUnicodeBytes": 253,
+      "fontFile2Bytes": 0,
+      "fontFile3Bytes": 2430,
+      "widthEntries": 2
+    },
+    {
+      "resource": "/PdfBatAddFont4",
+      "subtype": "/Type0",
+      "encoding": "/Identity-H",
+      "baseFont": "/NotoSans-Regular-7098",
+      "cidSubtype": "/CIDFontType2",
+      "toUnicodeBytes": 291,
+      "fontFile2Bytes": 3693,
+      "fontFile3Bytes": 0,
+      "widthEntries": 2
+    }
+  ],
+  "tfSwitches": 4,
+  "tjShows": 6,
+  "extractedText": "OBJECT EDITOR 0.38Wrapped text, form text, multi-run textFORM LABELFORM LABELPARAGRAPH AREA BELOWADD TEXT HERERUN TWO RUN ONECafé Zürich ПривеCafé ПриветAUTOFITTHISLONGLINEWITHOUTSPACES"
+}

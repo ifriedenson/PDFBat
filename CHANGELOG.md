@@ -3,6 +3,26 @@
 All notable changes to PDFBat. Every entry is a released version; the detailed
 capability contract lives in [docs/plan.md](docs/plan.md).
 
+## 0.38.0
+
+Embedded vault fonts, rich per-run text, automatic width fit, and Type0 text replacement in the object editor.
+
+- **Embed a real font.** **Add text** lists every TTF and OTF in the vault beside the standard-14
+  faces. A chosen font is read from the vault, validated for TrueType or CFF outlines, subset
+  to the glyphs used, and written as a Type0/Identity-H font with `CIDFontType2` or
+  `CIDFontType0`, widths and a `ToUnicode` CMap. Missing glyphs are refused by character name;
+  `.notdef` is never drawn.
+- **Rich runs.** One added block can mix fonts, sizes and colours. Each run is its own `Tf`
+  and `Tj`, and wrapping and alignment work across the whole block. The dialog adds and
+  removes runs and previews the first run's size.
+- **Fit to box width.** An option scales every run until the widest unwrapped line fits the
+  dragged box, shows the resulting size, and refuses a result below the chosen minimum.
+- **Type0 text replacement.** **Edit text** now reads Type0 fonts through their `ToUnicode`
+  map and writes the replacement back in Identity-H. Multi-font objects are refused only when
+  the mapping is genuinely ambiguous, with the reason in plain words.
+- **Spanish and proof.** Every new label, status and refusal has a Spanish key or pattern,
+  and tests fail if one is missing or falls back to English.
+
 ## 0.37.0
 
 Fourth page-object slice: wrapped text boxes, text inside forms, multi-run text replacement, redo and page-operation undo, and a phone-width tool strip.

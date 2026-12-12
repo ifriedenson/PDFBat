@@ -994,6 +994,65 @@
 	height: 32px;
 	padding: 2px;
 }
+.pdfbat-add-text-row input[type="checkbox"] {
+	flex: 0 0 auto;
+	width: auto;
+}
+.pdfbat-add-runs {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+.pdfbat-add-run {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding: 8px;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 6px;
+}
+.pdfbat-add-run-heading {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	font-size: var(--font-ui-smaller);
+	font-weight: var(--font-medium);
+}
+.pdfbat-add-run-heading .pdfbat-add-run-remove {
+	margin: 0;
+	padding: 2px 8px;
+	font-size: var(--font-ui-smaller);
+}
+.pdfbat-add-run-controls {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+.pdfbat-add-run-controls .pdfbat-add-text-row {
+	flex: 1 1 130px;
+	margin: 0;
+}
+.pdfbat-add-run-controls .pdfbat-add-text-row > span {
+	min-width: 48px;
+}
+.pdfbat-add-run-controls .pdfbat-add-text-row:first-child {
+	flex: 2 1 230px;
+}
+.pdfbat-add-run-text {
+	width: 100%;
+	min-height: 48px;
+	box-sizing: border-box;
+	resize: vertical;
+}
+@media (max-width: 600px) {
+	.pdfbat-add-run-controls .pdfbat-add-text-row,
+	.pdfbat-add-run-controls .pdfbat-add-text-row:first-child {
+		flex: 1 1 100%;
+	}
+	.pdfbat-add-run-controls .pdfbat-add-text-row > span {
+		min-width: 96px;
+	}
+}
 .pdfbat-ink-page {
 	display: block;
 	width: auto;

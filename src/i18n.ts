@@ -368,6 +368,19 @@ export const SPANISH: Record<string, string> = {
 	"Centre": "Centro",
 	"Right": "Derecha",
 	"Line height": "Altura de línea",
+	"Text wraps inside the box. Choose a standard or vault font. A vault TTF or OTF is embedded as a subset; a missing glyph is refused.":
+		"El texto se ajusta dentro del recuadro. Elige una fuente estándar o del cofre. Una TTF u OTF del cofre se incrusta como subconjunto; si falta un glifo, se rechaza.",
+	"Vault fonts": "Fuentes del cofre",
+	"Run": "Tirada",
+	"Add another run": "Añadir otra tirada",
+	"Remove run": "Quitar tirada",
+	"Fit text to box width": "Ajustar el texto al ancho del recuadro",
+	"Minimum size": "Tamaño mínimo",
+	"Calculating the fitted size…": "Calculando el tamaño ajustado…",
+	"Fits at": "Cabe a",
+	"The font file could not be read. Nothing was written.": "No se pudo leer el archivo de fuente. No se escribió nada.",
+	"The font file for {name} is empty. Nothing was written.": "El archivo de fuente de {name} está vacío. No se escribió nada.",
+	"The minimum text size must be between 4 and 144 points. Nothing was written.": "El tamaño mínimo del texto debe estar entre 4 y 144 puntos. No se escribió nada.",
 	"Redo": "Rehacer",
 	"Undo the last PDFBat edit": "Deshacer la última edición de PDFBat",
 	"PDFBat: nothing to undo for this PDF. Redaction is not in the history.": "PDFBat: no hay nada que deshacer en este PDF. La censura no está en el historial.",
@@ -601,6 +614,58 @@ const PATTERNS: Array<[RegExp, (match: RegExpMatchArray) => string]> = [
 	[
 		/^The character U\+([0-9A-F]+) is a control character\. Nothing was written\.$/,
 		(m) => `El carácter U+${m[1]} es un carácter de control. No se escribió nada.`,
+	],
+	[
+		/^The font file (.+) is not a TTF or OTF font that PDFBat can read\. Nothing was written\.$/,
+		(m) => `El archivo de fuente ${m[1]} no es una TTF u OTF que PDFBat pueda leer. No se escribió nada.`,
+	],
+	[
+		/^The font file (.+) has no readable outlines\. Nothing was written\.$/,
+		(m) => `El archivo de fuente ${m[1]} no tiene contornos legibles. No se escribió nada.`,
+	],
+	[
+		/^The font file for (.+) is empty\. Nothing was written\.$/,
+		(m) => `El archivo de fuente de ${m[1]} está vacío. No se escribió nada.`,
+	],
+	[
+		/^The font (.+) has no glyph for U\+([0-9A-F]+) "(.+)"\. Choose another font or character; nothing was written\.$/,
+		(m) => `La fuente ${m[1]} no tiene glifo para U+${m[2]} «${m[3]}». Elige otra fuente u otro carácter; no se escribió nada.`,
+	],
+	[
+		/^The font (.+) maps "(.+)" to more than one glyph\. The run mapping is ambiguous, so nothing was written\.$/,
+		(m) => `La fuente ${m[1]} asigna «${m[2]}» a más de un glifo. La asignación de tiradas es ambigua, así que no se escribió nada.`,
+	],
+	[
+		/^The font "(.+)" is not in this text block\. Choose its font file again; nothing was written\.$/,
+		(m) => `La fuente «${m[1]}» no está en este bloque de texto. Elige otra vez su archivo de fuente; no se escribió nada.`,
+	],
+	[
+		/^The text fits at (.+) pt, below the (.+) pt minimum\. Make the box wider or the text shorter; nothing was written\.$/,
+		(m) => `El texto cabe a ${m[1]} pt, por debajo del mínimo de ${m[2]} pt. Haz el recuadro más ancho o el texto más corto; no se escribió nada.`,
+	],
+	[
+		/^This text uses vertical Type0 writing\. PDFBat cannot reflow vertical text, so nothing was written\.$/,
+		() => "Este texto usa escritura Type0 vertical. PDFBat no puede redistribuir texto vertical, así que no se escribió nada.",
+	],
+	[
+		/^This text uses the named Type0\/CMap encoding (.+)\. PDFBat can edit only Identity-H text, so nothing was written\.$/,
+		(m) => `Este texto usa la codificación Type0/CMap con nombre ${m[1]}. PDFBat solo puede editar texto Identity-H, así que no se escribió nada.`,
+	],
+	[
+		/^This text uses a Type0 font with no descendant CID font\. PDFBat cannot edit it, so nothing was written\.$/,
+		() => "Este texto usa una fuente Type0 sin fuente CID descendiente. PDFBat no puede editarlo, así que no se escribió nada.",
+	],
+	[
+		/^This text uses a Type0 font with no ToUnicode map\. PDFBat cannot tell which character each glyph means, so nothing was written\.$/,
+		() => "Este texto usa una fuente Type0 sin mapa ToUnicode. PDFBat no puede saber qué carácter representa cada glifo, así que no se escribió nada.",
+	],
+	[
+		/^This text uses a Type0 font with an empty ToUnicode map\. PDFBat cannot tell which character each glyph means, so nothing was written\.$/,
+		() => "Este texto usa una fuente Type0 con un mapa ToUnicode vacío. PDFBat no puede saber qué carácter representa cada glifo, así que no se escribió nada.",
+	],
+	[
+		/^This Type0 font has no ToUnicode mapping for glyph code (.+)\. PDFBat cannot read the old string, so nothing was written\.$/,
+		(m) => `Esta fuente Type0 no tiene asignación ToUnicode para el código de glifo ${m[1]}. PDFBat no puede leer la cadena antigua, así que no se escribió nada.`,
 	],
 	[
 		/^The font (.+) has no glyph for "(.+)"\. Choose another character or font; nothing was written\.$/,

@@ -152,6 +152,7 @@ describe("mobile-safe source", () => {
 		}
 		expect([...external].sort()).toEqual([
 			"@cantoo/pdf-lib",
+			"@pdf-lib/fontkit",
 			"@pdf-lib/standard-fonts",
 			"node-forge",
 			"obsidian",
