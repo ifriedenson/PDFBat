@@ -4,7 +4,7 @@
   "firstPass": {
     "rewrittenPaths": 20,
     "pageWrites": 40,
-    "durationMs": 105
+    "durationMs": 106
   },
   "secondPass": {
     "changedPath": "Study/file-07.pdf",
@@ -13,6 +13,6 @@
     ],
     "pageWrites": 3,
     "reused": 19,
-    "durationMs": 10
+    "durationMs": 11
   }
 }

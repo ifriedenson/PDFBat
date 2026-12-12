@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
 	PDFDocument,
@@ -180,6 +180,7 @@ describe("0.42.0 proof", () => {
 				2,
 			)}\n`,
 		);
-		writeFileSync(`${VAULT}/search-demo-042.pdf`, pdf);
+		// The local screenshot rig is not checked out on CI; the proof files are.
+		if (existsSync(VAULT)) writeFileSync(`${VAULT}/search-demo-042.pdf`, pdf);
 	});
 });
