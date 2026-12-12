@@ -115,6 +115,7 @@ export const SPANISH: Record<string, string> = {
 	"Drag a redaction box": "Arrastra un recuadro de censura",
 	"This page has no text layer and no pictures. A box here removes painted paths only.": "Esta página no tiene capa de texto ni imágenes. Un recuadro aquí solo quita trazados pintados.",
 	"PDFBat could not inspect this page before redaction.": "PDFBat no pudo inspeccionar esta página antes de la censura.",
+	"Text runs and painted paths that touch the box are removed whole. Picture pixels under the box are rewritten. Check the result before you share it.": "Las tiradas de texto y los trazados pintados que tocan el recuadro se quitan enteros. Los píxeles de la imagen bajo el recuadro se reescriben. Revisa el resultado antes de compartirlo.",
 	"Undo the last redaction box": "Deshacer el último recuadro de censura",
 	"Clear every redaction box on this page": "Quitar todos los recuadros de censura de esta página",
 
@@ -228,6 +229,14 @@ export const SPANISH: Record<string, string> = {
 	"Pages": "Páginas",
 	"Visual signature": "Firma visible",
 	"Visible signature": "Firma visible",
+	"Make this scan searchable": "Buscar texto en el escaneo",
+	"Install the OCR add-on": "Instala el complemento OCR",
+	"English": "Inglés",
+	"German": "Alemán",
+	"French": "Francés",
+	"Spanish": "Español",
+	"Italian": "Italiano",
+	"Portuguese": "Portugués",
 };
 
 export const REQUIRED_ENGLISH: string[] = Object.keys(SPANISH);
@@ -264,6 +273,26 @@ const PATTERNS: Array<[RegExp, (match: RegExpMatchArray) => string]> = [
 	[/^Made by PDFBat · pages (.+)$/, (m) => `Hecho por PDFBat · páginas ${m[1]}`],
 	[/^Found in the page content · pages (.+)$/, (m) => `Encontrado en el contenido de la página · páginas ${m[1]}`],
 	[/^Text: “(.+)”$/, (m) => `Texto: «${m[1]}»`],
+	[
+		/^(.+): drag a box over the text or picture to remove\. Pixels inside a partly covered picture are rewritten and the old image object is dropped; a fully covered picture is removed\. Glyphs and painted paths under the box are removed whole\. A black box is drawn on top\. The original file is never changed\.$/,
+		(m) =>
+			`${m[1]}: arrastra un recuadro sobre el texto o la imagen que quieres quitar. Los píxeles dentro de una imagen cubierta en parte se reescriben y el objeto de imagen antiguo se elimina; una imagen cubierta por completo se quita. Los glifos y trazados pintados bajo el recuadro se quitan enteros. Se dibuja un recuadro negro encima. El archivo original nunca cambia.`,
+	],
+	[
+		/^This page has no text layer and (\d+) pictures?\. It looks like a scan\. A box that covers part of a picture rewrites its pixels and drops the old image object\. The text layer in a scan is part of the picture, so OCR is needed before a text search can find it\.$/,
+		(m) =>
+			`Esta página no tiene capa de texto y tiene ${m[1]} ${m[1] === "1" ? "imagen" : "imágenes"}. Parece un escaneo. Un recuadro que cubre parte de una imagen reescribe sus píxeles y elimina el objeto de imagen antiguo. La capa de texto de un escaneo forma parte de la imagen, así que hace falta OCR antes de que una búsqueda de texto pueda encontrarla.`,
+	],
+	[
+		/^This page has (\d+) pictures? PDFBat cannot decode for pixel redaction: (.+)\. Saving will stop with a named error; the source stays unchanged\.$/,
+		(m) =>
+			`Esta página tiene ${m[1]} ${m[1] === "1" ? "imagen que PDFBat no puede decodificar" : "imágenes que PDFBat no puede decodificar"} para la censura de píxeles: ${m[2]}. Guardar se detendrá con un error con nombre; el original no cambia.`,
+	],
+	[
+		/^(.+): (\d+) pages?\. PDFBat renders each page at 288 dpi, recognises its words and writes an invisible text layer over the scan\. Pages saved at \/Rotate 90, 180 or 270 are placed upright in the viewer and get their text layer in that upright position\. The page image, annotations, forms and metadata stay in place; the source file is not changed\.$/,
+		(m) =>
+			`${m[1]}: ${m[2]} ${m[2] === "1" ? "página" : "páginas"}. PDFBat dibuja cada página a 288 dpi, reconoce sus palabras y escribe una capa de texto invisible sobre el escaneo. Las páginas guardadas con /Rotate 90, 180 o 270 se colocan derechas en el visor y reciben su capa de texto en esa posición derecha. La imagen de la página, las anotaciones, los formularios y los metadatos se conservan; el archivo original no cambia.`,
+	],
 	[/^(.+) · modified (.+)$/, (m) => `${m[1]} · modificado ${m[2]}`],
 	[/^modified (.+)$/, (m) => `modificado ${m[1]}`],
 	[/^Page (\d+) · (signed|unsigned)(.*)$/, (m) => `Página ${m[1]} · ${m[2] === "signed" ? "firmada" : "sin firmar"}${m[3]}`],

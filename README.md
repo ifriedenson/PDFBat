@@ -1,13 +1,12 @@
 # PDFBat
 
 Acrobat-style PDF tools inside Obsidian, so the vault is the only place you need to be.
-Version 0.32.0 adds **real certificate signing** with a self-made RSA certificate stored
-in the plugin folder, a real `/ByteRange` and PKCS#7 `/Contents`, signing time and
-verification that reports changes after signing. It also makes the **Spanish UI
-complete**, keeps a **measurement scale with the file** after a rename or move, and marks
-**every changed block** in visual comparison. The Acrobat menu audit in
-[docs/acrobat-parity.md](docs/acrobat-parity.md) now has 180 actions, 89 yes, 35 partial
-and 56 no. Version 0.31.0 added generic layer removal, visible signing, the attachments
+Version 0.33.0 makes **redaction remove the pixels inside a scanned image**, not just the
+text objects around it, and makes **OCR work on pages saved at `/Rotate` 90, 180 or 270**.
+A partly covered image is re-encoded without the old pixels and the old image object is
+dropped; unsupported codecs such as JPX are refused by name before save. Version 0.32.0
+added **real certificate signing** with a self-made RSA certificate, a real `/ByteRange`
+and PKCS#7 `/Contents`, and the complete Spanish UI. Version 0.31.0 added generic layer removal, visible signing, the attachments
 sidebar, visual comparison and the first page-scale memory. Version 0.28.0 added **area
 and image redaction**, **replace pages** with
 link, field, destination and page-label repair, and **image watermarks and page
@@ -85,10 +84,11 @@ network request is the OCR add-on download you explicitly click. See
 ## Redaction, replacement and image watermarks (0.28.0)
 
 - **Area and image redaction** - `pdfbat-redact-area` draws a rectangle on a rendered
-  page and removes the text runs, painted paths and image objects that touch it. The
-  content is gone from the page stream, not only covered; a black box is then drawn. A
-  partly covered image is removed whole, and a scan with no text layer is named as a scan
-  before the box is drawn. The original file is never changed.
+  page and removes the text runs, painted paths and image pixels that touch it. A partly
+  covered image is decoded, the pixels under the box are filled and the image is
+  re-encoded under a new name; the old object is dropped. A fully covered image is
+  removed. A scan with no text layer is named as a scan before the box is drawn, and an
+  unsupported codec is refused by name. The original file is never changed.
 - **Replace pages** - `pdfbat-replace-pages` swaps a page range for pages from another
   PDF. Links, named destinations, outline targets, form fields and page labels are
   repaired to the new page order; a target that no longer exists is dropped rather than
@@ -592,13 +592,15 @@ These are the honest limits of what ships today; the reasons are in
   bundle the 14 MB engine and language files, so install it once from PDFBat's settings
   or the missing-files dialog. Until then a scan gets a plain message and Find, text
   highlighting and text extraction find nothing. Sticky notes and text boxes still work.
-- **Redaction is object-level, not pixel-level** (row 13). Text redaction cuts the glyphs
+  Pages saved at `/Rotate` 90, 180 or 270 are recognised upright and get their text layer
+  in the viewer's position.
+- **Redaction removes pixels inside pictures** (row 13). Text redaction cuts the glyphs
   that the content stream draws and scrubs matching metadata, XMP and annotation text.
-  Area redaction removes the text runs, painted paths and image objects that touch the
-  box; a partly covered image is removed whole. Editing part of one scanned picture needs
-  a pixel editor and is not offered. A font with no usable glyph map makes PDFBat refuse
-  the page rather than leave it looking redacted. Cropping is still not redaction: it
-  hides content outside the CropBox without removing it.
+  Area redaction removes the text runs and painted paths that touch the box, and fills
+  the pixels inside a partly covered image before re-encoding it. A font with no usable
+  glyph map, or an image codec PDFBat cannot decode, makes PDFBat refuse the page rather
+  than leave it looking redacted. Cropping is still not redaction: it hides content
+  outside the CropBox without removing it.
 - **The signature is visual only** (rows 21-23). It draws a name or image into the page;
   it is not a certificate signature, cannot be verified, and proves nothing about who
   signed. PDFBat cannot create or check digital signatures.

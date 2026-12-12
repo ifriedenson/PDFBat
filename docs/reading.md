@@ -48,10 +48,12 @@ selected pages, with opacity.
 ## What is closed in 0.28.0
 
 **Area and image redaction.** `pdfbat-redact-area` draws a rectangle on a rendered page
-and removes the text runs, painted paths and image objects that touch it. The content is
+and removes the text runs, painted paths and image pixels that touch it. The content is
 gone from the page stream, not only covered; a black box is then drawn. A partly covered
-image is removed whole, and a scan with no text layer is named as a scan before the box is
-drawn. The result is re-read with pdf.js and text left inside the box fails the write.
+image is decoded and re-encoded without the pixels under the box, and the old object is
+dropped; a fully covered image is removed. A scan with no text layer is named as a scan
+before the box is drawn, and an unsupported codec is refused by name. The result is
+re-read with pdf.js and text left inside the box fails the write.
 
 **Replace pages.** `pdfbat-replace-pages` swaps a page range for pages from another PDF.
 Links, named destinations, outline targets, form fields and page labels are repaired to

@@ -1,4 +1,19 @@
-import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
+import {
+	PDFDocument,
+	PDFNumber,
+	PDFOperator,
+	PDFOperatorNames,
+	StandardFonts,
+	TextRenderingMode,
+	beginText,
+	endText,
+	popGraphicsState,
+	pushGraphicsState,
+	setFontAndSize,
+	setTextMatrix,
+	setTextRenderingMode,
+	showText,
+} from "pdf-lib";
 
 import { OEM, createWorker } from "tesseract.js";
 import { ExtractedText, extractPdfText } from "./extract";
@@ -42,6 +57,8 @@ export interface OcrPageResult {
 	added: number;
 	/** Words skipped because the standard font cannot encode them. */
 	skipped: number;
+	/** Page rotation in degrees that the text placement accounted for. */
+	rotation: number;
 }
 
 export interface OcrResult {
@@ -198,11 +215,33 @@ function wordsOf(data: TesseractPageData): OcrWord[] {
 	return words;
 }
 
+function invertTransform(transform: number[]): number[] | null {
+	const [a = 1, b = 0, c = 0, d = 1, e = 0, f = 0] = transform;
+	const determinant = a * d - b * c;
+	if (!Number.isFinite(determinant) || Math.abs(determinant) < 1e-9) return null;
+	return [
+		d / determinant,
+		-b / determinant,
+		-c / determinant,
+		a / determinant,
+		(c * f - d * e) / determinant,
+		(b * e - a * f) / determinant,
+	];
+}
+
+function applyTransform(transform: number[], x: number, y: number): [number, number] {
+	return [
+		transform[0] * x + transform[2] * y + transform[4],
+		transform[1] * x + transform[3] * y + transform[5],
+	];
+}
+
 /**
  * OCR a scanned PDF with tesseract.js and write an invisible, selectable text
  * layer over the original pages. The page image, annotations, forms and metadata
- * are kept; no page is rasterised over. Pages that already have text and pages
- * with a non-zero /Rotate are refused instead of guessed at.
+ * are kept; no page is rasterised over. Pages that already have text are refused.
+ * Pages with /Rotate 90, 180 or 270 are recognised as the viewer shows them and get
+ * their text layer in that upright position.
  *
  * The tesseract worker, wasm core and traineddata are loaded from `assets`, which
  * the caller resolves to the optional files inside the plugin folder. Nothing is
@@ -225,13 +264,6 @@ export async function ocrPdf(
 	const doc = await PDFDocument.load(bytes, { updateMetadata: false });
 	if (doc.getPageCount() === 0) throw new PdfOpError("This PDF has no pages.");
 	const selected = selectedPages(options.pages, doc.getPageCount());
-	for (const index of selected) {
-		if (doc.getPage(index).getRotation().angle !== 0) {
-			throw new PdfOpError(
-				`Page ${index + 1} is rotated. Straighten the scan with Scan cleanup first, then OCR it.`,
-			);
-		}
-	}
 
 	const pdf = await openForOcr(bytes, deps.createCanvas);
 	let worker: TesseractWorker | null = null;
@@ -298,26 +330,55 @@ export async function ocrPdf(
 			);
 			const words = wordsOf(recognised.data);
 			const page = doc.getPage(index);
-			const crop = page.getCropBox();
+			const rotation = ((page.getRotation().angle % 360) + 360) % 360;
+			const fontKey = page.node.newFontDictionary(font.name, font.ref);
+			const transform = (viewport as unknown as { transform: number[] }).transform;
+			const inverse = invertTransform(transform);
 			let added = 0;
 			let skipped = 0;
+			const operators: PDFOperator[] = [];
 			for (const word of words) {
+				let encoded;
 				try {
-					font.encodeText(word.text);
+					encoded = font.encodeText(word.text);
 				} catch {
 					skipped += 1;
 					continue;
 				}
-				page.drawText(word.text, {
-					x: crop.x + word.x / OCR_SCALE,
-					y: crop.y + crop.height - word.y / OCR_SCALE - word.height / OCR_SCALE,
-					size: Math.max(1, word.height / OCR_SCALE),
-					font,
-					color: rgb(0, 0, 0),
-					opacity: 0,
-				});
+				if (!inverse || word.width <= 0 || word.height <= 0) {
+					skipped += 1;
+					continue;
+				}
+				const origin = applyTransform(inverse, word.x, word.y + word.height);
+				const xStep = applyTransform(inverse, word.x + 1, word.y + word.height);
+				const yStep = applyTransform(inverse, word.x, word.y + word.height - 1);
+				const ex = { x: xStep[0] - origin[0], y: xStep[1] - origin[1] };
+				const ey = { x: yStep[0] - origin[0], y: yStep[1] - origin[1] };
+				const height = word.height;
+				const unitWidth = font.widthOfTextAtSize(word.text, 1);
+				const scaleX = Math.max(10, Math.min(1000, (word.width / Math.max(0.01, unitWidth * height)) * 100));
+				const matrix = [
+					ex.x * height,
+					ex.y * height,
+					ey.x * height,
+					ey.y * height,
+					origin[0],
+					origin[1],
+				] as const;
+				operators.push(
+					pushGraphicsState(),
+					beginText(),
+					setFontAndSize(fontKey, 1),
+					setTextRenderingMode(TextRenderingMode.Invisible),
+					PDFOperator.of(PDFOperatorNames.SetTextHorizontalScaling, [PDFNumber.of(scaleX)]),
+					setTextMatrix(matrix[0], matrix[1], matrix[2], matrix[3], matrix[4], matrix[5]),
+					showText(encoded),
+					endText(),
+					popGraphicsState(),
+				);
 				added += 1;
 			}
+			if (operators.length > 0) page.pushOperators(...operators);
 			pageResults.push({
 				page: index + 1,
 				text: recognised.data.text.trim(),
@@ -325,6 +386,7 @@ export async function ocrPdf(
 				words: words.length,
 				added,
 				skipped,
+				rotation,
 			});
 			done += 1;
 			currentPage = done;

@@ -3,6 +3,23 @@
 All notable changes to PDFBat. Every entry is a released version; the detailed
 capability contract lives in [docs/plan.md](docs/plan.md).
 
+## 0.33.0
+
+Pixel-level redaction inside image XObjects and upright OCR on pages rotated 90, 180 or 270.
+
+- **Picture pixels are removed.** A partly covered image is decoded, the box is mapped
+  through its matrix and clip, the pixels are filled, and the image is re-encoded under a
+  new name. The old image object is dropped. Flate RGB, gray, CMYK, Indexed and ICCBased
+  images, `/SMask` transparency, rotated matrices, clips and shared images are covered.
+  JPX, CCITT, JBIG2 and LZW images are refused by name before save, with a warning in the
+  dialog.
+- **Rotated OCR.** The page is rendered as the viewer shows it, recognised upright, and
+  the invisible text layer is placed with the inverse viewport transform. Search hits
+  cover the rotated word, and the notice reports rotated pages. Tests OCR the same scan at
+  0, 90, 180 and 270 degrees.
+- **Spanish stays complete.** New strings have English and Spanish keys, including the
+  new dialog warnings.
+
 ## 0.32.0
 
 Real certificate signing, complete Spanish, file-following measure scales and multi-block visual comparison.

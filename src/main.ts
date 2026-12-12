@@ -3605,8 +3605,9 @@ export default class PdfBatPlugin extends Plugin {
 			);
 			const added = result.pages.reduce((sum, page) => sum + page.added, 0);
 			const skipped = result.pages.reduce((sum, page) => sum + page.skipped, 0);
+			const rotated = result.pages.filter((page) => page.rotation !== 0).length;
 			new Notice(
-				`PDFBat: created ${saved.name} (${added} words added${skipped > 0 ? `, ${skipped} skipped` : ""})`,
+				`PDFBat: created ${saved.name} (${added} words added${skipped > 0 ? `, ${skipped} skipped` : ""}${rotated > 0 ? `, ${rotated} rotated page${rotated === 1 ? "" : "s"} placed upright` : ""})`,
 				9000,
 			);
 			await this.open(saved);
@@ -4426,7 +4427,7 @@ export default class PdfBatPlugin extends Plugin {
 		targets: AreaRedactionTarget[],
 	): Promise<void> {
 		try {
-			new Notice("PDFBat: removing text, paths and pictures in the boxes\u2026", 6000);
+			new Notice("PDFBat: removing text, paths and rewriting picture pixels in the boxes\u2026", 6000);
 			const result = await redactArea(bytes, targets);
 			const saved = await this.saveNextTo(
 				this.folderOf(file),
@@ -4435,7 +4436,7 @@ export default class PdfBatPlugin extends Plugin {
 				result.bytes,
 			);
 			new Notice(
-				`PDFBat: removed ${result.removedText} text run${result.removedText === 1 ? "" : "s"}, ${result.removedImages} picture${result.removedImages === 1 ? "" : "s"} and ${result.removedPaths} path${result.removedPaths === 1 ? "" : "s"} on page${result.pages.length === 1 ? "" : "s"} ${result.pages.join(", ")}. Created ${saved.name}.`,
+				`PDFBat: removed ${result.removedText} text run${result.removedText === 1 ? "" : "s"}, ${result.removedImages} picture${result.removedImages === 1 ? "" : "s"}, rewrote ${result.redactedImages} picture${result.redactedImages === 1 ? "" : "s"} and removed ${result.removedPaths} path${result.removedPaths === 1 ? "" : "s"} on page${result.pages.length === 1 ? "" : "s"} ${result.pages.join(", ")}. Created ${saved.name}.`,
 				12000,
 			);
 			await this.open(saved);

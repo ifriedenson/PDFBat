@@ -1,6 +1,6 @@
 # Acrobat parity audit
 
-This audit compares PDFBat 0.31.0 with the tools Adobe Acrobat Pro exposes for an
+This audit compares PDFBat 0.33.0 with the tools Adobe Acrobat Pro exposes for an
 ordinary PDF. It covers the classic File, Edit, View, Document, Comments, Forms and Tools
 menus, plus the current All tools groups. It does not compare cloud, enterprise,
 Acrobat Sign, AI or server products except where a row is needed to explain a refusal.
@@ -27,7 +27,7 @@ reader is pdf.js. It never runs PDF JavaScript and never asks an AI service abou
 ## Summary
 
 - **180 audited actions** across the seven menus.
-- **89 Yes**, **35 Partial**, **56 No**.
+- **94 Yes**, **30 Partial**, **56 No**.
 - **Add now: 2** - Comment search, the printable comment summary, colour and review-state
   filters, and real certificate signing and verification shipped in 0.32.0. Visible signatures, page-scale
   measurement, visual comparison and the attachment sidebar shipped in 0.31.0.
@@ -85,7 +85,7 @@ reader is pdf.js. It never runs PDF JavaScript and never asks an AI service abou
 | Add or edit bookmarks | Yes | `pdfbat-outline-edit` | Shipped. Add, rename, reorder, nest, un-nest and delete. |
 | Add attachments | Yes | `pdfbat-attachments` | Shipped. |
 | Redact text | Yes | `pdfbat-redact`, `pdfbat-redact-area` | **Shipped in 0.28.0.** Text runs are removed and re-read; area redaction removes text, paths and image objects that touch a dragged box. |
-| Apply redaction marks by area | Partial | `pdfbat-redact-area`, `src/pdf/area-redact.ts` | **Shipped in 0.28.0.** Drag a box on a rendered page. Text runs, painted paths and image objects that touch it are removed, not just covered. A partly covered image is removed whole; pixel-level editing inside one image is not offered. Scans are warned about. |
+| Apply redaction marks by area | Yes | `pdfbat-redact-area`, `src/pdf/area-redact.ts` | **Pixel-level in 0.33.0.** Drag a box on a rendered page. Text runs and painted paths are removed; a partly covered image is decoded and its pixels under the box are filled before re-encoding, and the old image object is dropped. Matrices, clips, shared images and `/SMask` are covered. An unsupported codec is refused by name. |
 | Watermark | Yes | `pdfbat-stamp`, `pdfbat-image-watermark`; `src/pdf/stamp.ts` | **Shipped in 0.28.0.** Text and image watermarks, with opacity, scale, rotation, tiling and all-page controls. |
 | Remove watermark | Yes | `pdfbat-remove-watermark`; `src/pdf/unstamp.ts` | **Generic in 0.31.0.** Finds repeated short text on every page, including watermarks from other programs, shows each candidate with a preview and removes only the selected content. Other page content stays. |
 | Add background | Yes | `pdfbat-image-watermark`, `pdfbat-color-background` | **Shipped in 0.29.0.** Image or solid-colour backgrounds behind page content; an image can be tiled or placed once. |
@@ -134,8 +134,8 @@ reader is pdf.js. It never runs PDF JavaScript and never asks an AI service abou
 | Resize pages | Yes | `pdfbat-resize`, `src/pdf/resize.ts` | **Shipped in 0.27.0.** New page dimensions with content and annotation scaling. |
 | Split document | Yes | `pdfbat-split`, `pdfbat-split-advanced` | Shipped. |
 | Optimize PDF | Partial | `pdfbat-compress`, cleanup | Later for a full optimiser. Current command targets JPEGs and unreferenced objects. |
-| OCR / Recognize text | Partial | `pdfbat-ocr` | Shipped as an optional desktop add-on. Six Latin languages, no rotated pages, invisible Helvetica layer. |
-| Redact | Partial | `pdfbat-redact`, `pdfbat-redact-area` | **Shipped in 0.28.0.** Text runs and dragged areas; an image that touches the box is removed whole, not edited pixel by pixel. |
+| OCR / Recognize text | Yes | `pdfbat-ocr` | Shipped as an optional desktop add-on. Six Latin languages, invisible Helvetica layer, and upright layers on `/Rotate` 90, 180 and 270 pages. |
+| Redact | Yes | `pdfbat-redact`, `pdfbat-redact-area` | **Pixel-level in 0.33.0.** Text runs and dragged areas; a partly covered image is re-encoded without the pixels under the box, and the old object is dropped. |
 | Watermark | Yes | `pdfbat-stamp`, `pdfbat-image-watermark` | **Shipped in 0.28.0.** Text and image watermarks. |
 | Background | Yes | `pdfbat-image-watermark`, `pdfbat-color-background` | **Shipped in 0.29.0.** Image or solid-colour backgrounds behind page content. |
 | Header and footer | Yes | `pdfbat-header-footer` | Shipped. |
@@ -226,7 +226,7 @@ reader is pdf.js. It never runs PDF JavaScript and never asks an AI service abou
 | Organize pages | Yes | Duplicate, reorder, rotate, delete, insert, extract, split | Shipped. |
 | Optimize / Reduce size | Partial | `pdfbat-compress` | Shipped for JPEG re-encoding and downsampling. Full optimiser later. |
 | Scan & OCR | Partial | `pdfbat-ocr`, `pdfbat-scan-cleanup` | Shipped as two tools. OCR is optional, desktop-only and six Latin languages. |
-| Redact | Partial | `pdfbat-redact`, `pdfbat-redact-area` | **Shipped in 0.28.0.** Text and area redaction; image objects are removed whole. |
+| Redact | Yes | `pdfbat-redact`, `pdfbat-redact-area` | **Pixel-level in 0.33.0.** Text and area redaction; pixels under the box are removed from the image. |
 | Protect | Partial | `pdfbat-protect` | Shipped as add-only AES-256. No password removal. |
 | PDF standards / PDF/A | Partial | `pdfbat-pdfa` | Shipped as image-only PDF/A-2b. |
 | Preflight | No | - | Cannot in this release. Needs licensed profiles and a colour/preflight engine. |
@@ -273,9 +273,10 @@ selected page, with opacity. Image backgrounds from 0.28.0 still work.
 
 The 0.28.0 features remain:
 
-**Area and image redaction** (`pdfbat-redact-area`) removes the text runs, painted paths
-and image objects that touch a dragged box, then draws a black box. A partly covered
-image is removed whole, and a scan is named as a scan before the box is drawn.
+**Area and image redaction** (`pdfbat-redact-area`) removes the text runs and painted
+paths that touch a dragged box and fills the pixels inside a partly covered image before
+re-encoding it; the old image object is dropped. A scan is named as a scan before the box
+is drawn.
 
 **Replace pages** (`pdfbat-replace-pages`) swaps a page range for pages from another PDF.
 Links, named destinations, outline targets, form fields and page labels are repaired.
@@ -296,8 +297,9 @@ The largest ordinary-PDF gaps left after 0.29.0 are:
    still never executed.
 3. **Accessibility tagging, preflight, measurement and full print production.** Each
    needs a specialist engine or editor, not a command over the existing page tree.
-4. **Pixel-level redaction inside one image.** Area redaction removes the whole image
-   object that touches the box; editing part of a scanned picture needs a pixel editor.
+4. **Arbitrary page-object editing.** Cut/copy/paste of page objects and direct editing
+   of images or vectors need a content editor; text and picture redaction do not replace
+   it.
 
 The refusals are deliberate: Office conversion, cloud review and signing, AI, PDF
 JavaScript, XFA layout, 3D/multimedia playback, certificate trust chains and OS

@@ -65,7 +65,7 @@ export class OcrModal extends Modal {
 		body.createEl("p", {
 			text: `${this.options.fileName}: ${this.options.pageCount} page${
 				this.options.pageCount === 1 ? "" : "s"
-			}. PDFBat renders each page at 288 dpi, recognises its words and writes an invisible text layer over the scan. The page image, annotations, forms and metadata stay in place; the source file is not changed.`,
+			}. PDFBat renders each page at 288 dpi, recognises its words and writes an invisible text layer over the scan. Pages saved at /Rotate 90, 180 or 270 are placed upright in the viewer and get their text layer in that upright position. The page image, annotations, forms and metadata stay in place; the source file is not changed.`,
 			cls: "pdfbat-description",
 		});
 

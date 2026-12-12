@@ -67,6 +67,8 @@ export interface TextLineInfo {
 	quads: number[];
 	/** Per-run offsets and x positions, used to place a word-level highlight. */
 	spans: LineSpan[];
+	/** True for text drawn at 90, 180 or 270 degrees. */
+	rotated?: boolean;
 }
 
 interface PositionedItem {
@@ -75,6 +77,7 @@ interface PositionedItem {
 	y: number;
 	width: number;
 	height: number;
+	rotated?: boolean;
 }
 
 /** Group positioned text runs into per-line boxes in PDF coordinates. */
@@ -122,6 +125,7 @@ export function itemsToLines(items: PositionedItem[], page: number): TextLineInf
 			rect: { x: left, y: bottom, width: Math.max(1, right - left), height: top - bottom },
 			quads: [left, top, right, top, left, bottom, right, bottom],
 			spans,
+			rotated: sorted.some((item) => item.rotated),
 		});
 	}
 	return lines;
@@ -138,12 +142,40 @@ export async function readTextLines(bytes: Uint8Array): Promise<TextLineInfo[]> 
 				.filter((item) => typeof item.str === "string" && item.str.trim().length > 0)
 				.map((item) => {
 					const transform = item.transform ?? [];
-					const size = Math.abs(Number(transform[3] ?? 0)) || Math.abs(Number(transform[0] ?? 0)) || 10;
+					const a = Number(transform[0] ?? 1);
+					const b = Number(transform[1] ?? 0);
+					const c = Number(transform[2] ?? 0);
+					const d = Number(transform[3] ?? 1);
+					const e = Number(transform[4] ?? 0);
+					const f = Number(transform[5] ?? 0);
+					const size = Math.abs(d) || Math.abs(a) || 10;
+					const width = Number(item.width ?? 0) || item.str.length * size * 0.5;
+					if (Math.abs(b) > 0.01 || Math.abs(c) > 0.01) {
+						// Rotated text: build the axis-aligned box around the four corners.
+						const xAxis = Math.hypot(a, b) > 0 ? { x: a / Math.hypot(a, b), y: b / Math.hypot(a, b) } : { x: 1, y: 0 };
+						const yAxis = Math.hypot(c, d) > 0 ? { x: c / Math.hypot(c, d), y: d / Math.hypot(c, d) } : { x: 0, y: 1 };
+						const corners = [
+							[e, f],
+							[e + xAxis.x * width, f + xAxis.y * width],
+							[e + yAxis.x * size, f + yAxis.y * size],
+							[e + xAxis.x * width + yAxis.x * size, f + xAxis.y * width + yAxis.y * size],
+						];
+						const xs = corners.map((corner) => corner[0]);
+						const ys = corners.map((corner) => corner[1]);
+						return {
+							str: item.str,
+							x: Math.min(...xs),
+							y: Math.min(...ys),
+							width: Math.max(1, Math.max(...xs) - Math.min(...xs)),
+							height: Math.max(1, Math.max(...ys) - Math.min(...ys)),
+							rotated: true,
+						};
+					}
 					return {
 						str: item.str,
-						x: Number(transform[4] ?? 0),
-						y: Number(transform[5] ?? 0),
-						width: Number(item.width ?? 0) || item.str.length * size * 0.5,
+						x: e,
+						y: f,
+						width,
 						height: size,
 					};
 				});

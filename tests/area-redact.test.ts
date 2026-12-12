@@ -1,8 +1,25 @@
 import { deflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { createCanvas } from "@napi-rs/canvas";
-import { PDFDict, PDFDocument, PDFName, StandardFonts } from "pdf-lib";
+import {
+	PDFDict,
+	PDFDocument,
+	PDFHexString,
+	PDFName,
+	PDFRawStream,
+	PDFRef,
+	StandardFonts,
+	clip,
+	concatTransformationMatrix as cm,
+	degrees,
+	drawObject as Do,
+	endPath,
+	rectangle,
+	popGraphicsState as Q,
+	pushGraphicsState as q,
+} from "pdf-lib";
 import { analyzeAreaRedaction, redactArea } from "../src/pdf/area-redact";
+import { decodeImageXObject } from "../src/pdf/image-redact";
 import { PdfOpError } from "../src/pdf/ops";
 import { openPdfDocument, openPdfWithWorker } from "../src/pdf/pdfjs";
 
@@ -65,6 +82,25 @@ function makePng(width: number, height: number): Uint8Array {
 			chunk("IEND", Buffer.alloc(0)),
 		]),
 	);
+}
+
+async function imageXObjects(bytes: Uint8Array, pageNumber = 0): Promise<Array<{ ref: PDFRef; stream: PDFRawStream }>> {
+	const doc = await PDFDocument.load(bytes);
+	const page = doc.getPage(pageNumber);
+	const resources = page.node.Resources();
+	const xobjects = resources?.lookup(PDFName.of("XObject"));
+	const found: Array<{ ref: PDFRef; stream: PDFRawStream }> = [];
+	if (xobjects instanceof PDFDict) {
+		for (const [name, value] of xobjects.entries()) {
+			const ref = value instanceof PDFRef ? value : null;
+			const stream = ref ? doc.context.lookup(ref) : value;
+			if (!(stream instanceof PDFRawStream)) continue;
+			if (stream.dict.get(PDFName.of("Subtype"))?.toString() !== "/Image") continue;
+			found.push({ ref: ref ?? (null as unknown as PDFRef), stream });
+			void name;
+		}
+	}
+	return found;
 }
 
 async function textAndImagePdf(): Promise<Uint8Array> {
@@ -146,7 +182,7 @@ describe("redactArea", () => {
 		expect(text).toContain("PUBLIC LINE");
 	});
 
-	it("removes the whole image object that touches the box", async () => {
+	it("removes the whole image object when the box covers all of it", async () => {
 		const source = await textAndImagePdf();
 		const result = await redactArea(source, [
 			{ page: 1, rect: { x: 90, y: 90, width: 120, height: 120 } },
@@ -180,6 +216,218 @@ describe("redactArea", () => {
 		expect(afterPixel[0]!).toBeLessThan(30);
 		expect(afterPixel[1]!).toBeLessThan(30);
 		expect(afterPixel[2]!).toBeLessThan(30);
+	});
+
+	it("rewrites only the pixels under a partial box and drops the old image", async () => {
+		const source = await imageOnlyPdf();
+		const before = await imageXObjects(source);
+		expect(before.length).toBe(1);
+		const oldRef = before[0]!.ref;
+		const oldLength = before[0]!.stream.contents.length;
+
+		const result = await redactArea(source, [
+			{ page: 1, rect: { x: 120, y: 120, width: 50, height: 50 } },
+		]);
+		expect(result.redactedImages).toBe(1);
+		expect(result.removedImages).toBe(0);
+
+		const after = await imageXObjects(result.bytes);
+		expect(after.length).toBe(1);
+		expect(after[0]!.stream.contents.length).not.toBe(oldLength);
+		const doc = await PDFDocument.load(result.bytes);
+		expect(doc.context.lookup(oldRef)).toBeUndefined();
+
+		const image = await decodeImageXObject(doc, after[0]!.stream);
+		expect(image.width).toBe(40);
+		expect(image.height).toBe(40);
+		const sample = (x: number, y: number) => {
+			const offset = (y * image.width + x) * (image.space === "rgb" ? 3 : 1);
+			return image.space === "rgb"
+				? [image.data[offset]!, image.data[offset + 1]!, image.data[offset + 2]!]
+				: [image.data[offset]!, image.data[offset]!, image.data[offset]!];
+		};
+		expect(sample(18, 18)).toEqual([0, 0, 0]);
+		expect(sample(2, 2)).toEqual([30, 90, 200]);
+
+		// A second parser renders the saved page: the fill is in the image, not just painted on top.
+		const rendered = await render(result.bytes, 1);
+		expect(pixel(rendered, 145, 145, 792)[0]!).toBeLessThan(20);
+		const outside = pixel(rendered, 105, 105, 792);
+		expect(outside[0]!).toBeLessThan(80);
+		expect(outside[1]!).toBeLessThan(140);
+		expect(outside[2]!).toBeGreaterThan(150);
+	});
+
+	it("redacts a shared image on one page and leaves the other page alone", async () => {
+		const doc = await PDFDocument.create();
+		const image = await doc.embedPng(makePng(40, 40));
+		for (const index of [0, 1]) {
+			const page = doc.addPage([612, 792]);
+			page.drawText(index === 0 ? "FIRST" : "SECOND", { x: 60, y: 700, size: 12 });
+			page.drawImage(image, { x: 100, y: 100, width: 100, height: 100 });
+		}
+		const source = await doc.save();
+		const oldRefs = await imageXObjects(source);
+		expect(oldRefs.length).toBe(1);
+
+		const result = await redactArea(source, [
+			{ page: 1, rect: { x: 120, y: 120, width: 50, height: 50 } },
+		]);
+		expect(result.redactedImages).toBe(1);
+
+		const first = await imageXObjects(result.bytes, 0);
+		const second = await imageXObjects(result.bytes, 1);
+		expect(first.length).toBe(1);
+		expect(second.length).toBe(1);
+		expect(second[0]!.ref.toString()).toBe(oldRefs[0]!.ref.toString());
+		const output = await PDFDocument.load(result.bytes);
+		const untouched = await decodeImageXObject(output, second[0]!.stream);
+		const offset = (18 * untouched.width + 18) * 3;
+		expect([untouched.data[offset], untouched.data[offset + 1], untouched.data[offset + 2]]).toEqual([30, 90, 200]);
+	});
+
+	it("keeps the alpha mask when a transparent image is redacted", async () => {
+		const canvas = createCanvas(40, 40);
+		const context = canvas.getContext("2d");
+		context.clearRect(0, 0, 40, 40);
+		context.fillStyle = "rgba(30,90,200,0.55)";
+		context.fillRect(0, 0, 40, 40);
+		const doc = await PDFDocument.create();
+		const page = doc.addPage([612, 792]);
+		const image = await doc.embedPng(canvas.toBuffer("image/png"));
+		page.drawImage(image, { x: 100, y: 100, width: 100, height: 100 });
+		const source = await doc.save();
+
+		const result = await redactArea(source, [
+			{ page: 1, rect: { x: 120, y: 120, width: 50, height: 50 } },
+		]);
+		expect(result.redactedImages).toBe(1);
+		const output = await PDFDocument.load(result.bytes);
+		const [entry] = await imageXObjects(result.bytes);
+		const raster = await decodeImageXObject(output, entry!.stream);
+		expect(raster.alpha).toBeDefined();
+		const inside = 18 * 40 + 18;
+		const outside = 2 * 40 + 2;
+		expect(raster.alpha![inside]).toBe(255);
+		expect(raster.alpha![outside]).toBeLessThan(200);
+	});
+
+	it("decodes and rewrites an Indexed colour image", async () => {
+		const doc = await PDFDocument.create();
+		const page = doc.addPage([612, 792]);
+		const samples = Buffer.alloc(16);
+		for (let index = 0; index < samples.length; index++) samples[index] = index < 8 ? 1 : 0;
+		const colorSpace = doc.context.obj([
+			PDFName.of("Indexed"),
+			PDFName.of("DeviceRGB"),
+			2,
+			PDFHexString.of("ff000000ff0000ff00"),
+		]);
+		const imageRef = doc.context.register(
+			PDFRawStream.of(
+				doc.context.obj({
+					Type: "XObject",
+					Subtype: "Image",
+					Width: 4,
+					Height: 4,
+					ColorSpace: colorSpace,
+					BitsPerComponent: 8,
+					Filter: "FlateDecode",
+				}),
+				deflateSync(samples),
+			),
+		);
+		const name = page.node.newXObject("ImIndexed", imageRef);
+		page.pushOperators(
+			q(),
+			cm(100, 0, 0, 100, 100, 100),
+			Do(name),
+			Q(),
+		);
+		const source = await doc.save();
+
+		const result = await redactArea(source, [
+			{ page: 1, rect: { x: 150, y: 150, width: 20, height: 20 } },
+		]);
+		expect(result.redactedImages).toBe(1);
+		const output = await PDFDocument.load(result.bytes);
+		const [entry] = await imageXObjects(result.bytes);
+		const raster = await decodeImageXObject(output, entry!.stream);
+		expect(raster.space).toBe("rgb");
+		const filled = (2 * 4 + 2) * 3;
+		expect([raster.data[filled], raster.data[filled + 1], raster.data[filled + 2]]).toEqual([0, 0, 0]);
+		const red = (1 * 4 + 1) * 3;
+		expect([raster.data[red], raster.data[red + 1], raster.data[red + 2]]).toEqual([255, 0, 0]);
+	});
+
+	it("redacts an image placed by a rotated matrix", async () => {
+		const doc = await PDFDocument.create();
+		const page = doc.addPage([612, 792]);
+		const image = await doc.embedPng(makePng(40, 40));
+		page.drawImage(image, { x: 250, y: 250, width: 100, height: 100, rotate: degrees(90) });
+		const source = await doc.save();
+		const result = await redactArea(source, [
+			{ page: 1, rect: { x: 200, y: 280, width: 20, height: 20 } },
+		]);
+		expect(result.redactedImages).toBe(1);
+		const [entry] = await imageXObjects(result.bytes);
+		const output = await PDFDocument.load(result.bytes);
+		const raster = await decodeImageXObject(output, entry!.stream);
+		expect(raster.width).toBe(40);
+		expect(raster.height).toBe(40);
+	});
+
+	it("redacts inside a clipped image and keeps the clip path", async () => {
+		const doc = await PDFDocument.create();
+		const page = doc.addPage([612, 792]);
+		const image = await doc.embedPng(makePng(40, 40));
+		const name = page.node.newXObject("ImClipped", image.ref);
+		page.pushOperators(
+			q(),
+			cm(100, 0, 0, 100, 100, 100),
+			rectangle(0, 0, 50, 100),
+			clip(),
+			endPath(),
+			Do(name),
+			Q(),
+		);
+		const source = await doc.save();
+		const result = await redactArea(source, [
+			{ page: 1, rect: { x: 120, y: 120, width: 20, height: 20 } },
+		]);
+		expect(result.redactedImages).toBe(1);
+		const output = await PDFDocument.load(result.bytes);
+		const [entry] = await imageXObjects(result.bytes);
+		const raster = await decodeImageXObject(output, entry!.stream);
+		const inside = (8 * 40 + 8) * 3;
+		expect([raster.data[inside], raster.data[inside + 1], raster.data[inside + 2]]).toEqual([0, 0, 0]);
+	});
+
+	it("refuses a JPX image by name before writing", async () => {
+		const doc = await PDFDocument.create();
+		const page = doc.addPage([612, 792]);
+		const imageRef = doc.context.register(
+			PDFRawStream.of(
+				doc.context.obj({
+					Type: "XObject",
+					Subtype: "Image",
+					Width: 10,
+					Height: 10,
+					ColorSpace: "DeviceRGB",
+					BitsPerComponent: 8,
+					Filter: "JPXDecode",
+				}),
+				new Uint8Array(30),
+			),
+		);
+		const name = page.node.newXObject("ImJpx", imageRef);
+		page.pushOperators(q(), cm(100, 0, 0, 100, 100, 100), Do(name), Q());
+		const source = await doc.save();
+		const analysis = await analyzeAreaRedaction(source, 1);
+		expect(analysis.unreadableImages.join(" ")).toContain("JPXDecode");
+		await expect(
+			redactArea(source, [{ page: 1, rect: { x: 120, y: 120, width: 20, height: 20 } }]),
+		).rejects.toThrow(/JPXDecode/);
 	});
 
 	it("warns that an image-only page looks like a scan", async () => {

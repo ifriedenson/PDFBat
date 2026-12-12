@@ -40,7 +40,7 @@ no moved-page matching and no word-coordinate diff. OCR is desktop-only, offline
 optional: the 14 MB add-on is installed in `ocr/` by the one-click release installer or
 a vault zip; the text layer is invisible Helvetica,
 so only six WinAnsi Latin languages are written and other scripts are skipped and
-counted; rotated pages are refused; there is no PDF/A text layer. Signing creates a real
+counted; /Rotate 90, 180 and 270 pages are placed upright; there is no PDF/A text layer. Signing creates a real
 incremental update with a detached CMS/PKCS#7 SignedData over the ByteRange, using an RSA
 PEM key and PEM certificate supplied from the vault; the key is never generated or
 stored. Verification proves covered bytes are unchanged and identifies the signing
@@ -190,10 +190,12 @@ value is missing, so `npm run check` and the build stop on a gap.
 ## Redaction, replacement and image watermarks (0.28.0)
 
 **Area and image redaction** (`pdfbat-redact-area`) draws a rectangle on a rendered page
-and removes the text-showing operators, painted paths and image objects that touch it.
-The content is removed from the page stream, then a black box is drawn. A partly covered
-image is removed whole, and a scan with no text layer is named as a scan before the box
-is drawn. The result is re-read with pdf.js; text left inside the box fails the write.
+and removes the text-showing operators, painted paths and image pixels that touch it.
+A partly covered image is decoded, its pixels under the box are filled, and it is
+re-encoded under a new name while the old image object is dropped; a fully covered image
+is removed. A scan with no text layer is named as a scan before the box is drawn, and a
+JPX, CCITT, JBIG2 or LZW image is refused by name. The result is re-read with pdf.js and
+the saved image stream is decoded again; text left inside the box fails the write.
 
 **Replace pages** (`pdfbat-replace-pages`) copies pages from another PDF into the open
 document's range and keeps the page objects outside it. Links, named destinations,
@@ -246,7 +248,7 @@ meet are:
 
 - Comparison is page-level, not word-coordinate (row 40); scan cleanup is image-only and
   refuses text PDFs (row 69); OCR is an optional desktop add-on with six Latin languages
-  and no rotated pages (rows 25, 27). Its installer fetches only the pinned release zip
+  and upright layers on rotated pages (rows 25, 27). Its installer fetches only the pinned release zip
   after a click; it does not make the engine itself work on mobile.
 - Signing/verification proves integrity and names the certificate, but never trusts it:
   there is no trust store, chain building or revocation (rows 21, 22). PDF/A is image-only

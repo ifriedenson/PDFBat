@@ -93,8 +93,10 @@ export async function searchPdf(
 			const end = start + matchText.length;
 			if (options.wholeWord && !isWholeWord(line.text, start, end)) continue;
 			const { x1, x2 } = spanRange(line, start, end);
-			const left = Math.max(line.rect.x, Math.min(x1, x2));
-			const right = Math.min(line.rect.x + line.rect.width, Math.max(x1, x2));
+			const left = line.rotated ? line.rect.x : Math.max(line.rect.x, Math.min(x1, x2));
+			const right = line.rotated
+				? line.rect.x + line.rect.width
+				: Math.min(line.rect.x + line.rect.width, Math.max(x1, x2));
 			const top = line.rect.y + line.rect.height;
 			const bottom = line.rect.y;
 			hits.push({

@@ -50,7 +50,7 @@ export class AreaRedactModal extends Modal {
 
 		const body = this.contentEl.createDiv({ cls: "pdfbat-modal-body" });
 		body.createEl("p", {
-			text: `${this.options.fileName}: drag a box over the text or picture to remove. The glyphs, painted paths and image objects under the box are removed from the page content, then a black box is drawn. A partly covered image is removed whole, and a text run is removed whole. The original file is never changed.`,
+			text: `${this.options.fileName}: drag a box over the text or picture to remove. Pixels inside a partly covered picture are rewritten and the old image object is dropped; a fully covered picture is removed. Glyphs and painted paths under the box are removed whole. A black box is drawn on top. The original file is never changed.`,
 			cls: "pdfbat-description",
 		});
 
@@ -155,15 +155,19 @@ export class AreaRedactModal extends Modal {
 
 		try {
 			const analysis = await analyzeAreaRedaction(this.options.bytes, this.page);
-			if (analysis.scanned) {
+			if (analysis.unreadableImages.length > 0) {
 				this.warningEl.setText(
-					`This page has no text layer and ${analysis.imageCount} picture${analysis.imageCount === 1 ? "" : "s"}. It looks like a scan. A box that touches the picture removes the whole picture object, not pixels inside it.`,
+					`This page has ${analysis.unreadableImages.length} picture${analysis.unreadableImages.length === 1 ? "" : "s"} PDFBat cannot decode for pixel redaction: ${analysis.unreadableImages.join(", ")}. Saving will stop with a named error; the source stays unchanged.`,
+				);
+			} else if (analysis.scanned) {
+				this.warningEl.setText(
+					`This page has no text layer and ${analysis.imageCount} picture${analysis.imageCount === 1 ? "" : "s"}. It looks like a scan. A box that covers part of a picture rewrites its pixels and drops the old image object. The text layer in a scan is part of the picture, so OCR is needed before a text search can find it.`,
 				);
 			} else if (!analysis.hasText && analysis.imageCount === 0) {
 				this.warningEl.setText("This page has no text layer and no pictures. A box here removes painted paths only.");
 			} else {
 				this.warningEl.setText(
-					"Text runs and painted paths that touch the box are removed whole. Check the result before you share it.",
+					"Text runs and painted paths that touch the box are removed whole. Picture pixels under the box are rewritten. Check the result before you share it.",
 				);
 			}
 		} catch {

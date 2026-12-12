@@ -12,6 +12,14 @@ import {
 import { PdfOpError } from "./ops";
 import { getPdfjs, openPdfDocument } from "./pdfjs";
 import {
+	RasterDecoder,
+	decodeImageXObject,
+	encodeImageXObject,
+	imageCanDecode,
+	imageFilterName,
+	redactRaster,
+} from "./image-redact";
+import {
 	Token,
 	bytesToLatin1,
 	cleanedDictFrom,
@@ -38,6 +46,8 @@ export interface AreaRedactionTarget {
 export interface AreaRedactionOptions {
 	/** Draw a black box over the removed area. Default true. */
 	drawBoxes?: boolean;
+	/** Test seam for JPEG decoding; the app uses the device canvas. */
+	decodeRaster?: RasterDecoder;
 }
 
 export interface AreaRedactionResult {
@@ -46,6 +56,8 @@ export interface AreaRedactionResult {
 	boxes: number;
 	removedText: number;
 	removedImages: number;
+	/** Images re-encoded because only part of them was inside a box. */
+	redactedImages: number;
 	removedPaths: number;
 }
 
@@ -55,6 +67,8 @@ export interface AreaRedactionAnalysis {
 	imageCount: number;
 	/** True when the page has pictures but no text layer, as a scan usually does. */
 	scanned: boolean;
+	/** Pictures under the page that PDFBat cannot decode for pixel redaction. */
+	unreadableImages: string[];
 }
 
 interface Matrix {
@@ -110,6 +124,63 @@ function boxOfMatrix(matrix: Matrix, x0: number, y0: number, x1: number, y1: num
 		maxX: Math.max(...corners.map((corner) => corner.x)),
 		maxY: Math.max(...corners.map((corner) => corner.y)),
 	};
+}
+
+function invert(matrix: Matrix): Matrix | null {
+	const determinant = matrix.a * matrix.d - matrix.b * matrix.c;
+	if (!Number.isFinite(determinant) || Math.abs(determinant) < 1e-9) return null;
+	const a = matrix.d / determinant;
+	const b = -matrix.b / determinant;
+	const c = -matrix.c / determinant;
+	const d = matrix.a / determinant;
+	return { a, b, c, d, e: -(a * matrix.e + c * matrix.f), f: -(b * matrix.e + d * matrix.f) };
+}
+
+/** Map the redaction box through the inverse image matrix into pixels. */
+function pixelBox(ctm: Matrix, rect: Box, width: number, height: number): Box | null {
+	const inverse = invert(ctm);
+	if (!inverse) return null;
+	const corners = [
+		point(inverse, rect.minX, rect.minY),
+		point(inverse, rect.maxX, rect.minY),
+		point(inverse, rect.minX, rect.maxY),
+		point(inverse, rect.maxX, rect.maxY),
+	];
+	return {
+		minX: Math.max(0, Math.min(...corners.map((corner) => corner.x)) * width),
+		minY: Math.max(0, Math.min(...corners.map((corner) => corner.y)) * height),
+		maxX: Math.min(width, Math.max(...corners.map((corner) => corner.x)) * width),
+		maxY: Math.min(height, Math.max(...corners.map((corner) => corner.y)) * height),
+	};
+}
+
+function imageEntry(doc: PDFDocument, resources: PDFDict | undefined, name: string): PDFRef | PDFRawStream | null {
+	if (!resources) return null;
+	const xobjects = asDict(doc, resources.get(PDFName.of("XObject")));
+	if (!xobjects) return null;
+	const entry = xobjects.get(PDFName.of(name.replace(/^\//, "")));
+	if (!entry) return null;
+	if (entry instanceof PDFRef) return entry;
+	return entry instanceof PDFRawStream ? entry : null;
+}
+
+/** A fresh Resource dictionary and XObject dictionary for this page only. */
+function isolateResources(doc: PDFDocument, pageIndex: number): { resources: PDFDict; xobjects: PDFDict | null } {
+	const page = doc.getPage(pageIndex);
+	const source = page.node.Resources();
+	const resources = doc.context.obj({});
+	if (source) {
+		for (const [key, value] of source.entries()) resources.set(key, value);
+	}
+	const sourceXObjects = source ? asDict(doc, source.get(PDFName.of("XObject"))) : null;
+	let xobjects: PDFDict | null = null;
+	if (sourceXObjects) {
+		xobjects = doc.context.obj({});
+		for (const [key, value] of sourceXObjects.entries()) xobjects.set(key, value);
+		resources.set(PDFName.of("XObject"), xobjects);
+	}
+	page.node.set(PDFName.of("Resources"), resources);
+	return { resources, xobjects };
 }
 
 function intersects(a: Box, b: Box, tolerance = 0.5): boolean {
@@ -208,26 +279,29 @@ function deleteUnreferenced(doc: PDFDocument, ref: PDFRef): void {
 interface PageRewrite {
 	removedText: number;
 	removedImages: number;
+	redactedImages: number;
 	removedPaths: number;
-	removedImageNames: Map<string, PDFRef>;
 }
 
-function rewritePage(
+async function rewritePage(
 	doc: PDFDocument,
 	pageIndex: number,
 	rect: RedactionRect,
-): PageRewrite {
-	const page = doc.getPage(pageIndex);
-	const resources = page.node.Resources();
+	decodeRaster?: RasterDecoder,
+): Promise<PageRewrite> {
+	const isolated = isolateResources(doc, pageIndex);
+	const resources = isolated.resources;
+	const pageXObjects = isolated.xobjects;
 	const slots = contentSlots(doc, pageIndex);
 	const target = rectBox(rect);
 	const removed = new Set<number>();
 	let removedText = 0;
 	let removedImages = 0;
+	let redactedImages = 0;
 	let removedPaths = 0;
 	const imageUses = new Map<string, number>();
 	const imageRemoved = new Map<string, number>();
-	const removedImageNames = new Map<string, PDFRef>();
+	const imageReplaced = new Map<string, number>();
 
 	for (const slot of slots) {
 		const tokens = tokenize(bytesToLatin1(slot.bytes));
@@ -242,6 +316,7 @@ function rewritePage(
 		let fontSize = 10;
 		let leading = 0;
 		let rise = 0;
+		let contentChanged = false;
 
 		const addPoint = (x: number, y: number): void => {
 			if (!path) path = { minX: x, minY: y, maxX: x, maxY: y };
@@ -353,6 +428,44 @@ function rewritePage(
 					imageUses.set(name, (imageUses.get(name) ?? 0) + 1);
 					const box = boxOfMatrix(ctm, 0, 0, 1, 1);
 					if (intersects(box, target)) {
+						const pixels = pixelBox(ctm, target, size.width, size.height);
+						const coversWhole =
+							pixels !== null &&
+							pixels.minX <= 0.01 &&
+							pixels.minY <= 0.01 &&
+							pixels.maxX >= size.width - 0.01 &&
+							pixels.maxY >= size.height - 0.01;
+						const entry = imageEntry(doc, resources, name);
+						const stream = entry instanceof PDFRef ? doc.context.lookup(entry) : entry;
+						if (
+							!coversWhole &&
+							pixels &&
+							pixels.maxX > pixels.minX &&
+							pixels.maxY > pixels.minY &&
+							stream instanceof PDFRawStream &&
+							size
+						) {
+							const raster = await decodeImageXObject(doc, stream, decodeRaster);
+							const changed = redactRaster(raster, {
+								x: pixels.minX,
+								y: pixels.minY,
+								width: pixels.maxX - pixels.minX,
+								height: pixels.maxY - pixels.minY,
+							});
+							if (changed && pageXObjects) {
+								const newName = `${name}_redact${redactedImages + 1}`;
+								pageXObjects.set(PDFName.of(newName), await encodeImageXObject(doc, raster));
+								if (nameToken) {
+									nameToken.raw = `/${newName}`;
+									contentChanged = true;
+								}
+								imageReplaced.set(name, (imageReplaced.get(name) ?? 0) + 1);
+								redactedImages += 1;
+							}
+							operands = [];
+							operandStart = -1;
+							continue;
+						}
 						for (let mark = operandStart >= 0 ? operandStart : index; mark <= index; mark++) removed.add(mark);
 						imageRemoved.set(name, (imageRemoved.get(name) ?? 0) + 1);
 						removedImages += 1;
@@ -370,7 +483,7 @@ function rewritePage(
 			operandStart = -1;
 		}
 
-		if (removed.size > 0) {
+		if (removed.size > 0 || contentChanged) {
 			const next = latin1ToBytes(
 				tokens
 					.map((token, index) => (removed.has(index) ? "" : token.raw))
@@ -382,25 +495,17 @@ function rewritePage(
 		}
 	}
 
-	const xobjects = resources ? asDict(doc, resources.get(PDFName.of("XObject"))) : null;
-	if (xobjects) {
-		// A shared resource dictionary may still serve another page. Removing the
-		// entry there would blank the picture on that page too, so leave it alone.
-		const shared = doc
-			.getPages()
-			.some((other, index) => index !== pageIndex && other.node.Resources() === resources);
-		if (!shared) {
-			for (const [name, count] of imageRemoved) {
-				if ((imageUses.get(name) ?? 0) !== count) continue;
-				const entry = xobjects.get(PDFName.of(name));
-				if (entry instanceof PDFRef) removedImageNames.set(name, entry);
-				xobjects.delete(PDFName.of(name));
-			}
-			for (const ref of removedImageNames.values()) deleteUnreferenced(doc, ref);
+	if (pageXObjects) {
+		for (const name of new Set([...imageRemoved.keys(), ...imageReplaced.keys()])) {
+			const handled = (imageRemoved.get(name) ?? 0) + (imageReplaced.get(name) ?? 0);
+			if ((imageUses.get(name) ?? 0) !== handled) continue;
+			const entry = pageXObjects.get(PDFName.of(name));
+			pageXObjects.delete(PDFName.of(name));
+			if (entry instanceof PDFRef) deleteUnreferenced(doc, entry);
 		}
 	}
 
-	return { removedText, removedImages, removedPaths, removedImageNames };
+	return { removedText, removedImages, redactedImages, removedPaths };
 }
 
 /** Text and picture counts for the warning shown before an area is redacted. */
@@ -426,7 +531,29 @@ export async function analyzeAreaRedaction(
 			OPS.paintImageMaskXObject,
 		]);
 		const imageCount = operators.fnArray.filter((fn: number) => imageOps.has(fn)).length;
-		return { page: pageNumber, hasText, imageCount, scanned: !hasText && imageCount > 0 };
+		const unreadableImages: string[] = [];
+		try {
+			const parsed = await PDFDocument.load(bytes, { updateMetadata: false });
+			const resources = parsed.getPage(pageNumber - 1).node.Resources();
+			const xobjects = resources ? asDict(parsed, resources.get(PDFName.of("XObject"))) : null;
+			if (xobjects) {
+				for (const [name, entry] of xobjects.entries()) {
+					const found = entry instanceof PDFRef ? parsed.context.lookup(entry) : entry;
+					if (!(found instanceof PDFRawStream)) continue;
+					if (found.dict.get(PDFName.of("Subtype"))?.toString() !== "/Image") continue;
+					if (!imageCanDecode(found)) unreadableImages.push(`${name.asString()} (${imageFilterName(found)})`);
+				}
+			}
+		} catch {
+			// The pdf.js scan above still gives the user a useful warning.
+		}
+		return {
+			page: pageNumber,
+			hasText,
+			imageCount,
+			scanned: !hasText && imageCount > 0,
+			unreadableImages,
+		};
 	} finally {
 		await pdf.destroy();
 	}
@@ -502,18 +629,20 @@ export async function redactArea(
 
 	let removedText = 0;
 	let removedImages = 0;
+	let redactedImages = 0;
 	let removedPaths = 0;
 	const pages: number[] = [];
 	for (const target of wanted) {
-		const result = rewritePage(doc, target.page - 1, target.rect);
-		if (result.removedText + result.removedImages + result.removedPaths === 0) continue;
+		const result = await rewritePage(doc, target.page - 1, target.rect, options.decodeRaster);
+		if (result.removedText + result.removedImages + result.redactedImages + result.removedPaths === 0) continue;
 		removedText += result.removedText;
 		removedImages += result.removedImages;
+		redactedImages += result.redactedImages;
 		removedPaths += result.removedPaths;
 		if (!pages.includes(target.page)) pages.push(target.page);
 	}
 
-	if (removedText + removedImages + removedPaths === 0) {
+	if (removedText + removedImages + redactedImages + removedPaths === 0) {
 		throw new PdfOpError(
 			"Nothing to redact: no text, picture or painted path touches that box. A scan with no text layer is removed as a picture; a blank area has nothing to remove.",
 		);
@@ -535,5 +664,13 @@ export async function redactArea(
 
 	const output = await doc.save({ useObjectStreams: true, updateFieldAppearances: false });
 	await verify(output, wanted);
-	return { bytes: output, pages: pages.sort((a, b) => a - b), boxes, removedText, removedImages, removedPaths };
+	return {
+		bytes: output,
+		pages: pages.sort((a, b) => a - b),
+		boxes,
+		removedText,
+		removedImages,
+		redactedImages,
+		removedPaths,
+	};
 }

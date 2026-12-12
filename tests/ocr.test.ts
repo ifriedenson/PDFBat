@@ -7,6 +7,7 @@ import { CanvasLike } from "../src/pdf/page-images";
 import { ocrPdf } from "../src/pdf/ocr";
 import { PdfOpError } from "../src/pdf/ops";
 import { openPdfDocument } from "../src/pdf/pdfjs";
+import { searchPdf } from "../src/pdf/search";
 
 const ROOT = join(__dirname, "..");
 GlobalFonts.registerFromPath(
@@ -26,22 +27,40 @@ const assets = {
 
 const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 
-function scanImage(): Buffer {
-	const canvas = createCanvas(700, 200);
+function scanImage(rotation = 0): Buffer {
+	const sideways = rotation === 90 || rotation === 270;
+	const canvas = createCanvas(sideways ? 200 : 700, sideways ? 700 : 200);
 	const context = canvas.getContext("2d");
 	context.fillStyle = "#ffffff";
-	context.fillRect(0, 0, 700, 200);
+	context.fillRect(0, 0, canvas.width, canvas.height);
 	context.fillStyle = "#111111";
 	context.font = "48px Liberation";
-	context.fillText("HELLO PDFBAT OCR 2026", 30, 110);
+	context.save();
+	if (rotation === 90) {
+		context.translate(90, 680);
+		context.rotate(-Math.PI / 2);
+		context.fillText("HELLO PDFBAT OCR 2026", 0, 0);
+	} else if (rotation === 270) {
+		context.translate(110, 20);
+		context.rotate(Math.PI / 2);
+		context.fillText("HELLO PDFBAT OCR 2026", 0, 0);
+	} else if (rotation === 180) {
+		context.translate(700, 200);
+		context.rotate(Math.PI);
+		context.fillText("HELLO PDFBAT OCR 2026", 30, 110);
+	} else {
+		context.fillText("HELLO PDFBAT OCR 2026", 30, 110);
+	}
+	context.restore();
 	return canvas.toBuffer("image/png");
 }
 
 async function scannedPdf(rotation = 0): Promise<Uint8Array> {
 	const doc = await PDFDocument.create();
-	const image = await doc.embedPng(scanImage());
-	const page = doc.addPage([700, 200]);
-	page.drawImage(image, { x: 0, y: 0, width: 700, height: 200 });
+	const image = await doc.embedPng(scanImage(rotation));
+	const sideways = rotation === 90 || rotation === 270;
+	const page = doc.addPage(sideways ? [200, 700] : [700, 200]);
+	page.drawImage(image, { x: 0, y: 0, width: sideways ? 200 : 700, height: sideways ? 700 : 200 });
 	if (rotation !== 0) page.setRotation(degrees(rotation));
 	return doc.save();
 }
@@ -108,9 +127,55 @@ describe("OCR and the searchable text layer", () => {
 		);
 	});
 
-	it("refuses a rotated page rather than writing text in the wrong place", async () => {
-		await expect(
-			ocrPdf(await scannedPdf(90), assets, deps, { languages: ["eng"] }),
-		).rejects.toThrow(/rotated/i);
-	});
+	it.each([0, 90, 180, 270])(
+		"writes an upright text layer over a page saved at %i degrees",
+		async (rotation) => {
+			const result = await ocrPdf(await scannedPdf(rotation), assets, deps, { languages: ["eng"] });
+			expect(result.pages[0]?.rotation).toBe(rotation);
+			expect(result.text).toContain("PDFBAT");
+
+			const found = await searchPdf(result.bytes, "PDFBAT");
+			expect(found.hits.length).toBeGreaterThan(0);
+			const hit = found.hits[0]!;
+			expect(hit.page).toBe(1);
+
+			const pdf = await openPdfDocument(result.bytes);
+			try {
+				const page = await pdf.getPage(1);
+				const content = await page.getTextContent();
+				const text = content.items.map((item) => item.str).join(" ").replace(/\s+/g, " ");
+				expect(text).toContain("PDFBAT");
+				const viewport = page.getViewport({ scale: 1 }) as unknown as {
+					width: number;
+					height: number;
+					convertToViewportPoint: (x: number, y: number) => number[];
+				};
+				expect(viewport.width).toBe(700);
+				expect(viewport.height).toBe(200);
+				const word = content.items.find((item) => item.str.includes("PDFBAT"));
+				expect(word).toBeDefined();
+				const transform = (word as unknown as { transform: number[] }).transform;
+				const origin = viewport.convertToViewportPoint(transform[4] ?? 0, transform[5] ?? 0);
+				// The word sits on the upright page between x=30 and x=690 and
+				// near y=110 of a 200-point page, before the page rotation.
+				expect(origin[0]).toBeGreaterThan(30);
+				expect(origin[0]).toBeLessThan(700);
+				expect(origin[1]).toBeGreaterThan(20);
+				expect(origin[1]).toBeLessThan(180);
+				// The search rectangle must cover the same displayed area as the text item.
+				const hitTopLeft = viewport.convertToViewportPoint(hit.rect.x, hit.rect.y + hit.rect.height);
+				const hitBottomRight = viewport.convertToViewportPoint(
+					hit.rect.x + hit.rect.width,
+					hit.rect.y,
+				);
+				expect(Math.abs(hitTopLeft[0] - origin[0])).toBeLessThan(220);
+				expect(Math.abs(hitTopLeft[1] - origin[1])).toBeLessThan(80);
+				expect(Math.max(hit.rect.width, hit.rect.height)).toBeGreaterThan(30);
+				expect(Math.max(Math.abs(hitBottomRight[0] - hitTopLeft[0]), Math.abs(hitBottomRight[1] - hitTopLeft[1]))).toBeGreaterThan(20);
+			} finally {
+				await pdf.destroy();
+			}
+		},
+		60_000,
+	);
 });
