@@ -33,6 +33,10 @@ export interface PdfBatSettingsHost {
 	reinstallFontPack(): Promise<void>;
 	installFontPackFromVaultZip(): Promise<void>;
 	removeFontPack(): Promise<void>;
+	searchIndexStats(): { files: number; pages: number; locked: number; skipped: number; updatedAt: number };
+	searchIndexBusy(): boolean;
+	rebuildSearchIndex(): Promise<void>;
+	clearSearchIndex(): Promise<void>;
 }
 
 const PANEL_KEY = "panelOpensOnPdf";
@@ -63,6 +67,11 @@ export class PdfBatSettingTab extends PluginSettingTab {
 		const ocr = this.host.ocrStatus();
 		const installedRelease = this.host.ocrInstalledRelease();
 		const fontPack = this.host.fontPackStatus();
+		const index = this.host.searchIndexStats();
+		const indexDescription =
+			index.files === 0 && index.locked === 0 && index.skipped === 0
+				? "No search index yet. The first Search PDFs in vault run builds it in the background. Scanned pages without an OCR layer have no text to index."
+				: `${index.files} PDFs and ${index.pages} pages indexed. ${index.locked} locked and ${index.skipped} skipped. Unchanged files are not read again. Scanned pages without an OCR layer have no text to index.`;
 		const definitions: SettingDefinition[] = [
 			{
 				name: "Open the PDF panel when a PDF becomes active",
@@ -223,6 +232,38 @@ export class PdfBatSettingTab extends PluginSettingTab {
 					);
 				},
 				visible: () => this.host.fontPackStatus().present > 0,
+			},
+			{
+				id: "search-index-status",
+				name: "Search index",
+				desc: indexDescription,
+			},
+			{
+				id: "search-index-rebuild",
+				name: "Rebuild search index",
+				desc: "Re-reads every PDF in the vault and replaces the local page-text index. PDFBat's own data folder only; no PDF or note is changed. Progress is shown while it runs.",
+				render: (setting) => {
+					setting.addButton((button) =>
+						button
+							.setButtonText(translate("Rebuild index"))
+							.setDisabled(this.host.searchIndexBusy())
+							.onClick(() => void this.host.rebuildSearchIndex()),
+					);
+				},
+			},
+			{
+				id: "search-index-clear",
+				name: "Clear search index",
+				desc: "Deletes only the plugin's search-index.json. PDFs and notes are untouched. The next vault search builds a new index.",
+				render: (setting) => {
+					setting.addButton((button) =>
+						button
+							.setButtonText(translate("Clear index"))
+							.setDisabled(this.host.searchIndexBusy())
+							.onClick(() => void this.host.clearSearchIndex()),
+					);
+				},
+				visible: () => this.host.searchIndexStats().files + this.host.searchIndexStats().skipped > 0,
 			},
 			{
 				id: "rendering-limits",

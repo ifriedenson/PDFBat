@@ -3,6 +3,24 @@
 All notable changes to PDFBat. Every entry is a released version; the detailed
 capability contract lives in [docs/plan.md](docs/plan.md).
 
+## 0.42.0
+
+Search in the open PDF and across the vault.
+
+- **Reader search.** The reading toolbar has a find box, **Find**, previous and next,
+  match-case and whole-word switches, and a live count. Every hit is highlighted, the
+  reader moves to its page, and hits in nested forms, annotation text and rotated pages are
+  included. A locked PDF asks for its open password first.
+- **Vault search.** **Search PDFs in vault** uses a local page-text index in PDFBat's own
+  data folder, keyed by path, modification time and size. Only new or changed PDFs are
+  read again, progress is shown, and results are grouped by file with pages and snippets.
+  Locked and skipped files are listed with reasons, never hidden.
+- **Settings.** **Search index** shows the indexed PDF and page counts and offers
+  **Rebuild index** and **Clear index**.
+- **Proof.** Five hits across a normal page, a three-level nested form, a rotated page and
+  an annotation; a 20-PDF index that rewrites only the changed file on the second pass.
+- **Kept behaviour.** The 0.38.0-0.41.0 tests still pass.
+
 ## 0.41.0
 
 Full bidi, re-shaped edits and colour glyphs.

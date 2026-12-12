@@ -1,0 +1,18 @@
+{
+  "version": "0.42.0",
+  "pdfs": 20,
+  "firstPass": {
+    "rewrittenPaths": 20,
+    "pageWrites": 40,
+    "durationMs": 105
+  },
+  "secondPass": {
+    "changedPath": "Study/file-07.pdf",
+    "rewrittenPaths": [
+      "Study/file-07.pdf"
+    ],
+    "pageWrites": 3,
+    "reused": 19,
+    "durationMs": 10
+  }
+}

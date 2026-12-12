@@ -1,0 +1,37 @@
+{
+  "version": "0.42.0",
+  "query": "search needle",
+  "hits": [
+    {
+      "page": 1,
+      "source": "text",
+      "text": "search needle"
+    },
+    {
+      "page": 1,
+      "source": "text",
+      "text": "search needle"
+    },
+    {
+      "page": 1,
+      "source": "text",
+      "text": "search needle"
+    },
+    {
+      "page": 2,
+      "source": "text",
+      "text": "search needle"
+    },
+    {
+      "page": 2,
+      "source": "annotation",
+      "text": "search needle annotation"
+    }
+  ],
+  "pagesWithHits": [
+    1,
+    2
+  ],
+  "sha256": "17780a120405242326c24fef9a643011e4277af63618b9347319a0141586fabd",
+  "bytes": 1739
+}

@@ -120,6 +120,15 @@ import {
 import { QuestionsModal, QuestionsValues } from "./ui/QuestionsModal";
 import { FlashcardsModal, FlashcardsValues } from "./ui/FlashcardsModal";
 import { VaultSearchModal } from "./ui/VaultSearchModal";
+import { IndexedVaultSearchModal } from "./ui/IndexedVaultSearchModal";
+import {
+	emptySearchIndex,
+	parseSearchIndex,
+	refreshSearchIndex,
+	searchIndex,
+	serializeSearchIndex,
+	type SearchIndex,
+} from "./pdf/search-index";
 import {
 	buildCardNote,
 	cardFileName,
@@ -266,6 +275,9 @@ export default class PdfBatPlugin extends Plugin {
 	private fontPackInstaller!: FontPackInstaller;
 	private fontPackReader: ((path: string) => Promise<Uint8Array | null>) | null = null;
 	private settingsTab: PdfBatSettingTab | null = null;
+	private searchIndexData: SearchIndex = emptySearchIndex();
+	private searchIndexLoaded = false;
+	private searchIndexRunning = false;
 	private ocrProgressNotice: Notice | null = null;
 	private fontPackProgressNotice: Notice | null = null;
 	/** Asset release recorded when a verified install succeeded (for Update available). */
@@ -317,6 +329,7 @@ export default class PdfBatPlugin extends Plugin {
 		});
 		this.settingsTab = new PdfBatSettingTab(this.app, this, this);
 		this.addSettingTab(this.settingsTab);
+		void this.loadSearchIndex();
 		void this.refreshOcrStatus();
 		void this.refreshFontPack();
 		this.addRibbonIcon("file-text", translate("Open the PDFBat panel"), () => void this.openPanel());
@@ -773,6 +786,11 @@ export default class PdfBatPlugin extends Plugin {
 			name: translate("Search PDFs in a folder"),
 			callback: () => void this.searchVault(this.app.workspace.getActiveFile()),
 		});
+		this.addCommand({
+			id: "pdfbat-search-vault-index",
+			name: translate("Search PDFs in vault"),
+			callback: () => this.searchVaultIndex(),
+		});
 
 		this.registerEvent(
 			this.app.workspace.on("file-open", () => {
@@ -967,7 +985,7 @@ export default class PdfBatPlugin extends Plugin {
 		return source;
 	}
 
-	async openReader(file: TFile | null = this.activePdf(), page = 1): Promise<void> {
+	async openReader(file: TFile | null = this.activePdf(), page = 1, searchQuery?: string): Promise<void> {
 		if (!file) {
 			new Notice("PDFBat: open a PDF first.");
 			return;
@@ -978,6 +996,7 @@ export default class PdfBatPlugin extends Plugin {
 				file,
 				bytes,
 				page,
+				...(searchQuery ? { searchQuery } : {}),
 				onComments: () => void this.openCommentThreads(file),
 			}).open();
 		} catch (error) {
@@ -1541,6 +1560,123 @@ export default class PdfBatPlugin extends Plugin {
 			},
 			onOpenPage: (path, page) => {
 				void this.app.workspace.openLinkText(`${path}#page=${page}`, "", false);
+			},
+		}).open();
+	}
+
+	private searchIndexPath(): string {
+		const folder = (this.manifest.dir ?? `${this.app.vault.configDir}/plugins/pdf-bat`).replace(/\/+$/, "");
+		return `${folder}/search-index.json`;
+	}
+
+	private async loadSearchIndex(): Promise<void> {
+		if (this.searchIndexLoaded) return;
+		this.searchIndexLoaded = true;
+		try {
+			const path = this.searchIndexPath();
+			if (await this.app.vault.adapter.exists(path)) {
+				this.searchIndexData = parseSearchIndex(await this.app.vault.adapter.read(path));
+			}
+		} catch {
+			this.searchIndexData = emptySearchIndex();
+		}
+		this.settingsTab?.update();
+	}
+
+	searchIndexStats(): { files: number; pages: number; locked: number; skipped: number; updatedAt: number } {
+		const entries = Object.values(this.searchIndexData.files);
+		return {
+			files: entries.filter((entry) => entry.status === "indexed").length,
+			pages: entries.reduce((sum, entry) => sum + entry.pages.length, 0),
+			locked: entries.filter((entry) => entry.status === "locked").length,
+			skipped: entries.filter((entry) => entry.status === "skipped").length,
+			updatedAt: this.searchIndexData.updatedAt,
+		};
+	}
+
+	searchIndexBusy(): boolean {
+		return this.searchIndexRunning;
+	}
+
+	/** Bring the local index up to date. Unchanged files are never read. */
+	private async refreshSearchIndexData(
+		onProgress?: (done: number, total: number, path: string) => void,
+	): Promise<{ durationMs: number; rewritten: number; pageWrites: number }> {
+		if (this.searchIndexRunning) throw new Error("The search index is already being built.");
+		await this.loadSearchIndex();
+		this.searchIndexRunning = true;
+		this.settingsTab?.update();
+		try {
+			const candidates = this.pdfFiles().map((file) => ({
+				path: file.path,
+				mtime: file.stat.mtime,
+				size: file.stat.size,
+				read: () => this.bytes(file),
+			}));
+			const result = await refreshSearchIndex(this.searchIndexData, candidates, {
+				yieldEvery: 2,
+				onProgress,
+			});
+			if (result.rewrittenPaths.length > 0 || result.removed.length > 0) {
+				await this.app.vault.adapter.write(this.searchIndexPath(), serializeSearchIndex(result.index));
+			}
+			this.searchIndexData = result.index;
+			return {
+				durationMs: result.durationMs,
+				rewritten: result.rewrittenPaths.length,
+				pageWrites: result.pageWrites,
+			};
+		} finally {
+			this.searchIndexRunning = false;
+			this.settingsTab?.update();
+		}
+	}
+
+	async rebuildSearchIndex(): Promise<void> {
+		try {
+			this.searchIndexData = emptySearchIndex();
+			this.searchIndexLoaded = true;
+			const notice = new Notice("PDFBat: rebuilding the search index…", 0);
+			try {
+				const result = await this.refreshSearchIndexData((done, total) => {
+					notice.setMessage(`PDFBat: indexing ${done}/${total} PDFs…`);
+				});
+				new Notice(
+					`PDFBat: indexed ${result.rewritten} changed files (${result.pageWrites} pages) in ${(result.durationMs / 1000).toFixed(1)} s.`,
+					8000,
+				);
+			} finally {
+				notice.hide();
+			}
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	async clearSearchIndex(): Promise<void> {
+		try {
+			const path = this.searchIndexPath();
+			if (await this.app.vault.adapter.exists(path)) await this.app.vault.adapter.remove(path);
+			this.searchIndexData = emptySearchIndex();
+			this.searchIndexLoaded = true;
+			this.settingsTab?.update();
+			new Notice("PDFBat: cleared the search index.");
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private searchVaultIndex(): void {
+		new IndexedVaultSearchModal(this.app, {
+			onSearch: async (query, options, progress) => {
+				await this.refreshSearchIndexData((done, total) => {
+					progress(`Indexing ${done}/${total} PDFs…`);
+				});
+				return searchIndex(this.searchIndexData, query, options);
+			},
+			onOpenHit: (path, page, query) => {
+				const file = this.app.vault.getAbstractFileByPath(path);
+				if (file instanceof TFile) void this.openReader(file, page, query);
 			},
 		}).open();
 	}

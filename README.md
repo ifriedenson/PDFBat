@@ -390,6 +390,12 @@ Everyday document jobs:
   numbers and open the matching page. Runs are capped at 10, 25, 50 or all PDFs (default
   25) so a big folder cannot freeze the vault; the result says how many were left out and
   which could not be read.
+- **Search PDFs in vault** - searches PDFBat's own local page-text index across every PDF,
+  with match-case and whole-word switches. The first run indexes new or changed files in
+  chunks with progress; later runs skip unchanged files by path, mtime and size. Results
+  are grouped by file with page numbers and snippets, and open the reader at the hit.
+  Encrypted PDFs are listed as locked and unreadable PDFs as skipped, with reasons. See
+  [docs/search.md](docs/search.md).
 - **Find in PDF** - search the text layer with match-case and whole-word switches. Every
   hit is listed with its page number and surrounding line, with a count, and ticked hits
   become highlights in a new copy without going through the annotate dialog.
@@ -559,6 +565,7 @@ file menu.
 - **Open the reading view** - two-up facing pages, fit width/page, tiled deep zoom, vertical CJK, colour glyphs and a dark chrome; page colours invert only on request, and **Limits** lists what pdf.js still cannot draw. See [docs/reading.md](docs/reading.md).
 - **Turn a PDF into MCQ Tracker flashcards**
 - **Search PDFs in a folder**
+- **Search PDFs in vault**
 
 ## Keyboard shortcuts
 
@@ -584,10 +591,12 @@ in the Obsidian process.
 
 The only data PDFBat stores is in its own plugin folder inside your vault's configuration
 folder (`.obsidian` unless you renamed it): settings in `data.json` (the panel preference
-and, if you sign with a typed name, the last signature) and up to **25** object-edit undo
-snapshots per saved PDF path under `object-history/`. The settings tab reads the real
-configuration folder from the vault and says where the file is; it also has a Clear saved
-signature button. Both settings appear in Obsidian's settings search.
+and, if you sign with a typed name, the last signature), up to **25** object-edit undo
+snapshots per saved PDF path under `object-history/`, and `search-index.json` with the
+local page text used by **Search PDFs in vault**. The index is plain JSON; it is never
+sent anywhere. The settings tab reads the real configuration folder from the vault and
+says where the file is; it also has Clear saved signature, Rebuild index and Clear index
+buttons. These settings appear in Obsidian's settings search.
 
 ## Limitations
 
@@ -608,6 +617,13 @@ These are the honest limits of what ships today; the reasons are in
   highlighting and text extraction find nothing. Sticky notes and text boxes still work.
   Pages saved at `/Rotate` 90, 180 or 270 are recognised upright and get their text layer
   in the viewer's position.
+- **Vault search indexes text, not pictures** (row 80). **Search PDFs in vault** keeps a
+  local `search-index.json` in PDFBat's plugin folder with one text string per page. A
+  scanned page with no OCR layer cannot match. Annotation text is searched only in the
+  open reader, not in the vault index. Encrypted PDFs are listed as locked and unreadable
+  PDFs as skipped, with reasons; neither is opened. There is no wording, stemming or
+  semantic search. The index can be large for long PDFs; **Settings → PDFBat → Search
+  index** can rebuild or clear it. See [docs/search.md](docs/search.md).
 - **Redaction removes pixels inside pictures** (row 13). Text redaction cuts the glyphs
   that the content stream draws and scrubs matching metadata, XMP and annotation text.
   Area redaction removes the text runs and painted paths that touch the box, and fills

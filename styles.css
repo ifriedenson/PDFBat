@@ -412,6 +412,20 @@
 	height: 22px;
 	cursor: pointer;
 }
+.pdfbat-check {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font-size: var(--font-ui-small);
+	cursor: pointer;
+}
+.pdfbat-search-skipped summary,
+.pdfbat-search-locked summary {
+	cursor: pointer;
+	font-size: var(--font-ui-small);
+	color: var(--text-muted);
+	margin-top: 8px;
+}
 
 .pdfbat-fieldset {
 	border: 1px solid var(--background-modifier-border);
@@ -1438,6 +1452,48 @@
 	color: var(--text-muted);
 	white-space: nowrap;
 	padding: 0 4px;
+}
+.pdfbat-reader-searchbar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px;
+	padding: 2px 4px;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 6px;
+	max-width: 100%;
+}
+.pdfbat-reader-search-input {
+	width: 11em;
+	min-width: 6em;
+	font-size: var(--font-ui-small);
+}
+.pdfbat-reader-search-count {
+	min-width: 2.6em;
+	text-align: center;
+	font-size: var(--font-ui-smaller);
+	font-variant-numeric: tabular-nums;
+	color: var(--text-muted);
+}
+.pdfbat-reader-hit {
+	position: absolute;
+	z-index: 2;
+	background: rgb(255 214 10 / 0.35);
+	box-shadow: inset 0 0 0 1px rgb(146 108 0 / 0.7);
+	pointer-events: none;
+	border-radius: 1px;
+}
+.pdfbat-reader-hit.is-active {
+	background: rgb(255 140 0 / 0.5);
+	box-shadow: inset 0 0 0 2px rgb(140 55 0 / 0.9);
+}
+.pdfbat-reader-dark .pdfbat-reader-searchbar {
+	border-color: #454545;
+	background: #262626;
+}
+.pdfbat-reader-dark .pdfbat-reader-search-input {
+	background: #333;
+	color: #eee;
 }
 .pdfbat-reader-zoom {
 	min-width: 3.4em;

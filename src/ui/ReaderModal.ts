@@ -1,6 +1,9 @@
 import { App, Modal, TFile } from "obsidian";
 import { describePdfError } from "../pdf/ops";
 import { openPdfDocument, PdfDocumentProxy, PdfPageProxy } from "../pdf/pdfjs";
+import { PageSearchHit, searchPdfPages } from "../pdf/page-search";
+import { translate } from "../i18n";
+import { askPdfPassword, isPasswordError } from "./PasswordModal";
 import { ReaderLimitsModal } from "./ReaderLimitsModal";
 import {
 	PageSize,
@@ -24,6 +27,10 @@ export interface ReaderModalOptions {
 	page?: number;
 	/** Open the comment thread list for this file. */
 	onComments?: () => void;
+	/** Search this term as soon as the PDF opens. */
+	searchQuery?: string;
+	/** Password entered for this pass; kept in memory only. */
+	password?: string;
 }
 
 interface TileState {
@@ -57,10 +64,24 @@ export class ReaderModal extends Modal {
 	private dark = true;
 	private invert = false;
 	private generation = 0;
+	private pageProxies = new Map<number, PdfPageProxy>();
 	private tiles = new Map<HTMLElement, TileState>();
 	private tileFrame = 0;
 	private resizeListener = (): void => this.scheduleRender();
 	private keydown = (event: KeyboardEvent): void => this.onKey(event);
+	private password: string | undefined;
+	private passwordAttempts = 0;
+	private searchInput!: HTMLInputElement;
+	private searchCount!: HTMLElement;
+	private searchPrevButton!: HTMLButtonElement;
+	private searchNextButton!: HTMLButtonElement;
+	private searchCaseButton!: HTMLButtonElement;
+	private searchWordButton!: HTMLButtonElement;
+	private searchHits: PageSearchHit[] = [];
+	private searchTerm = "";
+	private activeHit = -1;
+	private searchGeneration = 0;
+	private searching = false;
 
 	private scroller!: HTMLElement;
 	private stage!: HTMLElement;
@@ -97,6 +118,7 @@ export class ReaderModal extends Modal {
 
 	override onClose(): void {
 		this.generation += 1;
+		this.searchGeneration += 1;
 		this.tiles.clear();
 		if (this.tileFrame) window.cancelAnimationFrame(this.tileFrame);
 		this.modalEl.removeEventListener("keydown", this.keydown);
@@ -118,6 +140,49 @@ export class ReaderModal extends Modal {
 
 		const next = this.button(bar, "›", "Next pages", () => this.step(1));
 		next.setAttribute("aria-label", "Next pages");
+
+		const searchbar = bar.createDiv({ cls: "pdfbat-reader-searchbar" });
+		this.searchInput = searchbar.createEl("input", {
+			type: "search",
+			cls: "pdfbat-reader-search-input",
+			attr: {
+				"aria-label": translate("Find in this PDF"),
+				placeholder: translate("Find in this PDF"),
+			},
+		});
+		this.searchInput.value = this.options.searchQuery ?? "";
+		this.searchInput.addEventListener("keydown", (event) => {
+			if (event.key === "Enter") {
+				event.preventDefault();
+				if (this.searchHits.length > 0 && this.searchInput.value.trim() === this.searchTerm) {
+					void this.goToHit(this.activeHit + 1);
+				} else {
+					void this.runSearch();
+				}
+			}
+		});
+		this.searchInput.addEventListener("input", () => {
+			if (this.searchInput.value.trim() === "") this.clearSearch();
+		});
+		this.button(searchbar, translate("Find"), translate("Search this PDF"), () => void this.runSearch());
+		this.searchPrevButton = this.button(searchbar, "‹", translate("Previous match"), () => void this.goToHit(this.activeHit - 1));
+		this.searchPrevButton.disabled = true;
+		this.searchNextButton = this.button(searchbar, "›", translate("Next match"), () => void this.goToHit(this.activeHit + 1));
+		this.searchNextButton.disabled = true;
+		this.searchCaseButton = this.button(searchbar, "Aa", translate("Match case"), () => {
+			const pressed = this.searchCaseButton.getAttribute("aria-pressed") !== "true";
+			this.searchCaseButton.setAttribute("aria-pressed", String(pressed));
+			if (this.searchHits.length > 0) void this.runSearch();
+		});
+		this.searchCaseButton.setAttribute("aria-pressed", "false");
+		this.searchWordButton = this.button(searchbar, "W", translate("Whole words"), () => {
+			const pressed = this.searchWordButton.getAttribute("aria-pressed") !== "true";
+			this.searchWordButton.setAttribute("aria-pressed", String(pressed));
+			if (this.searchHits.length > 0) void this.runSearch();
+		});
+		this.searchWordButton.setAttribute("aria-pressed", "false");
+		this.searchCount = searchbar.createSpan({ cls: "pdfbat-reader-search-count", text: "0/0" });
+		this.searchCount.setAttribute("aria-live", "polite");
 
 		this.twoUpButton = this.button(bar, "Two-up", "Show two facing pages", () => {
 			this.twoUp = !this.twoUp;
@@ -177,8 +242,9 @@ export class ReaderModal extends Modal {
 	}
 
 	private async load(): Promise<void> {
+		if (this.password === undefined) this.password = this.options.password;
 		try {
-			this.pdfDoc = await openPdfDocument(this.options.bytes);
+			this.pdfDoc = await openPdfDocument(this.options.bytes, this.password);
 			this.pageCount = this.pdfDoc.numPages;
 			if (this.pageCount === 0) {
 				this.fail("This PDF has no pages.");
@@ -189,7 +255,21 @@ export class ReaderModal extends Modal {
 			this.twoUp = this.pageCount > 1 && window.innerWidth >= 720;
 			this.twoUpButton.setAttribute("aria-pressed", String(this.twoUp));
 			await this.renderSpread();
+			if (this.options.searchQuery && this.pdfDoc) {
+				this.searchInput.value = this.options.searchQuery;
+				await this.runSearch();
+			}
 		} catch (error) {
+			if (isPasswordError(error) && this.passwordAttempts < 3) {
+				this.passwordAttempts += 1;
+				const reason = error instanceof Error ? error.message : String(error);
+				const password = await askPdfPassword(this.app, this.options.file.name, reason);
+				if (password !== null) {
+					this.password = password;
+					await this.load();
+					return;
+				}
+			}
 			this.fail(describePdfError(error, this.options.file.name));
 		}
 	}
@@ -231,6 +311,98 @@ export class ReaderModal extends Modal {
 		void this.renderSpread();
 	}
 
+	private async runSearch(): Promise<void> {
+		if (!this.pdfDoc || this.searching) return;
+		const term = this.searchInput.value.trim();
+		if (term === "") {
+			this.clearSearch();
+			return;
+		}
+		this.searching = true;
+		this.searchTerm = term;
+		const generation = ++this.searchGeneration;
+		this.statusEl.setText(translate("Searching…"));
+		try {
+			const result = await searchPdfPages(
+				this.pdfDoc,
+				term,
+				{
+					caseSensitive: this.searchCaseButton.getAttribute("aria-pressed") === "true",
+					wholeWord: this.searchWordButton.getAttribute("aria-pressed") === "true",
+				},
+				(page, total) => {
+					if (generation === this.searchGeneration) {
+						this.statusEl.setText(`${translate("Searching")} ${page}/${total}…`);
+					}
+				},
+			);
+			if (generation !== this.searchGeneration) return;
+			this.searchHits = result.hits;
+			this.activeHit = result.hits.length > 0 ? 0 : -1;
+			this.updateSearchControls();
+			if (result.hits.length === 0) {
+				this.statusEl.setText(translate("No matches."));
+				return;
+			}
+			this.statusEl.setText(
+				`${result.hits.length} ${translate("matches")} · ${result.pagesWithHits.length} ${translate("pages")}`,
+			);
+			await this.goToHit(0);
+		} catch (error) {
+			if (generation === this.searchGeneration) {
+				this.statusEl.setText(error instanceof Error ? error.message : String(error));
+			}
+		} finally {
+			if (generation === this.searchGeneration) this.searching = false;
+		}
+	}
+
+	private clearSearch(): void {
+		this.searchGeneration += 1;
+		this.searching = false;
+		this.searchTerm = "";
+		this.searchHits = [];
+		this.activeHit = -1;
+		this.searchCount.setText("0/0");
+		this.searchPrevButton.disabled = true;
+		this.searchNextButton.disabled = true;
+		this.paintAllHighlights();
+	}
+
+	private updateSearchControls(): void {
+		this.searchCount.setText(
+			this.searchHits.length === 0 ? "0/0" : `${this.activeHit + 1}/${this.searchHits.length}`,
+		);
+		this.searchPrevButton.disabled = this.searchHits.length === 0;
+		this.searchNextButton.disabled = this.searchHits.length === 0;
+	}
+
+	private async goToHit(index: number): Promise<void> {
+		if (!this.pdfDoc || this.searchHits.length === 0) return;
+		const count = this.searchHits.length;
+		const next = ((index % count) + count) % count;
+		const hit = this.searchHits[next];
+		if (!hit) return;
+		this.activeHit = next;
+		if (this.pageIndex !== hit.page - 1) {
+			this.pageIndex = hit.page - 1;
+			await this.renderSpread(false);
+		} else {
+			this.paintAllHighlights();
+		}
+		this.updateSearchControls();
+		const active = this.stage.querySelector<HTMLElement>(".pdfbat-reader-hit.is-active");
+		active?.scrollIntoView({ block: "center", inline: "center" });
+	}
+
+	private paintAllHighlights(): void {
+		for (const holder of Array.from(this.stage.querySelectorAll<HTMLElement>(".pdfbat-reader-page"))) {
+			const page = Number(holder.dataset.page ?? "0");
+			const pageProxy = this.pageProxies.get(page);
+			if (pageProxy) this.paintHighlights(holder, pageProxy, page);
+		}
+	}
+
 	private zoomBy(factor: number): void {
 		this.zoom = clampZoom(this.zoom * factor);
 		this.zoomMode = "custom";
@@ -265,6 +437,7 @@ export class ReaderModal extends Modal {
 
 		this.stage.empty();
 		this.tiles.clear();
+		this.pageProxies.clear();
 		this.stage.toggleClass("pdfbat-reader-invert", this.invert);
 		this.stage.toggleClass("pdfbat-reader-two-up", this.twoUp);
 
@@ -274,6 +447,7 @@ export class ReaderModal extends Modal {
 			if (!size) continue;
 			const page = await this.pdfDoc.getPage(index + 1);
 			if (generation !== this.generation) return;
+			this.pageProxies.set(index + 1, page);
 			const cssWidth = size.width * this.zoom;
 			const cssHeight = size.height * this.zoom;
 			const holder = this.stage.createDiv({ cls: "pdfbat-reader-page" });
@@ -281,6 +455,7 @@ export class ReaderModal extends Modal {
 			holder.style.height = `${cssHeight}px`;
 			holder.setAttribute("role", "img");
 			holder.setAttribute("aria-label", `Page ${index + 1}`);
+			holder.dataset.page = String(index + 1);
 
 			if (usesTiles(this.zoom)) {
 				const dpr = Math.max(1, window.devicePixelRatio || 1);
@@ -291,6 +466,7 @@ export class ReaderModal extends Modal {
 				if (generation !== this.generation) return;
 				if (canvas) holder.appendChild(canvas);
 			}
+			this.paintHighlights(holder, page, index + 1);
 		}
 
 		if (resetScroll) {
@@ -311,6 +487,33 @@ export class ReaderModal extends Modal {
 				this.paintTiles(false);
 			});
 		};
+	}
+
+	private paintHighlights(holder: HTMLElement, page: PdfPageProxy, pageNumber: number): void {
+		holder.querySelectorAll(".pdfbat-reader-hit").forEach((element) => element.remove());
+		if (this.searchHits.length === 0) return;
+		const viewport = page.getViewport({ scale: this.zoom }) as {
+			convertToViewportRectangle?: (rect: number[]) => number[];
+		};
+		for (let index = 0; index < this.searchHits.length; index += 1) {
+			const hit = this.searchHits[index];
+			if (!hit || hit.page !== pageNumber) continue;
+			const raw = [hit.rect.x, hit.rect.y, hit.rect.x + hit.rect.width, hit.rect.y + hit.rect.height];
+			const box = viewport.convertToViewportRectangle?.(raw) ?? raw;
+			const left = Math.min(box[0] ?? 0, box[2] ?? 0);
+			const top = Math.min(box[1] ?? 0, box[3] ?? 0);
+			const right = Math.max(box[0] ?? 0, box[2] ?? 0);
+			const bottom = Math.max(box[1] ?? 0, box[3] ?? 0);
+			const mark = holder.createDiv({ cls: "pdfbat-reader-hit" });
+			mark.dataset.hit = String(index);
+			mark.toggleClass("is-active", index === this.activeHit);
+			mark.setCssProps({
+				left: `${left}px`,
+				top: `${top}px`,
+				width: `${Math.max(1, right - left)}px`,
+				height: `${Math.max(1, bottom - top)}px`,
+			});
+		}
 	}
 
 	private async paintFullPage(page: PdfPageProxy, size: PageSize, zoom: number): Promise<HTMLCanvasElement | null> {
@@ -393,6 +596,12 @@ export class ReaderModal extends Modal {
 	}
 
 	private onKey(event: KeyboardEvent): void {
+		if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "f") {
+			event.preventDefault();
+			this.searchInput.focus();
+			this.searchInput.select();
+			return;
+		}
 		const target = event.target as HTMLElement | null;
 		if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) return;
 		switch (event.key) {

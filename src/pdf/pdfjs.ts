@@ -159,7 +159,12 @@ export interface PdfAnnotationProxy {
 }
 
 export interface PdfPageProxy {
-	getViewport(params: { scale: number }): { width: number; height: number };
+	getViewport(params: { scale: number; rotation?: number }): {
+		width: number;
+		height: number;
+		/** pdf.js maps a PDF-space rectangle into viewport CSS pixels. */
+		convertToViewportRectangle?: (rect: number[]) => number[];
+	};
 	getTextContent(): Promise<{ items: PdfTextItem[] }>;
 	getAnnotations(): Promise<PdfAnnotationProxy[]>;
 	render(params: {

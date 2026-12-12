@@ -53,6 +53,8 @@ pages. A boundary row is never described as complete in the UI or the README.
 | 54 | Installable repository packaging | Implementable | shipped (0.13.0) | Community-plugin files are complete and tested: manifest fields and a description within Obsidian's 250-character limit, versions.json, README with manual and BRAT installs plus grouped limitations, LICENSE and a CHANGELOG naming every release. Source scans prove no automatic network, no telemetry and no Node APIs: only the clicked OCR installer may call `requestUrl`, and only at its pinned release URL. They also check the README command list against the registered commands. |
 | 55 | Turn a PDF's text into MCQ Tracker flashcards | Implementable | shipped (0.14.0) | Detects explicit card pairs in the text layer (Q:/A:, Question:/Answer:, ::, =>, ->, →, and short Term: definition lines), previews every card with its page and editable front/back, then writes one MCQ Tracker card note per card: card_id and item_type: card with ## Front and ## Back, read from mcq-tracker's docs/property-schema.md. Identical repeated pairs are kept once, so running headers do not duplicate cards. Prose is not guessed and nothing is written before confirmation. |
 | 56 | Search across PDFs in a folder | Implementable | shipped (0.14.0) | Recursively searches every PDF under a chosen folder for a term, one file at a time, and groups hits by file with page numbers. A cap (10, 25, 50 or all; default 25) bounds a run, and the result says how many PDFs were left out and which could not be read. |
+| 79 | Search inside the open PDF | Implementable | shipped (0.42.0) | The reading toolbar has a find box, **Find**, previous and next, match-case and whole-word switches, and a count. Every hit is marked on the page and the reader moves to its page. It searches text that pdf.js reaches inside Form XObjects at any depth, annotation comment text, and pages with `/Rotate` 90, 180 or 270. A locked PDF asks for its open password before the reader opens. A scanned page with no OCR layer has no text to find. The find result is a highlight on screen; it is not written into the PDF. |
+| 80 | Search every PDF in the vault through a local index | Implementable | shipped (0.42.0) | **Search PDFs in vault** stores normalised page text per PDF in the plugin's own `search-index.json`, keyed by path, modification time and size. A refresh reads only new or changed files, yields between pages and files, and shows progress. Results group hits by file with page numbers and snippets and open the reader at the hit. **Settings → Search index** rebuilds or clears the index. Encrypted PDFs are listed as locked and unreadable PDFs as skipped, both with reasons; neither is opened. No network, AI, stemming or fuzzy matching. Annotation text and scanned pages without OCR are not in the vault index. |
 | 57 | Create a PDF from scratch beyond images-to-PDF | Boundary | standard-font layout only (0.19.0) | Markdown and HTML are laid out into a new PDF with headings, paragraphs, lists, quotes, code blocks, rules and table cell text, on A4 or Letter with a 56 pt margin, using the standard-14 fonts and real pagination. It is not a document editor: images are listed by their alt text and never fetched, tables are not laid out as tables, arbitrary CSS is ignored, and text outside WinAnsi is refused by name rather than mis-shaped. Fonts beyond the standard 14 are not embedded or subsetted. Final: tables, CSS and font shaping need a full layout engine, which is a separate product. |
 | 58 | Reachability: grouped ribbon menu, status bar | Implementable | shipped (0.15.0; hotkeys removed 0.16.0) | A second ribbon icon opens one Menu grouped as Open, Read, Pages, Markup, Output, Advanced and Finish rather than one button per command. A status-bar button names the active PDF and its page count (or says No PDF open) and opens the panel on click, Enter or Space; it is removed with the plugin. 0.15.0 also shipped fifteen default Mod+Alt keys; the community-plugin guidelines discourage claiming keys, so 0.16.0 removed every default and a test asserts no `addCommand` passes `hotkeys`. Users bind their own in Settings → Hotkeys. |
 
@@ -138,10 +140,10 @@ pages. A boundary row is never described as complete in the UI or the README.
 
 ## Counts
 
-- **Implementable: 54** (page operations, annotations, ink and shapes, stamps, metadata and initial view, redaction, protection, labels, bookmarks, attachments, comment browser, annotation layers, links, imposition, creation and export, cleanup, comparison, split rules, range merge, transitions, layers, 3D/portfolio inspection, scan cleanup, page rendering, page resizing, study notes, search, the panel, packaging and reachability)
+- **Implementable: 56** (page operations, annotations, ink and shapes, stamps, metadata and initial view, redaction, protection, labels, bookmarks, attachments, comment browser, annotation layers, links, imposition, creation and export, cleanup, comparison, split rules, range merge, transitions, layers, 3D/portfolio inspection, scan cleanup, page rendering, page resizing, study notes, search, the panel, packaging and reachability)
 - **Partial: 1** (page-object editing, row 78; eight slices are shipped)
 - **Boundary: 23** (2 of them are closed as **never-do**: rows 23 and 39)
-- 78 rows in total.
+- 80 rows in total.
 
 ## Named refusals
 
@@ -162,6 +164,17 @@ The UI must refuse them with one of these sentences rather than failing obscurel
 Every shipped operation works on PDF bytes, writes a **new** file next to the original
 with a collision suffix (nothing is ever overwritten) and is covered by tests on real
 PDF bytes, including a SHA-256 check that the source file is unchanged.
+
+### 0.42.0 - search in the reader and across the vault (rows 79-80)
+
+`src/pdf/page-search.ts` searches pdf.js text lines and annotation contents with a page,
+a PDF-space rectangle and a source (`text` or `annotation`). The reader adds the toolbar
+find box, previous/next, case and whole-word switches and the visible hit overlay; a
+password prompt opens locked files. `src/pdf/search-index.ts` stores one normalised
+text string per page in the plugin's data folder, keyed by path + mtime + size, and
+re-reads only changed files. Settings can rebuild or clear it. Locked files are listed as
+locked and parse failures as skipped, with reasons. See `docs/search.md` for the exact
+index contents and limits.
 
 ### 0.41.0 - the bidi, reshape and colour release (row 78)
 
