@@ -1,7 +1,17 @@
 # PDFBat
 
 Acrobat-style PDF tools inside Obsidian, so the vault is the only place you need to be.
-Version 0.43.0 makes **forms in the wild work**. A static XFA form is filled through its
+Version 0.44.0 makes **the phone and tablet pass work**. Every page-edit gesture
+works with one finger: tap selects, drag moves, corner handles resize, the round
+handle rotates, a long press opens the object menu, double tap toggles 1×/2×,
+pinch zooms to 4× and two fingers scroll. Handles have 44 pt touch targets without
+covering the page. Every dialog becomes a full-height sheet with its own scroll at
+390 px and 320 px, portrait and landscape, and no control is cut off sideways.
+Inputs stay above the mobile keyboard and do not zoom the page. OCR is hidden from
+the mobile ribbon and refuses with one reason; the attachments command uses a
+mobile modal instead of the desktop sidebar. The 0.44 proof is a real scripted
+finger run and a sixteen-mode visual matrix in `docs/screenshots/0.44.0`.
+Version 0.43.0 made **forms in the wild work**. A static XFA form is filled through its
 AcroForm fields and saved without the XFA layer, so Acrobat, Preview and pdf.js show the
 values. A dynamic XFA form is refused by name with one sentence and offers create-fields
 or flatten-to-print instead. A PDF with no fields gets a page preview with drag-to-place

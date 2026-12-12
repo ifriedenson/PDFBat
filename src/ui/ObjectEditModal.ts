@@ -24,6 +24,15 @@ import {
 import type { AddTextEmbeddedFont } from "../pdf/rich-text";
 import { getObjectHistory } from "../pdf/object-history";
 import { PdfDocumentProxy, openPdfDocument } from "../pdf/pdfjs";
+import {
+	clampEditorZoom,
+	distanceBetween,
+	isCoarsePointer,
+	isDoubleTap,
+	midpoint,
+	pinchZoom,
+	touchHitRadius,
+} from "./touch-targets";
 
 function applyBidiDirection(input: HTMLInputElement | HTMLTextAreaElement): void {
 	input.dir = resolveBidi(input.value).paragraphLevel === 1 ? "rtl" : "ltr";
@@ -104,6 +113,27 @@ export class ObjectEditModal extends Modal {
 	private renderToken = 0;
 	private pageEl!: HTMLCanvasElement;
 	private overlayEl!: HTMLCanvasElement;
+	private stageEl!: HTMLElement;
+	private canvasEl!: HTMLElement;
+	private zoom = 1;
+	private fitScale = 1;
+	private touchPointers = new Map<number, { x: number; y: number }>();
+	private pinch: {
+		startDistance: number;
+		startZoom: number;
+		startMidpoint: { x: number; y: number };
+		lastMidpoint: { x: number; y: number };
+		startScrollLeft: number;
+		startScrollTop: number;
+		zoom: number;
+		active: boolean;
+	} | null = null;
+	private longPressTimer = 0;
+	private pressStart: { x: number; y: number; clientX: number; clientY: number; pdfX: number; pdfY: number } | null = null;
+	private lastTap: { time: number; x: number; y: number } | null = null;
+	private suppressTapUp = false;
+	private objectMenuEl: HTMLElement | null = null;
+	private objectMenuClose: ((event: PointerEvent) => void) | null = null;
 	private pageLabelEl!: HTMLElement;
 	private listEl!: HTMLElement;
 	private statusEl!: HTMLElement;
@@ -221,9 +251,10 @@ export class ObjectEditModal extends Modal {
 		});
 		next.onclick = () => void this.changePage(1);
 
-		const stage = body.createDiv({ cls: "pdfbat-ink-stage pdfbat-object-stage" });
-		this.pageEl = stage.createEl("canvas", { cls: "pdfbat-ink-page" });
-		this.overlayEl = stage.createEl("canvas", { cls: "pdfbat-ink-overlay" });
+		this.stageEl = body.createDiv({ cls: "pdfbat-ink-stage pdfbat-object-stage" });
+		this.canvasEl = this.stageEl.createDiv({ cls: "pdfbat-object-canvas" });
+		this.pageEl = this.canvasEl.createEl("canvas", { cls: "pdfbat-ink-page" });
+		this.overlayEl = this.canvasEl.createEl("canvas", { cls: "pdfbat-ink-overlay" });
 		this.overlayEl.setAttribute("aria-label", translate("Page object overlay"));
 		this.overlayEl.setAttribute("role", "img");
 		this.overlayEl.tabIndex = 0;
@@ -283,8 +314,9 @@ export class ObjectEditModal extends Modal {
 		this.overlayEl.addEventListener("pointerdown", (event) => this.pointerDown(event));
 		this.overlayEl.addEventListener("pointermove", (event) => this.pointerMove(event));
 		this.overlayEl.addEventListener("pointerup", (event) => void this.pointerUp(event));
-		this.overlayEl.addEventListener("pointercancel", () => this.cancelDrag());
+		this.overlayEl.addEventListener("pointercancel", (event) => this.pointerCancel(event));
 		this.modalEl.addEventListener("keydown", (event) => void this.keyDown(event));
+		this.overlayEl.addEventListener("contextmenu", (event) => event.preventDefault());
 
 		void this.load();
 	}
@@ -307,16 +339,27 @@ export class ObjectEditModal extends Modal {
 			if (token !== this.renderToken || !this.pdf) return;
 			const page = await this.pdf.getPage(this.page);
 			const base = page.getViewport({ scale: 1 });
-			const narrow = (activeDocument.documentElement.clientWidth || 900) < 500;
-			const availableWidth = Math.max(narrow ? 150 : 260, Math.min(680, (window.innerWidth || 900) - (narrow ? 80 : 120)));
-			const availableHeight = narrow
-				? 160
+			const mobile = this.coarsePointer();
+			const stageWidth = this.stageEl.clientWidth || (window.innerWidth || 900) - 24;
+			const stageHeight = this.stageEl.clientHeight || (window.innerHeight || 800) - 260;
+			const availableWidth = mobile
+				? Math.max(200, Math.min(900, stageWidth - 8))
+				: Math.max(260, Math.min(680, (window.innerWidth || 900) - 120));
+			const availableHeight = mobile
+				? Math.max(180, stageHeight - 8)
 				: Math.max(200, Math.min(270, (activeDocument.documentElement.clientHeight || 800) - 530));
-			const scale = Math.max(0.2, Math.min(2, availableWidth / base.width, availableHeight / base.height));
+			this.fitScale = mobile
+				? Math.max(0.2, Math.min(3, availableWidth / base.width))
+				: Math.max(0.2, Math.min(2, availableWidth / base.width, availableHeight / base.height));
+			const scale = mobile
+				? Math.max(0.2, Math.min(4, this.fitScale * this.zoom))
+				: this.fitScale;
 			const display = page.getViewport({ scale });
 			this.viewport = display as unknown as typeof this.viewport;
 			const width = Math.max(1, Math.round(display.width));
 			const height = Math.max(1, Math.round(display.height));
+			this.pageEl.style.width = "";
+			this.pageEl.style.height = "";
 			this.pageEl.width = width;
 			this.pageEl.height = height;
 			this.overlayEl.width = width;
@@ -329,7 +372,7 @@ export class ObjectEditModal extends Modal {
 			this.view = this.formName
 				? await inspectFormObjects(this.bytes, this.page, this.formName)
 				: await inspectPageObjects(this.bytes, this.page);
-			this.pageLabelEl.setText(`Page ${this.page} of ${this.options.pageCount}`);
+			this.pageLabelEl.setText(translate(`Page ${this.page} of ${this.options.pageCount}`));
 			this.renderBreadcrumb();
 			this.renderList();
 			this.redraw();
@@ -591,7 +634,13 @@ export class ObjectEditModal extends Modal {
 		const dx = top[0] - bottom[0];
 		const dy = top[1] - bottom[1];
 		const length = Math.max(0.001, Math.hypot(dx, dy));
-		return [top[0] + (dx / length) * 18, top[1] + (dy / length) * 18];
+		const offset = this.coarsePointer() ? 26 : 18;
+		return [top[0] + (dx / length) * offset, top[1] + (dy / length) * offset];
+	}
+
+	private coarsePointer(): boolean {
+		const width = activeDocument.documentElement.clientWidth || window.innerWidth || 900;
+		return isCoarsePointer(width, window.matchMedia?.("(pointer: coarse)").matches ?? false);
 	}
 
 	private drawHandles(context: CanvasRenderingContext2D, screen: Array<[number, number]>): void {
@@ -599,9 +648,10 @@ export class ObjectEditModal extends Modal {
 		context.fillStyle = "#ffffff";
 		context.strokeStyle = "#1c64d8";
 		context.lineWidth = 1.5;
+		const half = this.coarsePointer() ? 7 : 4;
 		for (const [x, y] of this.objectHandlePoints(screen)) {
-			context.fillRect(x - 4, y - 4, 8, 8);
-			context.strokeRect(x - 4, y - 4, 8, 8);
+			context.fillRect(x - half, y - half, half * 2, half * 2);
+			context.strokeRect(x - half, y - half, half * 2, half * 2);
 		}
 		const top: [number, number] = [(screen[2][0] + screen[3][0]) / 2, (screen[2][1] + screen[3][1]) / 2];
 		const knob = this.knobPoint(screen);
@@ -610,7 +660,7 @@ export class ObjectEditModal extends Modal {
 		context.lineTo(knob[0], knob[1]);
 		context.stroke();
 		context.beginPath();
-		context.arc(knob[0], knob[1], 5, 0, Math.PI * 2);
+		context.arc(knob[0], knob[1], this.coarsePointer() ? 8 : 5, 0, Math.PI * 2);
 		context.fill();
 		context.stroke();
 		context.restore();
@@ -630,13 +680,24 @@ export class ObjectEditModal extends Modal {
 		if (!selected) return null;
 		const screen = this.screenCorners(selected.corners);
 		if (screen.length !== 4) return null;
+		const radius = touchHitRadius(this.coarsePointer());
 		const knob = this.knobPoint(screen);
-		if (Math.hypot(point.x - knob[0], point.y - knob[1]) <= 10) return 8;
+		let best: number | null = null;
+		let bestDistance = radius + 0.001;
+		const knobDistance = Math.hypot(point.x - knob[0], point.y - knob[1]);
+		if (knobDistance <= bestDistance) {
+			best = 8;
+			bestDistance = knobDistance;
+		}
 		const points = this.objectHandlePoints(screen);
 		for (let index = 0; index < points.length; index++) {
-			if (Math.hypot(point.x - points[index][0], point.y - points[index][1]) <= 10) return index;
+			const distance = Math.hypot(point.x - points[index][0], point.y - points[index][1]);
+			if (distance <= bestDistance) {
+				best = index;
+				bestDistance = distance;
+			}
 		}
-		return null;
+		return best;
 	}
 
 	private pointFrom(event: PointerEvent): { x: number; y: number } | null {
@@ -682,6 +743,32 @@ export class ObjectEditModal extends Modal {
 		const point = this.pointFrom(event);
 		const screen = this.canvasPoint(event);
 		if (!point || !screen) return;
+		if (event.pointerType !== "mouse") {
+			if (event.isPrimary) this.touchPointers.clear();
+			this.touchPointers.set(event.pointerId, screen);
+			if (this.touchPointers.size >= 2) {
+				this.clearLongPress();
+				this.pressStart = null;
+				this.lastTap = null;
+				this.suppressTapUp = true;
+				this.cancelDrag();
+				this.addTextDrag = null;
+				this.beginPinch();
+				this.redraw();
+				event.preventDefault();
+				return;
+			}
+			this.suppressTapUp = false;
+			this.pressStart = {
+				x: screen.x,
+				y: screen.y,
+				clientX: event.clientX,
+				clientY: event.clientY,
+				pdfX: point.x,
+				pdfY: point.y,
+			};
+			this.armLongPress();
+		}
 		if (this.addTextMode) {
 			event.preventDefault();
 			this.addTextDrag = { start: point, current: point };
@@ -694,7 +781,10 @@ export class ObjectEditModal extends Modal {
 		}
 		const current = this.selected();
 		const handle = current && !current.blockedReason ? this.handleAt(screen) : null;
-		if (current && handle !== null) {
+		// A thin object's 44 pt handles can cover its whole body. Keep the middle
+		// free for a one-finger move, and let the handles win near the edges.
+		const preferMove = Boolean(current && handle !== null && this.inMoveBand(screen, current.corners));
+		if (current && handle !== null && !preferMove) {
 			event.preventDefault();
 			const centre = { x: current.box.x + current.box.width / 2, y: current.box.y + current.box.height / 2 };
 			this.drag = {
@@ -756,6 +846,20 @@ export class ObjectEditModal extends Modal {
 	}
 
 	private pointerMove(event: PointerEvent): void {
+		if (event.pointerType !== "mouse" && this.touchPointers.has(event.pointerId)) {
+			const screen = this.canvasPoint(event);
+			if (screen) this.touchPointers.set(event.pointerId, screen);
+			if (this.pinch) {
+				if (this.touchPointers.size >= 2) {
+					event.preventDefault();
+					this.updatePinch();
+					return;
+				}
+			}
+			if (this.pressStart && screen && Math.hypot(screen.x - this.pressStart.x, screen.y - this.pressStart.y) > 8) {
+				this.clearLongPress();
+			}
+		}
 		if (this.addTextDrag) {
 			const point = this.pointFrom(event);
 			if (!point) return;
@@ -785,6 +889,46 @@ export class ObjectEditModal extends Modal {
 	}
 
 	private async pointerUp(event: PointerEvent): Promise<void> {
+		if (event.pointerType !== "mouse") this.touchPointers.delete(event.pointerId);
+		if (this.pinch) {
+			event.preventDefault();
+			if (this.touchPointers.size >= 2) return;
+			const target = this.pinch.active ? this.pinch.zoom : this.zoom;
+			this.pinch = null;
+			this.suppressTapUp = true;
+			if (Math.abs(target - this.zoom) > 0.01) await this.applyZoom(target);
+			else {
+				this.pageEl.style.width = "";
+				this.pageEl.style.height = "";
+				this.redraw();
+			}
+			return;
+		}
+		if (event.pointerType !== "mouse" && this.suppressTapUp) {
+			this.suppressTapUp = false;
+			this.pressStart = null;
+			this.clearLongPress();
+			return;
+		}
+		if (event.pointerType !== "mouse" && this.pressStart && !this.addTextMode) {
+			const screen = this.canvasPoint(event);
+			if (screen && Math.hypot(screen.x - this.pressStart.x, screen.y - this.pressStart.y) <= 10) {
+				const second = { time: Date.now(), x: screen.x, y: screen.y };
+				if (isDoubleTap(this.lastTap, second)) {
+					this.lastTap = null;
+					this.pressStart = null;
+					this.clearLongPress();
+					event.preventDefault();
+					await this.applyZoom(this.zoom > 1.05 ? 1 : 2);
+					return;
+				}
+				this.lastTap = second;
+			} else {
+				this.lastTap = null;
+			}
+			this.pressStart = null;
+			this.clearLongPress();
+		}
 		if (this.addTextDrag) {
 			event.preventDefault();
 			const drag = this.addTextDrag;
@@ -839,6 +983,134 @@ export class ObjectEditModal extends Modal {
 		}
 		const angle = geometry.frame.angle;
 		await this.applyPageTransform(this.axisMatrix(geometry.sx, geometry.sy, angle), geometry.pivot, 0, `${translate("Resized")} ${object.label}.`, { x: geometry.corners[0].x + (geometry.corners[2].x - geometry.corners[0].x) / 2, y: geometry.corners[0].y + (geometry.corners[2].y - geometry.corners[0].y) / 2 });
+	}
+
+	private armLongPress(): void {
+		this.clearLongPress();
+		if (!this.pressStart || this.addTextMode) return;
+		const start = this.pressStart;
+		this.longPressTimer = window.setTimeout(() => {
+			this.longPressTimer = 0;
+			if (!this.pressStart || this.pinch) return;
+			if (Math.hypot(this.pressStart.x - start.x, this.pressStart.y - start.y) > 8) return;
+			this.drag = null;
+			this.pressStart = null;
+			this.suppressTapUp = true;
+			this.openObjectMenu({ x: start.pdfX, y: start.pdfY }, { x: start.clientX, y: start.clientY });
+		}, 520);
+	}
+
+	private clearLongPress(): void {
+		if (!this.longPressTimer) return;
+		window.clearTimeout(this.longPressTimer);
+		this.longPressTimer = 0;
+	}
+
+	private beginPinch(): void {
+		const points = [...this.touchPointers.values()].slice(0, 2);
+		if (points.length < 2) return;
+		const centre = midpoint(points[0], points[1]);
+		this.pinch = {
+			startDistance: Math.max(1, distanceBetween(points[0], points[1])),
+			startZoom: this.zoom,
+			startMidpoint: centre,
+			lastMidpoint: centre,
+			startScrollLeft: this.stageEl.scrollLeft,
+			startScrollTop: this.stageEl.scrollTop,
+			zoom: this.zoom,
+			active: false,
+		};
+	}
+
+	private updatePinch(): void {
+		if (!this.pinch) return;
+		const points = [...this.touchPointers.values()].slice(0, 2);
+		if (points.length < 2) return;
+		const distance = distanceBetween(points[0], points[1]);
+		const centre = midpoint(points[0], points[1]);
+		if (Math.abs(distance - this.pinch.startDistance) > 4) this.pinch.active = true;
+		if (this.pinch.active) {
+			this.pinch.zoom = pinchZoom(this.pinch.startZoom, this.pinch.startDistance, distance);
+			this.previewZoom(this.pinch.zoom);
+		} else {
+			this.stageEl.scrollLeft = this.pinch.startScrollLeft - (centre.x - this.pinch.startMidpoint.x);
+			this.stageEl.scrollTop = this.pinch.startScrollTop - (centre.y - this.pinch.startMidpoint.y);
+		}
+		this.pinch.lastMidpoint = centre;
+	}
+
+	private previewZoom(target: number): void {
+		const ratio = target / this.zoom;
+		this.pageEl.style.width = `${Math.max(1, Math.round(this.pageEl.width * ratio))}px`;
+		this.pageEl.style.height = `${Math.max(1, Math.round(this.pageEl.height * ratio))}px`;
+	}
+
+	private async applyZoom(target: number): Promise<void> {
+		const next = clampEditorZoom(target);
+		if (Math.abs(next - this.zoom) < 0.01) return;
+		const stage = this.stageEl;
+		const centreX = stage.scrollWidth > 0 ? (stage.scrollLeft + stage.clientWidth / 2) / stage.scrollWidth : 0.5;
+		const centreY = stage.scrollHeight > 0 ? (stage.scrollTop + stage.clientHeight / 2) / stage.scrollHeight : 0.5;
+		this.zoom = next;
+		await this.load();
+		window.requestAnimationFrame(() => {
+			stage.scrollLeft = Math.max(0, centreX * stage.scrollWidth - stage.clientWidth / 2);
+			stage.scrollTop = Math.max(0, centreY * stage.scrollHeight - stage.clientHeight / 2);
+		});
+		this.statusEl.setText(`${translate("Zoom")}: ${Math.round(next * this.fitScale * 100)}%.`);
+	}
+
+	private openObjectMenu(point: { x: number; y: number }, client: { x: number; y: number }): void {
+		const object = this.hitTest(point);
+		if (!object) return;
+		this.closeObjectMenu();
+		this.selectedId = object.id;
+		this.renderList();
+		this.redraw();
+		const menu = this.stageEl.createDiv({ cls: "pdfbat-object-menu" });
+		menu.setAttribute("role", "menu");
+		menu.setAttribute("aria-label", `${translate(this.kindLabel(object.kind))}: ${object.label}`);
+		this.objectMenuEl = menu;
+		const stageRect = this.stageEl.getBoundingClientRect();
+		menu.style.left = `${Math.max(4, Math.min(client.x - stageRect.left + this.stageEl.scrollLeft, Math.max(4, this.stageEl.scrollWidth - 196)))}px`;
+		menu.style.top = `${Math.max(4, Math.min(client.y - stageRect.top + this.stageEl.scrollTop, Math.max(4, this.stageEl.scrollHeight - 56)))}px`;
+		const add = (label: string, action: () => void) => {
+			const button = menu.createEl("button", { text: label, cls: "pdfbat-object-menu-item", attr: { type: "button" } });
+			button.onclick = () => {
+				this.closeObjectMenu();
+				action();
+			};
+		};
+		if (object.kind === "text") add(translate("Edit text"), () => this.openTextEditor());
+		if (object.kind === "text") add(translate("Copy text"), () => void this.copyText());
+		add(translate("Copy object"), () => this.copySelected());
+		add(translate("Rotate left"), () => void this.applyRotation(-15));
+		add(translate("Rotate right"), () => void this.applyRotation(15));
+		add(translate("Delete object"), () => void this.deleteSelected());
+		add(translate("Object tools"), () => {
+			this.toolsEl.hidden = false;
+			this.statusEl.setText(translate("Object tools are above the page."));
+		});
+		add(translate("Close menu"), () => undefined);
+		this.objectMenuClose = (event: PointerEvent) => {
+			if (event.target instanceof Node && menu.contains(event.target)) return;
+			this.closeObjectMenu();
+		};
+		window.setTimeout(() => {
+			if (this.objectMenuEl === menu && this.objectMenuClose) {
+				activeDocument.addEventListener("pointerdown", this.objectMenuClose, true);
+			}
+		}, 0);
+		this.statusEl.setText(`${object.label}: ${translate("object menu open.")}`);
+	}
+
+	private closeObjectMenu(): void {
+		if (this.objectMenuClose) {
+			activeDocument.removeEventListener("pointerdown", this.objectMenuClose, true);
+			this.objectMenuClose = null;
+		}
+		this.objectMenuEl?.remove();
+		this.objectMenuEl = null;
 	}
 
 	private axisMatrix(sx: number, sy: number, angle: number): PageTransform {
@@ -1034,9 +1306,37 @@ export class ObjectEditModal extends Modal {
 	}
 
 
+	private inMoveBand(point: { x: number; y: number }, corners: Array<{ x: number; y: number }>): boolean {
+		const screen = this.screenCorners(corners);
+		if (screen.length !== 4) return false;
+		const xs = screen.map((entry) => entry[0]);
+		const ys = screen.map((entry) => entry[1]);
+		const minX = Math.min(...xs);
+		const maxX = Math.max(...xs);
+		const minY = Math.min(...ys);
+		const maxY = Math.max(...ys);
+		const width = maxX - minX;
+		const height = maxY - minY;
+		const insetX = width > 80 ? 22 : Math.max(0, width * 0.25);
+		const insetY = height > 80 ? 22 : Math.max(0, height * 0.25);
+		return point.x >= minX + insetX && point.x <= maxX - insetX && point.y >= minY + insetY && point.y <= maxY - insetY;
+	}
+
 	private cancelDrag(): void {
 		this.drag = null;
 		this.redraw();
+	}
+
+	private pointerCancel(event: PointerEvent): void {
+		if (event.pointerType !== "mouse") {
+			this.touchPointers.delete(event.pointerId);
+			if (event.isPrimary) this.touchPointers.clear();
+		}
+		this.pinch = null;
+		this.clearLongPress();
+		this.pressStart = null;
+		this.addTextDrag = null;
+		this.cancelDrag();
 	}
 
 	private async keyDown(event: KeyboardEvent): Promise<void> {
@@ -1218,6 +1518,10 @@ export class ObjectEditModal extends Modal {
 	}
 
 	override onClose(): void {
+		this.clearLongPress();
+		this.closeObjectMenu();
+		this.touchPointers.clear();
+		this.pinch = null;
 		this.renderToken += 1;
 		this.contentEl.empty();
 		const pdf = this.pdf;

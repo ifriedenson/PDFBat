@@ -1,0 +1,24 @@
+{
+  "object": {
+    "title": "Edit page objects",
+    "modal": {
+      "w": 960,
+      "h": 680
+    },
+    "footer": {
+      "top": 679,
+      "h": 44
+    },
+    "bodyScrollX": 0,
+    "docScrollX": 0
+  },
+  "form": {
+    "title": "Fill form fields",
+    "modal": {
+      "w": 880,
+      "h": 613
+    },
+    "bodyScrollX": 0,
+    "docScrollX": 0
+  }
+}

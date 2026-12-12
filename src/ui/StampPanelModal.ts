@@ -1,4 +1,5 @@
 import { App, Modal, TFile } from "obsidian";
+import { translate } from "../i18n";
 import {
 	FONT_CHOICES,
 	PageGeometry,
@@ -1263,6 +1264,6 @@ export class StampPanelModal extends Modal {
 function positionChoices(): { value: string; label: string }[] {
 	return (Object.keys(POSITION_LABELS) as StampPosition[]).map((position) => ({
 		value: position,
-		label: POSITION_LABELS[position],
+		label: translate(POSITION_LABELS[position]),
 	}));
 }

@@ -1,0 +1,362 @@
+{
+  "viewport": {
+    "width": 390,
+    "height": 844,
+    "isMobile": true
+  },
+  "steps": [
+    {
+      "name": "opened",
+      "title": "Edit page objects",
+      "page": {
+        "w": 362,
+        "h": 468,
+        "sw": 362,
+        "sh": 468,
+        "sl": 0,
+        "st": 0
+      },
+      "stage": {
+        "w": 370,
+        "h": 320.71875,
+        "sw": 362,
+        "sh": 468,
+        "sl": 0,
+        "st": 0
+      },
+      "frame": null,
+      "status": "Select an object on the page or in the list. Drag a corner to resize; drag the round handle to rotate. Arrow keys move it by 1 pt; hold Shift for 10 pt.",
+      "doc": {
+        "sw": 390,
+        "cw": 390
+      },
+      "menu": []
+    },
+    {
+      "name": "add-text-dialog",
+      "title": "Add text",
+      "page": null,
+      "stage": null,
+      "frame": null,
+      "status": "Text size: 18 pt.",
+      "doc": {
+        "sw": 390,
+        "cw": 390
+      },
+      "menu": []
+    },
+    {
+      "name": "text-added",
+      "title": "Edit page objects",
+      "page": {
+        "w": 350,
+        "h": 453,
+        "sw": 350,
+        "sh": 453,
+        "sl": 0,
+        "st": 0
+      },
+      "stage": {
+        "w": 370,
+        "h": 320.71875,
+        "sw": 358,
+        "sh": 453,
+        "sl": 0,
+        "st": 0
+      },
+      "frame": "[{\"x\":92.983425,\"y\":532.814917},{\"x\":236.983425,\"y\":532.814917},{\"x\":236.983425,\"y\":552.614917},{\"x\":92.983425,\"y\":552.614917}]",
+      "status": "Added text · 18.0 pt: \"Touch proof 0.44\".",
+      "doc": {
+        "sw": 390,
+        "cw": 390
+      },
+      "menu": []
+    },
+    {
+      "name": "long-press-menu",
+      "title": "Edit page objects",
+      "page": {
+        "w": 350,
+        "h": 453,
+        "sw": 350,
+        "sh": 453,
+        "sl": 0,
+        "st": 0
+      },
+      "stage": {
+        "w": 370,
+        "h": 320.71875,
+        "sw": 358,
+        "sh": 463,
+        "sl": 0,
+        "st": 0
+      },
+      "frame": "[{\"x\":92.983425,\"y\":532.814917},{\"x\":236.983425,\"y\":532.814917},{\"x\":236.983425,\"y\":552.614917},{\"x\":92.983425,\"y\":552.614917}]",
+      "status": "Touch proof 0.44: object menu open.",
+      "doc": {
+        "sw": 390,
+        "cw": 390
+      },
+      "menu": [
+        "Edit text",
+        "Copy text",
+        "Copy object",
+        "Rotate left",
+        "Rotate right",
+        "Delete object",
+        "Object tools",
+        "Close menu"
+      ]
+    },
+    {
+      "name": "dragged",
+      "title": "Edit page objects",
+      "page": {
+        "w": 350,
+        "h": 453,
+        "sw": 350,
+        "sh": 453,
+        "sl": 0,
+        "st": 0
+      },
+      "stage": {
+        "w": 370,
+        "h": 320.71875,
+        "sw": 358,
+        "sh": 453,
+        "sl": 0,
+        "st": 0
+      },
+      "frame": "[{\"x\":155.93201,\"y\":574.7806310000001},{\"x\":299.93201,\"y\":574.7806310000001},{\"x\":299.93201,\"y\":594.580631},{\"x\":155.93201,\"y\":594.580631}]",
+      "status": "Moved Touch proof 0.44.",
+      "doc": {
+        "sw": 390,
+        "cw": 390
+      },
+      "menu": []
+    },
+    {
+      "name": "resized",
+      "title": "Edit page objects",
+      "page": {
+        "w": 350,
+        "h": 453,
+        "sw": 350,
+        "sh": 453,
+        "sl": 0,
+        "st": 0
+      },
+      "stage": {
+        "w": 370,
+        "h": 320.71875,
+        "sw": 358,
+        "sh": 453,
+        "sl": 0,
+        "st": 0
+      },
+      "frame": "[{\"x\":155.93204195955,\"y\":574.7806905543862},{\"x\":352.38922595955,\"y\":574.7806905543862},{\"x\":352.38922595955,\"y\":629.5803189543863},{\"x\":155.93204195955,\"y\":629.5803189543863}]",
+      "status": "Resized Touch proof 0.44.",
+      "doc": {
+        "sw": 390,
+        "cw": 390
+      },
+      "menu": []
+    },
+    {
+      "name": "rotated",
+      "title": "Edit page objects",
+      "page": {
+        "w": 350,
+        "h": 453,
+        "sw": 350,
+        "sh": 453,
+        "sl": 0,
+        "st": 0
+      },
+      "stage": {
+        "w": 370,
+        "h": 320.71875,
+        "sw": 358,
+        "sh": 453,
+        "sl": 0,
+        "st": 0
+      },
+      "frame": "[{\"x\":155.39632606279474,\"y\":627.5830260365477},{\"x\":325.5166564329387,\"y\":529.3254988729636},{\"x\":352.9245013128003,\"y\":576.7787438892881},{\"x\":182.80417094265636,\"y\":675.036271052872}]",
+      "status": "Rotated Touch proof 0.44.",
+      "doc": {
+        "sw": 390,
+        "cw": 390
+      },
+      "menu": []
+    },
+    {
+      "name": "undo",
+      "title": "Edit page objects",
+      "page": {
+        "w": 350,
+        "h": 453,
+        "sw": 350,
+        "sh": 453,
+        "sl": 0,
+        "st": 0
+      },
+      "stage": {
+        "w": 370,
+        "h": 320.71875,
+        "sw": 358,
+        "sh": 453,
+        "sl": 0,
+        "st": 0
+      },
+      "frame": "[{\"x\":155.39632606279474,\"y\":627.5830260365477},{\"x\":325.5166564329387,\"y\":529.3254988729636},{\"x\":352.9245013128003,\"y\":576.7787438892881},{\"x\":182.80417094265636,\"y\":675.036271052872}]",
+      "status": "Undid the last object edit. Press Ctrl/Cmd+Shift+Z to redo.",
+      "doc": {
+        "sw": 390,
+        "cw": 390
+      },
+      "menu": []
+    },
+    {
+      "name": "double-tap-zoom",
+      "title": "Edit page objects",
+      "page": {
+        "w": 700,
+        "h": 906,
+        "sw": 700,
+        "sh": 906,
+        "sl": 0,
+        "st": 0
+      },
+      "stage": {
+        "w": 370,
+        "h": 320.71875,
+        "sw": 700,
+        "sh": 906,
+        "sl": 171,
+        "st": 167
+      },
+      "frame": "[{\"x\":155.39632606279474,\"y\":627.5830260365477},{\"x\":325.5166564329387,\"y\":529.3254988729636},{\"x\":352.9245013128003,\"y\":576.7787438892881},{\"x\":182.80417094265636,\"y\":675.036271052872}]",
+      "status": "Zoom: 114%.",
+      "doc": {
+        "sw": 390,
+        "cw": 390
+      },
+      "menu": []
+    },
+    {
+      "name": "pinch-zoom",
+      "title": "Edit page objects",
+      "page": {
+        "w": 576,
+        "h": 746,
+        "sw": 576,
+        "sh": 746,
+        "sl": 0,
+        "st": 0
+      },
+      "stage": {
+        "w": 370,
+        "h": 320.71875,
+        "sw": 576,
+        "sh": 746,
+        "sl": 0,
+        "st": 0
+      },
+      "frame": "[{\"x\":155.39632606279474,\"y\":627.5830260365477},{\"x\":325.5166564329387,\"y\":529.3254988729636},{\"x\":352.9245013128003,\"y\":576.7787438892881},{\"x\":182.80417094265636,\"y\":675.036271052872}]",
+      "status": "Zoom: 94%.",
+      "doc": {
+        "sw": 390,
+        "cw": 390
+      },
+      "menu": []
+    },
+    {
+      "name": "two-finger-scroll",
+      "title": "Edit page objects",
+      "page": {
+        "w": 576,
+        "h": 746,
+        "sw": 576,
+        "sh": 746,
+        "sl": 0,
+        "st": 0
+      },
+      "stage": {
+        "w": 370,
+        "h": 320.71875,
+        "sw": 576,
+        "sh": 746,
+        "sl": 0,
+        "st": 42
+      },
+      "frame": "[{\"x\":155.39632606279474,\"y\":627.5830260365477},{\"x\":325.5166564329387,\"y\":529.3254988729636},{\"x\":352.9245013128003,\"y\":576.7787438892881},{\"x\":182.80417094265636,\"y\":675.036271052872}]",
+      "status": "Zoom: 94%.",
+      "doc": {
+        "sw": 390,
+        "cw": 390
+      },
+      "menu": []
+    }
+  ],
+  "stageBox": {
+    "left": 10,
+    "top": 278.046875,
+    "right": 380,
+    "bottom": 598.765625
+  },
+  "addBox": {
+    "from": {
+      "x": 65,
+      "y": 418.046875
+    },
+    "to": {
+      "x": 320,
+      "y": 488.046875
+    }
+  },
+  "typed": "Touch proof 0.44",
+  "doubleTap": {
+    "before": {
+      "w": 350,
+      "status": "Undid the last object edit. Press Ctrl/Cmd+Shift+Z to redo."
+    },
+    "after": {
+      "w": 700,
+      "status": "Zoom: 114%."
+    }
+  },
+  "twoFingerScroll": {
+    "before": {
+      "top": 0,
+      "left": 0
+    },
+    "after": {
+      "top": 42,
+      "left": 0
+    }
+  },
+  "saved": {
+    "path": "object-edit-demo-041 - objects (2).pdf",
+    "name": "object-edit-demo-041 - objects (2).pdf",
+    "mtime": 1797069271943
+  },
+  "afterSave": {
+    "title": null,
+    "text": "",
+    "active": "object-edit-demo-041 - objects (2).pdf"
+  },
+  "errors": [],
+  "screens": [
+    "opened",
+    "add-text-dialog",
+    "text-added",
+    "long-press-menu",
+    "dragged",
+    "resized",
+    "rotated",
+    "undo",
+    "double-tap-zoom",
+    "pinch-zoom",
+    "two-finger-scroll"
+  ]
+}

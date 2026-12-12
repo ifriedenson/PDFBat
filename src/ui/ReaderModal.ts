@@ -191,15 +191,18 @@ export class ReaderModal extends Modal {
 			void this.renderSpread();
 		});
 		this.twoUpButton.setAttribute("aria-pressed", "false");
+		this.twoUpButton.addClass("pdfbat-reader-secondary");
 
-		this.button(bar, "Fit width", "Fit the page width", () => {
+		const fitWidth = this.button(bar, "Fit width", "Fit the page width", () => {
 			this.zoomMode = "fit-width";
 			void this.renderSpread();
 		});
-		this.button(bar, "Fit page", "Fit the whole page", () => {
+		fitWidth.addClass("pdfbat-reader-secondary");
+		const fitPage = this.button(bar, "Fit page", "Fit the whole page", () => {
 			this.zoomMode = "fit-page";
 			void this.renderSpread();
 		});
+		fitPage.addClass("pdfbat-reader-secondary");
 
 		const zoomOut = this.button(bar, "−", "Zoom out", () => this.zoomBy(1 / 1.25));
 		zoomOut.setAttribute("aria-label", "Zoom out");
@@ -221,14 +224,17 @@ export class ReaderModal extends Modal {
 		});
 		this.invertButton.setAttribute("aria-pressed", "false");
 		this.invertButton.setAttribute("title", "Invert the page colours (off by default)");
+		this.invertButton.addClass("pdfbat-reader-secondary");
 
 		if (this.options.onComments) {
-			this.button(bar, "Comments", "Show comment threads", this.options.onComments);
+			this.button(bar, "Comments", "Show comment threads", this.options.onComments).addClass(
+				"pdfbat-reader-secondary",
+			);
 		}
 
 		this.button(bar, "Limits", "Show the rendering limits", () => {
 			new ReaderLimitsModal(this.app).open();
-		});
+		}).addClass("pdfbat-reader-secondary");
 
 		this.button(bar, "Close", "Close the reader", () => this.close());
 	}

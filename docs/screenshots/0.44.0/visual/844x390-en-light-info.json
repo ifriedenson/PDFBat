@@ -1,0 +1,976 @@
+{
+  "tag": "844x390-en-light",
+  "viewport": {
+    "width": 844,
+    "height": 390,
+    "lang": "en",
+    "theme": "light"
+  },
+  "panels": [
+    {
+      "name": "01-object-editor",
+      "title": "Edit page objects",
+      "modal": {
+        "x": 0,
+        "y": 0,
+        "w": 844,
+        "h": 390,
+        "sw": 844,
+        "cw": 844,
+        "sh": 390,
+        "ch": 390
+      },
+      "content": {
+        "x": 0,
+        "y": 60.796875,
+        "w": 844,
+        "h": 329.203125,
+        "sw": 832,
+        "cw": 832,
+        "sh": 552,
+        "ch": 329
+      },
+      "controls": 25,
+      "small": [],
+      "cut": [],
+      "scrollables": [
+        {
+          "cls": "modal-content",
+          "rect": {
+            "x": 0,
+            "y": 60.796875,
+            "w": 844,
+            "h": 329.203125,
+            "sw": 832,
+            "cw": 832,
+            "sh": 552,
+            "ch": 329
+          },
+          "overflow": "hidden"
+        },
+        {
+          "cls": "pdfbat-modal-body",
+          "rect": {
+            "x": 0,
+            "y": 60.796875,
+            "w": 832,
+            "h": 339.640625,
+            "sw": 832,
+            "cw": 832,
+            "sh": 340,
+            "ch": 340
+          },
+          "overflow": "visible"
+        },
+        {
+          "cls": "pdfbat-footer",
+          "rect": {
+            "x": 0,
+            "y": 404.4375,
+            "w": 832,
+            "h": 208,
+            "sw": 832,
+            "cw": 832,
+            "sh": 208,
+            "ch": 208
+          },
+          "overflow": "visible"
+        }
+      ],
+      "doc": {
+        "sw": 844,
+        "cw": 844,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Edit page objects\nSelect an object on the page or in the list. Drag a corner to resize; drag the round handle to rotate. Arrow keys move it by 1 pt; hold Shift for 10 pt.\nPDFBat 0.40  text in every script\nText · page 1 · x 40, y 735\nArabic\nText · pa"
+    },
+    {
+      "name": "02-form-fill",
+      "title": "Fill form fields",
+      "modal": {
+        "x": 0,
+        "y": 0,
+        "w": 844,
+        "h": 390,
+        "sw": 844,
+        "cw": 844,
+        "sh": 390,
+        "ch": 390
+      },
+      "content": {
+        "x": 0,
+        "y": 60.796875,
+        "w": 844,
+        "h": 329.203125,
+        "sw": 832,
+        "cw": 832,
+        "sh": 590,
+        "ch": 329
+      },
+      "controls": 11,
+      "small": [],
+      "cut": [],
+      "scrollables": [
+        {
+          "cls": "modal-content",
+          "rect": {
+            "x": 0,
+            "y": 60.796875,
+            "w": 844,
+            "h": 329.203125,
+            "sw": 832,
+            "cw": 832,
+            "sh": 590,
+            "ch": 329
+          },
+          "overflow": "hidden"
+        },
+        {
+          "cls": "pdfbat-form-body",
+          "rect": {
+            "x": 16,
+            "y": 97.59375,
+            "w": 800,
+            "h": 368.28125,
+            "sw": 800,
+            "cw": 800,
+            "sh": 368,
+            "ch": 368
+          },
+          "overflow": "visible"
+        },
+        {
+          "cls": "pdfbat-footer pdfbat-form-footer",
+          "rect": {
+            "x": 16,
+            "y": 515.3125,
+            "w": 800,
+            "h": 119.46875,
+            "sw": 800,
+            "cw": 800,
+            "sh": 119,
+            "ch": 119
+          },
+          "overflow": "visible"
+        }
+      ],
+      "doc": {
+        "sw": 844,
+        "cw": 844,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Fill form fields\n\nfill-demo.pdf: 4 fields, 4 editable, 3 required. A new copy is written.\n\nname\ntext - required - filled - name\nemail\ntext - required - empty - email\nnotes\ntext - filled - notes\nagree\ncheckbox - required - filled - agree\n\n3 of 4 edita"
+    },
+    {
+      "name": "03-form-create",
+      "title": "Create and arrange form fields",
+      "modal": {
+        "x": 0,
+        "y": 0,
+        "w": 844,
+        "h": 390,
+        "sw": 844,
+        "cw": 844,
+        "sh": 390,
+        "ch": 390
+      },
+      "content": {
+        "x": 0,
+        "y": 60.796875,
+        "w": 844,
+        "h": 329.203125,
+        "sw": 832,
+        "cw": 832,
+        "sh": 1905,
+        "ch": 329
+      },
+      "controls": 17,
+      "small": [],
+      "cut": [],
+      "scrollables": [
+        {
+          "cls": "modal-content",
+          "rect": {
+            "x": 0,
+            "y": 60.796875,
+            "w": 844,
+            "h": 329.203125,
+            "sw": 832,
+            "cw": 832,
+            "sh": 1905,
+            "ch": 329
+          },
+          "overflow": "hidden"
+        },
+        {
+          "cls": "pdfbat-form-body",
+          "rect": {
+            "x": 16,
+            "y": 644.578125,
+            "w": 800,
+            "h": 12,
+            "sw": 788,
+            "cw": 788,
+            "sh": 61,
+            "ch": 12
+          },
+          "overflow": "hidden"
+        },
+        {
+          "cls": "pdfbat-footer",
+          "rect": {
+            "x": 16,
+            "y": 1774.5625,
+            "w": 800,
+            "h": 44,
+            "sw": 800,
+            "cw": 800,
+            "sh": 44,
+            "ch": 44
+          },
+          "overflow": "visible"
+        },
+        {
+          "cls": "pdfbat-form-body",
+          "rect": {
+            "x": 16,
+            "y": 1877.984375,
+            "w": 800,
+            "h": 12,
+            "sw": 788,
+            "cw": 788,
+            "sh": 61,
+            "ch": 12
+          },
+          "overflow": "hidden"
+        },
+        {
+          "cls": "pdfbat-footer",
+          "rect": {
+            "x": 16,
+            "y": 1905.984375,
+            "w": 800,
+            "h": 44,
+            "sw": 800,
+            "cw": 800,
+            "sh": 44,
+            "ch": 44
+          },
+          "overflow": "visible"
+        }
+      ],
+      "doc": {
+        "sw": 844,
+        "cw": 844,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Create and arrange form fields\n\nno-fields.pdf: add text fields, checkboxes, radio groups, dropdowns, list boxes and buttons, rename existing fields, and set their order. Coordinates are in points from the bottom-left of the page. A new copy is writte"
+    },
+    {
+      "name": "04-annotate",
+      "title": "Highlight or annotate",
+      "modal": {
+        "x": 0,
+        "y": 0,
+        "w": 844,
+        "h": 390,
+        "sw": 844,
+        "cw": 844,
+        "sh": 390,
+        "ch": 390
+      },
+      "content": {
+        "x": 0,
+        "y": 60.796875,
+        "w": 844,
+        "h": 329.203125,
+        "sw": 844,
+        "cw": 844,
+        "sh": 329,
+        "ch": 329
+      },
+      "controls": 10,
+      "small": [],
+      "cut": [],
+      "scrollables": [
+        {
+          "cls": "modal-content",
+          "rect": {
+            "x": 0,
+            "y": 60.796875,
+            "w": 844,
+            "h": 329.203125,
+            "sw": 844,
+            "cw": 844,
+            "sh": 329,
+            "ch": 329
+          },
+          "overflow": "hidden"
+        },
+        {
+          "cls": "pdfbat-form-body",
+          "rect": {
+            "x": 16,
+            "y": 159.984375,
+            "w": 812,
+            "h": 154.015625,
+            "sw": 800,
+            "cw": 800,
+            "sh": 805,
+            "ch": 154
+          },
+          "overflow": "hidden"
+        },
+        {
+          "cls": "pdfbat-footer",
+          "rect": {
+            "x": 16,
+            "y": 330,
+            "w": 812,
+            "h": 44,
+            "sw": 812,
+            "cw": 812,
+            "sh": 44,
+            "ch": 44
+          },
+          "overflow": "visible"
+        }
+      ],
+      "doc": {
+        "sw": 844,
+        "cw": 844,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Highlight or annotate\n\nform-and-comments.pdf: highlights, underlines, strikeouts and sticky notes are written as real PDF annotations. Free text boxes and stamps are painted into the page itself, so they look the same in Obsidian, Acrobat and Preview"
+    },
+    {
+      "name": "05-stamps",
+      "title": "Stamp, watermark or signature",
+      "modal": {
+        "x": 0,
+        "y": 0,
+        "w": 844,
+        "h": 390,
+        "sw": 844,
+        "cw": 844,
+        "sh": 390,
+        "ch": 390
+      },
+      "content": {
+        "x": 0,
+        "y": 60.796875,
+        "w": 844,
+        "h": 329.203125,
+        "sw": 844,
+        "cw": 844,
+        "sh": 329,
+        "ch": 329
+      },
+      "controls": 16,
+      "small": [],
+      "cut": [],
+      "scrollables": [
+        {
+          "cls": "modal-content",
+          "rect": {
+            "x": 0,
+            "y": 60.796875,
+            "w": 844,
+            "h": 329.203125,
+            "sw": 844,
+            "cw": 844,
+            "sh": 329,
+            "ch": 329
+          },
+          "overflow": "hidden"
+        },
+        {
+          "cls": "pdfbat-modal-body pdfbat-form-body",
+          "rect": {
+            "x": 16,
+            "y": 76.796875,
+            "w": 812,
+            "h": 237.203125,
+            "sw": 800,
+            "cw": 800,
+            "sh": 1369,
+            "ch": 237
+          },
+          "overflow": "hidden"
+        },
+        {
+          "cls": "pdfbat-footer",
+          "rect": {
+            "x": 16,
+            "y": 330,
+            "w": 812,
+            "h": 44,
+            "sw": 812,
+            "cw": 812,
+            "sh": 44,
+            "ch": 44
+          },
+          "overflow": "visible"
+        }
+      ],
+      "doc": {
+        "sw": 844,
+        "cw": 844,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Stamp, watermark or signature\nStamp type\nText: page numbers, header, footer, date\nImage or logo\nDiagonal watermark (text)\nImage watermark or page background\nSignature (typed name or image)\nA new file is written next to the original; this one is never"
+    },
+    {
+      "name": "06-page-operations",
+      "title": "Reorder pages of form-and-comments.pdf",
+      "modal": {
+        "x": 0,
+        "y": 0,
+        "w": 844,
+        "h": 390,
+        "sw": 844,
+        "cw": 844,
+        "sh": 390,
+        "ch": 390
+      },
+      "content": {
+        "x": 0,
+        "y": 60.796875,
+        "w": 844,
+        "h": 329.203125,
+        "sw": 844,
+        "cw": 844,
+        "sh": 329,
+        "ch": 329
+      },
+      "controls": 8,
+      "small": [],
+      "cut": [],
+      "scrollables": [
+        {
+          "cls": "modal-content",
+          "rect": {
+            "x": 0,
+            "y": 60.796875,
+            "w": 844,
+            "h": 329.203125,
+            "sw": 844,
+            "cw": 844,
+            "sh": 329,
+            "ch": 329
+          },
+          "overflow": "hidden"
+        },
+        {
+          "cls": "pdfbat-footer",
+          "rect": {
+            "x": 16,
+            "y": 330,
+            "w": 812,
+            "h": 44,
+            "sw": 812,
+            "cw": 812,
+            "sh": 44,
+            "ch": 44
+          },
+          "overflow": "visible"
+        }
+      ],
+      "doc": {
+        "sw": 844,
+        "cw": 844,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Reorder pages of form-and-comments.pdf\n\nClick pages in the new order, or use the arrows below. All 2 pages are needed; the result is a new file.\n\nPages\nAdd\nAll\nNone\nClick page numbers too; ranges are comma separated.\n1\n2\nNew order (0 of 2 pages)\n\nCli"
+    },
+    {
+      "name": "07-find",
+      "title": "Find in PDF",
+      "modal": {
+        "x": 0,
+        "y": 0,
+        "w": 844,
+        "h": 390,
+        "sw": 844,
+        "cw": 844,
+        "sh": 390,
+        "ch": 390
+      },
+      "content": {
+        "x": 0,
+        "y": 60.796875,
+        "w": 844,
+        "h": 329.203125,
+        "sw": 832,
+        "cw": 832,
+        "sh": 465,
+        "ch": 329
+      },
+      "controls": 8,
+      "small": [],
+      "cut": [],
+      "scrollables": [
+        {
+          "cls": "modal-content",
+          "rect": {
+            "x": 0,
+            "y": 60.796875,
+            "w": 844,
+            "h": 329.203125,
+            "sw": 832,
+            "cw": 832,
+            "sh": 465,
+            "ch": 329
+          },
+          "overflow": "hidden"
+        },
+        {
+          "cls": "pdfbat-footer",
+          "rect": {
+            "x": 16,
+            "y": 299.859375,
+            "w": 800,
+            "h": 44,
+            "sw": 800,
+            "cw": 800,
+            "sh": 44,
+            "ch": 44
+          },
+          "overflow": "visible"
+        },
+        {
+          "cls": "pdfbat-results",
+          "rect": {
+            "x": 16,
+            "y": 372.65625,
+            "w": 800,
+            "h": 2,
+            "sw": 800,
+            "cw": 800,
+            "sh": 0,
+            "ch": 0
+          },
+          "overflow": "hidden"
+        },
+        {
+          "cls": "pdfbat-footer",
+          "rect": {
+            "x": 16,
+            "y": 466.125,
+            "w": 800,
+            "h": 44,
+            "sw": 800,
+            "cw": 800,
+            "sh": 44,
+            "ch": 44
+          },
+          "overflow": "visible"
+        }
+      ],
+      "doc": {
+        "sw": 844,
+        "cw": 844,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Find in PDF\n\nsearch-demo-042.pdf: searches the PDF's text layer. Tick the hits you want and they become highlights in a new copy, without going through the annotate dialog.\n\nFind text\nMatch case\nWhole words only\nFind\n\nType a term and press Find.\n\nHig"
+    },
+    {
+      "name": "08-xfa",
+      "title": "XFA form",
+      "modal": {
+        "x": 0,
+        "y": 0,
+        "w": 844,
+        "h": 390,
+        "sw": 844,
+        "cw": 844,
+        "sh": 390,
+        "ch": 390
+      },
+      "content": {
+        "x": 0,
+        "y": 60.796875,
+        "w": 844,
+        "h": 329.203125,
+        "sw": 832,
+        "cw": 832,
+        "sh": 556,
+        "ch": 329
+      },
+      "controls": 4,
+      "small": [],
+      "cut": [],
+      "scrollables": [
+        {
+          "cls": "modal-content",
+          "rect": {
+            "x": 0,
+            "y": 60.796875,
+            "w": 844,
+            "h": 329.203125,
+            "sw": 832,
+            "cw": 832,
+            "sh": 556,
+            "ch": 329
+          },
+          "overflow": "hidden"
+        },
+        {
+          "cls": "pdfbat-footer",
+          "rect": {
+            "x": 16,
+            "y": 556.5,
+            "w": 800,
+            "h": 44,
+            "sw": 800,
+            "cw": 800,
+            "sh": 44,
+            "ch": 44
+          },
+          "overflow": "visible"
+        }
+      ],
+      "doc": {
+        "sw": 844,
+        "cw": 844,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "XFA form\n\nxfa-static.pdf carries 2 XFA packets (template, datasets). The values below are read from the file's datasets packet.\n\nThis XFA form has static page content, so PDFBat can fill its AcroForm fields and remove the XFA layer.\n\n3 AcroForm field"
+    },
+    {
+      "name": "09-reader",
+      "title": "search-demo-042",
+      "modal": {
+        "x": 0,
+        "y": 0,
+        "w": 844,
+        "h": 390,
+        "sw": 844,
+        "cw": 844,
+        "sh": 390,
+        "ch": 390
+      },
+      "content": {
+        "x": 0,
+        "y": 60.796875,
+        "w": 844,
+        "h": 294,
+        "sw": 844,
+        "cw": 844,
+        "sh": 294,
+        "ch": 294
+      },
+      "controls": 12,
+      "small": [],
+      "cut": [],
+      "scrollables": [
+        {
+          "cls": "modal-content pdfbat-reader-content",
+          "rect": {
+            "x": 0,
+            "y": 60.796875,
+            "w": 844,
+            "h": 294,
+            "sw": 844,
+            "cw": 844,
+            "sh": 294,
+            "ch": 294
+          },
+          "overflow": "hidden"
+        }
+      ],
+      "doc": {
+        "sw": 844,
+        "cw": 844,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "search-demo-042\n‹\nPage 1 of 2\n›\nFind\n‹\n›\nAa\nW\n0/0\n−\n25%\n+\nDark\nClose"
+    },
+    {
+      "name": "10-vault-search-results",
+      "title": "Search PDFs in vault",
+      "modal": {
+        "x": 0,
+        "y": 0,
+        "w": 844,
+        "h": 390,
+        "sw": 844,
+        "cw": 844,
+        "sh": 390,
+        "ch": 390
+      },
+      "content": {
+        "x": 0,
+        "y": 60.796875,
+        "w": 844,
+        "h": 329.203125,
+        "sw": 832,
+        "cw": 832,
+        "sh": 411,
+        "ch": 329
+      },
+      "controls": 199,
+      "small": [],
+      "cut": [],
+      "scrollables": [
+        {
+          "cls": "modal-content",
+          "rect": {
+            "x": 0,
+            "y": 60.796875,
+            "w": 844,
+            "h": 329.203125,
+            "sw": 832,
+            "cw": 832,
+            "sh": 411,
+            "ch": 329
+          },
+          "overflow": "hidden"
+        },
+        {
+          "cls": "pdfbat-results",
+          "rect": {
+            "x": 16,
+            "y": 385.984375,
+            "w": 800,
+            "h": 2,
+            "sw": 788,
+            "cw": 788,
+            "sh": 9881,
+            "ch": 0
+          },
+          "overflow": "hidden"
+        },
+        {
+          "cls": "pdfbat-results",
+          "rect": {
+            "x": 16,
+            "y": 10276.453125,
+            "w": 788,
+            "h": 22.796875,
+            "sw": 788,
+            "cw": 788,
+            "sh": 21,
+            "ch": 21
+          },
+          "overflow": "hidden"
+        },
+        {
+          "cls": "pdfbat-footer",
+          "rect": {
+            "x": 16,
+            "y": 411.984375,
+            "w": 800,
+            "h": 44,
+            "sw": 800,
+            "cw": 800,
+            "sh": 44,
+            "ch": 44
+          },
+          "overflow": "visible"
+        }
+      ],
+      "doc": {
+        "sw": 844,
+        "cw": 844,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Search PDFs in vault\n\nSearches the local page-text index of every PDF in this vault. The first run indexes new or changed files in the background. Scanned pages without an OCR layer cannot match. No network or AI is used.\n\nMatch case\nWhole words\nSear"
+    },
+    {
+      "name": "11-form-create-proposals",
+      "title": "Create and arrange form fields",
+      "modal": {
+        "x": 0,
+        "y": 0,
+        "w": 844,
+        "h": 390,
+        "sw": 844,
+        "cw": 844,
+        "sh": 390,
+        "ch": 390
+      },
+      "content": {
+        "x": 0,
+        "y": 60.796875,
+        "w": 844,
+        "h": 329.203125,
+        "sw": 832,
+        "cw": 832,
+        "sh": 2064,
+        "ch": 329
+      },
+      "controls": 21,
+      "small": [],
+      "cut": [],
+      "scrollables": [
+        {
+          "cls": "modal-content",
+          "rect": {
+            "x": 0,
+            "y": 60.796875,
+            "w": 844,
+            "h": 329.203125,
+            "sw": 832,
+            "cw": 832,
+            "sh": 2064,
+            "ch": 329
+          },
+          "overflow": "hidden"
+        },
+        {
+          "cls": "pdfbat-form-body",
+          "rect": {
+            "x": 16,
+            "y": 803.140625,
+            "w": 800,
+            "h": 12,
+            "sw": 788,
+            "cw": 788,
+            "sh": 61,
+            "ch": 12
+          },
+          "overflow": "hidden"
+        },
+        {
+          "cls": "pdfbat-footer",
+          "rect": {
+            "x": 16,
+            "y": 1933.125,
+            "w": 800,
+            "h": 44,
+            "sw": 800,
+            "cw": 800,
+            "sh": 44,
+            "ch": 44
+          },
+          "overflow": "visible"
+        },
+        {
+          "cls": "pdfbat-form-body",
+          "rect": {
+            "x": 16,
+            "y": 2036.546875,
+            "w": 800,
+            "h": 12,
+            "sw": 788,
+            "cw": 788,
+            "sh": 61,
+            "ch": 12
+          },
+          "overflow": "hidden"
+        },
+        {
+          "cls": "pdfbat-footer",
+          "rect": {
+            "x": 16,
+            "y": 2064.546875,
+            "w": 800,
+            "h": 44,
+            "sw": 800,
+            "cw": 800,
+            "sh": 44,
+            "ch": 44
+          },
+          "overflow": "visible"
+        }
+      ],
+      "doc": {
+        "sw": 844,
+        "cw": 844,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Create and arrange form fields\n\nno-fields.pdf: add text fields, checkboxes, radio groups, dropdowns, list boxes and buttons, rename existing fields, and set their order. Coordinates are in points from the bottom-left of the page. A new copy is writte"
+    },
+    {
+      "name": "12-add-text",
+      "title": "Add text",
+      "modal": {
+        "x": 0,
+        "y": 0,
+        "w": 844,
+        "h": 390,
+        "sw": 844,
+        "cw": 844,
+        "sh": 390,
+        "ch": 390
+      },
+      "content": {
+        "x": 0,
+        "y": 60.796875,
+        "w": 844,
+        "h": 329.203125,
+        "sw": 844,
+        "cw": 844,
+        "sh": 329,
+        "ch": 329
+      },
+      "controls": 13,
+      "small": [],
+      "cut": [],
+      "scrollables": [
+        {
+          "cls": "modal-content",
+          "rect": {
+            "x": 0,
+            "y": 60.796875,
+            "w": 844,
+            "h": 329.203125,
+            "sw": 844,
+            "cw": 844,
+            "sh": 329,
+            "ch": 329
+          },
+          "overflow": "hidden"
+        },
+        {
+          "cls": "pdfbat-modal-body pdfbat-body",
+          "rect": {
+            "x": 16,
+            "y": 76.796875,
+            "w": 812,
+            "h": 237.203125,
+            "sw": 800,
+            "cw": 800,
+            "sh": 849,
+            "ch": 237
+          },
+          "overflow": "hidden"
+        },
+        {
+          "cls": "pdfbat-actions pdfbat-footer",
+          "rect": {
+            "x": 16,
+            "y": 330,
+            "w": 812,
+            "h": 44,
+            "sw": 812,
+            "cw": 812,
+            "sh": 44,
+            "ch": 44
+          },
+          "overflow": "visible"
+        }
+      ],
+      "doc": {
+        "sw": 844,
+        "cw": 844,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Add text\n\nText wraps inside the box. Choose a standard or vault font. A vault TTF or OTF is embedded as a subset; Arabic, Hebrew, Indic, Thai and vertical CJK are shaped by the font, and a missing glyph, missing shaping table or colour font is refuse"
+    }
+  ],
+  "errors": []
+}

@@ -144,6 +144,9 @@ export const RIBBON_GROUPS: RibbonGroup[] = [
 	},
 ];
 
+/** Commands that cannot run in Obsidian's mobile WebView. */
+export const MOBILE_HIDDEN_COMMANDS = new Set(["pdfbat-ocr"]);
+
 const BY_COMMAND = new Map(
 	RIBBON_GROUPS.flatMap((group) => group.items.map((item) => [item.commandId, item.target] as const)),
 );

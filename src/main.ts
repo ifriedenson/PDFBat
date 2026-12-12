@@ -261,9 +261,10 @@ import { ReaderModal } from "./ui/ReaderModal";
 import { appendIncrementalUpdate } from "./pdf/incremental";
 import { PDFBAT_PANEL_VIEW, PdfPanelView } from "./ui/PdfPanelView";
 import { PanelActionId } from "./ui/panel-actions";
-import { RIBBON_GROUPS, RibbonTarget } from "./ui/ribbon";
+import { MOBILE_HIDDEN_COMMANDS, RIBBON_GROUPS, RibbonTarget } from "./ui/ribbon";
 import { statusBarAria, statusBarLabel } from "./ui/status-bar";
 import { PdfBatSettingTab } from "./ui/SettingsTab";
+import { installMobileKeyboardSupport } from "./ui/mobile-keyboard";
 
 function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
 	return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
@@ -332,6 +333,7 @@ export default class PdfBatPlugin extends Plugin {
 		});
 		this.settingsTab = new PdfBatSettingTab(this.app, this, this);
 		this.addSettingTab(this.settingsTab);
+		this.register(installMobileKeyboardSupport(document, window));
 		void this.loadSearchIndex();
 		void this.refreshOcrStatus();
 		void this.refreshFontPack();
@@ -2747,7 +2749,13 @@ export default class PdfBatPlugin extends Plugin {
 
 	private showRibbonMenu(event: MouseEvent): void {
 		const menu = new Menu();
-		for (const [index, group] of RIBBON_GROUPS.entries()) {
+		const groups = RIBBON_GROUPS.map((group) => ({
+			...group,
+			items: group.items.filter(
+				(entry) => !Platform.isMobile || !MOBILE_HIDDEN_COMMANDS.has(entry.commandId),
+			),
+		})).filter((group) => group.items.length > 0);
+		for (const [index, group] of groups.entries()) {
 			if (index > 0) menu.addSeparator();
 			menu.addItem((item) => item.setTitle(translate(group.title)).setDisabled(true));
 			for (const entry of group.items) {
@@ -3749,6 +3757,15 @@ export default class PdfBatPlugin extends Plugin {
 	}
 
 	private async runOcr(file: TFile): Promise<void> {
+		if (Platform.isMobile) {
+			new Notice(
+				translate(
+					"OCR needs Obsidian's desktop worker, which the mobile WebView does not run reliably. No file was written. Use desktop Obsidian for OCR.",
+				),
+				12000,
+			);
+			return;
+		}
 		try {
 			const state = await this.ocrAssetState();
 			const bytes = await this.bytes(file);

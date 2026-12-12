@@ -1,0 +1,271 @@
+{
+  "viewport": {
+    "w": 390,
+    "h": 844,
+    "dpr": 1,
+    "isMobile": true
+  },
+  "doc": {
+    "sw": 390,
+    "cw": 390,
+    "bodyScroll": 0
+  },
+  "modal": {
+    "x": 0,
+    "y": 0,
+    "w": 390,
+    "h": 844,
+    "sw": 390,
+    "sh": 844,
+    "cw": 390,
+    "ch": 844,
+    "ox": "auto",
+    "oy": "auto"
+  },
+  "content": {
+    "x": 0,
+    "y": 60.796875,
+    "w": 390,
+    "h": 783.203125,
+    "sw": 390,
+    "sh": 783,
+    "cw": 390,
+    "ch": 783,
+    "ox": "hidden",
+    "oy": "hidden"
+  },
+  "body": {
+    "x": 0,
+    "y": 60.796875,
+    "w": 390,
+    "h": 575.203125,
+    "sw": 390,
+    "sh": 575,
+    "cw": 390,
+    "ch": 575,
+    "ox": "hidden",
+    "oy": "auto"
+  },
+  "stage": {
+    "x": 10,
+    "y": 294.671875,
+    "w": 370,
+    "h": 320.71875,
+    "sw": 362,
+    "sh": 468,
+    "cw": 358,
+    "ch": 309,
+    "ox": "auto",
+    "oy": "auto"
+  },
+  "page": {
+    "x": 10,
+    "y": 294.671875,
+    "w": 362,
+    "h": 468,
+    "sw": 362,
+    "sh": 468,
+    "cw": 362,
+    "ch": 468,
+    "ox": "clip",
+    "oy": "clip"
+  },
+  "footer": {
+    "x": 0,
+    "y": 636,
+    "w": 390,
+    "h": 208,
+    "sw": 390,
+    "sh": 208,
+    "cw": 390,
+    "ch": 208,
+    "ox": "visible",
+    "oy": "visible"
+  },
+  "title": "Edit page objects",
+  "buttons": [
+    {
+      "text": "Add text",
+      "w": 0,
+      "h": 0
+    },
+    {
+      "text": "Edit text",
+      "w": 0,
+      "h": 0
+    },
+    {
+      "text": "Copy text",
+      "w": 0,
+      "h": 0
+    },
+    {
+      "text": "Rotate left",
+      "w": 0,
+      "h": 0
+    },
+    {
+      "text": "Rotate right",
+      "w": 0,
+      "h": 0
+    },
+    {
+      "text": "Shear left",
+      "w": 0,
+      "h": 0
+    },
+    {
+      "text": "Shear right",
+      "w": 0,
+      "h": 0
+    },
+    {
+      "text": "Send backward",
+      "w": 0,
+      "h": 0
+    },
+    {
+      "text": "Bring forward",
+      "w": 0,
+      "h": 0
+    },
+    {
+      "text": "PDFBat 0.40  text in every script\nText · page 1 · x 40, y 735",
+      "w": 348,
+      "h": 44
+    },
+    {
+      "text": "Arabic\nText · page 1 · x 40, y 687",
+      "w": 348,
+      "h": 44
+    },
+    {
+      "text": "Hebrew\nText · page 1 · x 40, y 637",
+      "w": 348,
+      "h": 44
+    },
+    {
+      "text": "Devanagari\nText · page 1 · x 40, y 587",
+      "w": 348,
+      "h": 44
+    },
+    {
+      "text": "Thai\nText · page 1 · x 40, y 537",
+      "w": 348,
+      "h": 44
+    },
+    {
+      "text": "Mixed bidi\nText · page 1 · x 40, y 467",
+      "w": 348,
+      "h": 44
+    },
+    {
+      "text": "Vertical CJK\nText · page 1 · x 420, y 687",
+      "w": 348,
+      "h": 44
+    },
+    {
+      "text": "REPLACE ME\nText · page 1 · x 40, y 116",
+      "w": 348,
+      "h": 44
+    },
+    {
+      "text": "سلام\nText · page 1 · x 40, y 665",
+      "w": 348,
+      "h": 44
+    },
+    {
+      "text": "שלום\nText · page 1 · x 40, y 615",
+      "w": 348,
+      "h": 44
+    },
+    {
+      "text": "हिन्दी\nText · page 1 · x 40, y 565",
+      "w": 348,
+      "h": 44
+    },
+    {
+      "text": "น้ำ\nText · page 1 · x 40, y 515",
+      "w": 348,
+      "h": 44
+    },
+    {
+      "text": "PDFBat 0.40: مرحبا PDF\nText · page 1 · x 40, y 457",
+      "w": 348,
+      "h": 44
+    },
+    {
+      "text": "日本語\nText · page 1 · x 420, y 754",
+      "w": 348,
+      "h": 44
+    },
+    {
+      "text": "بار\nText · page 1 · x 40, y 644",
+      "w": 348,
+      "h": 44
+    },
+    {
+      "text": "Open form",
+      "w": 0,
+      "h": 0
+    },
+    {
+      "text": "Give this page its own copy",
+      "w": 0,
+      "h": 0
+    },
+    {
+      "text": "Previous page",
+      "w": 137,
+      "h": 44
+    },
+    {
+      "text": "Next page",
+      "w": 137,
+      "h": 44
+    },
+    {
+      "text": "Undo",
+      "w": 182,
+      "h": 44
+    },
+    {
+      "text": "Redo",
+      "w": 182,
+      "h": 44
+    },
+    {
+      "text": "Delete object",
+      "w": 182,
+      "h": 44
+    },
+    {
+      "text": "Copy object",
+      "w": 182,
+      "h": 44
+    },
+    {
+      "text": "Paste here",
+      "w": 182,
+      "h": 44
+    },
+    {
+      "text": "Object tools",
+      "w": 182,
+      "h": 44
+    },
+    {
+      "text": "Cancel",
+      "w": 182,
+      "h": 44
+    },
+    {
+      "text": "Save a new copy",
+      "w": 182,
+      "h": 44
+    }
+  ],
+  "description": "none",
+  "coarse": true,
+  "touch": 5
+}

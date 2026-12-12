@@ -1,0 +1,29 @@
+{
+  "before": {
+    "title": "Add text",
+    "body": {
+      "h": 423,
+      "sh": 1101,
+      "scrollTop": 0
+    },
+    "close": {
+      "w": 44,
+      "h": 44
+    }
+  },
+  "after": {
+    "title": "Add text",
+    "scrollTop": 678,
+    "maxScroll": 678,
+    "close": {
+      "w": 44,
+      "h": 44
+    },
+    "fontSelect": {
+      "top": -222,
+      "bottom": -178,
+      "visible": false
+    },
+    "bodyBottom": 500
+  }
+}

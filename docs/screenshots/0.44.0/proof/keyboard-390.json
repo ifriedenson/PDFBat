@@ -1,0 +1,23 @@
+{
+  "title": "Fill form fields",
+  "close": {
+    "w": 44,
+    "h": 44
+  },
+  "minFont": 16,
+  "minInputHeight": 44,
+  "contentHeight": 783,
+  "contentHeightKeyboardOpen": 488,
+  "activeFont": 16,
+  "docScroll": 0,
+  "pageZoom": 1,
+  "afterFocus": {
+    "docScroll": 0,
+    "pageZoom": 1,
+    "active": "INPUT",
+    "bodyScroll": [
+      0
+    ],
+    "fieldBottom": 190
+  }
+}

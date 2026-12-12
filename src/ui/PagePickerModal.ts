@@ -1,4 +1,5 @@
 import { App, Modal, Setting } from "obsidian";
+import { translate } from "../i18n";
 import { CanvasFactory, renderPageImages } from "../pdf/page-images";
 import { SelectionError, formatSelection, parseSelection } from "../pdf/selection";
 
@@ -54,7 +55,7 @@ export class PagePickerModal extends Modal {
 
 	override onOpen(): void {
 		this.modalEl.addClass("pdfbat-modal");
-		this.titleEl.setText(this.options.title);
+		this.titleEl.setText(translate(this.options.title));
 		this.bodyEl = this.contentEl.createDiv({ cls: "pdfbat-body" });
 
 		const footer = this.contentEl.createDiv({ cls: "pdfbat-footer" });

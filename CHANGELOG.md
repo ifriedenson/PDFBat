@@ -3,6 +3,34 @@
 All notable changes to PDFBat. Every entry is a released version; the detailed
 capability contract lives in [docs/plan.md](docs/plan.md).
 
+## 0.44.0
+
+The phone and tablet pass.
+
+- **One-finger editing.** Tap selects, drag moves, corner and edge handles resize,
+  the round handle rotates, and a long press opens the object menu. Handles draw
+  small but have 44 pt hit targets; a thin object keeps a middle move band.
+- **Page gestures.** Double tap toggles fit/2×, pinch zooms from 1× to 4×, and a
+  two-finger drag scrolls the page stage. Stale pointers and pointer cancels are
+  cleared so a missed release cannot break the next gesture.
+- **Full-height panels.** Every PDFBat dialog becomes a 100vw sheet with its own
+  body scroll at phone width or with a coarse pointer. Toolbars and footers wrap;
+  the object toolbar no longer scrolls sideways. The XFA preview, reader buttons,
+  form controls and checkboxes fit at 390 and 320 px.
+- **Mobile keyboard.** Inputs use at least 16 px type, focus scrolls inside the
+  panel, and the visual-viewport keyboard inset shrinks the sheet. The document
+  behind the sheet never scrolls.
+- **Honest limits.** OCR is hidden from the mobile ribbon and refuses with one
+  reason sentence. The attachments sidebar is desktop-only; its command opens a
+  full-height modal on mobile. No other mobile command is hidden or refused.
+- **Proof.** A recorded finger run adds text, long-presses, moves, resizes,
+  rotates, undoes, double-taps, pinches, two-finger scrolls and saves; the saved
+  PDF is read back with pdf.js. Sixteen visual modes cover 390×844, 320×568,
+  568×320 and 844×390 in light/dark and English/Spanish, in
+  `docs/screenshots/0.44.0`.
+- **Kept behaviour.** Search, fonts, shaping, bidi, colour, XFA, forms, nested
+  forms, clips, undo/redo and complete Spanish still pass.
+
 ## 0.43.0
 
 Forms in the wild: static XFA, dynamic refusal and fields on a form with none.

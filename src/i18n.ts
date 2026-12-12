@@ -15,6 +15,8 @@ export type PdfBatLanguage = "en" | "es";
 export const SPANISH: Record<string, string> = {
 	...EXTRA_SPANISH,
 	"Attachments": "Adjuntos",
+	"OCR needs Obsidian's desktop worker, which the mobile WebView does not run reliably. No file was written. Use desktop Obsidian for OCR.":
+		"OCR necesita el worker de escritorio de Obsidian, que el WebView móvil no ejecuta de forma fiable. No se escribió ningún archivo. Usa Obsidian de escritorio para el OCR.",
 	"Embedded files": "Archivos incrustados",
 	"Add a file": "Añadir un archivo",
 	"Add a vault file as an attachment in a new copy": "Añadir un archivo del cofre como adjunto en una copia nueva",
@@ -631,8 +633,40 @@ const PATTERNS: Array<[RegExp, (match: RegExpMatchArray) => string]> = [
 		(m) =>
 			`El complemento OCR no está instalado correctamente (${m[1]}). Faltan ${m[2]} archivos necesarios. Reinstálelo desde la versión o desde un zip del cofre. El motor se ejecuta localmente en este dispositivo; ningún contenido del cofre se envía a ninguna parte.`,
 	],
+	[/^Reorder pages of (.+)$/, (m) => `Reordenar páginas de ${m[1]}`],
 	[
-		/^Page (\d+) draws an inline image\. This slice cannot edit inline images, so no objects were listed\.$/,
+		/^(.+): highlights, underlines, strikeouts and sticky notes are written as real PDF annotations\. Free text boxes and stamps are painted into the page itself, so they look the same in Obsidian, Acrobat and Preview\. Select whole lines from the text layer rather than dragging, so every mark lands on the words you chose\.$/,
+		(m) =>
+			`${m[1]}: los resaltados, subrayados, tachados y notas adhesivas se escriben como anotaciones PDF reales. Los cuadros de texto libre y los sellos se pintan en la propia página, así que se ven igual en Obsidian, Acrobat y Preview. Seleccione líneas completas de la capa de texto en vez de arrastrar, para que cada marca caiga sobre las palabras elegidas.`,
+	],
+	[
+		/^(.+): searches the PDF's text layer\. Tick the hits you want and they become highlights in a new copy, without going through the annotate dialog\.$/,
+		(m) =>
+			`${m[1]}: busca en la capa de texto del PDF. Marque los resultados que quiera y se convertirán en resaltados en una copia nueva, sin pasar por el diálogo de anotación.`,
+	],
+	[/^Select all (\d+) lines? on page (\d+)$/, (m) => `Seleccionar las ${m[1]} ${m[1] === "1" ? "línea" : "líneas"} de la página ${m[2]}`],
+	[/^(\d+) pages?$/, (m) => `${m[1]} ${m[1] === "1" ? "página" : "páginas"}`],
+	[
+		/^Click pages in the new order, or use the arrows below\. All (\d+) pages? (?:is|are) needed; the result is a new file\.$/,
+		(m) => `Haga clic en las páginas en el orden nuevo o use las flechas de abajo. Se necesitan las ${m[1]} páginas; el resultado es un archivo nuevo.`,
+	],
+	[/^New order \((\d+) of (\d+) pages?\)$/, (m) => `Orden nuevo (${m[1]} de ${m[2]} páginas)`],
+	[
+		/^(.+): add text fields, checkboxes, radio groups, dropdowns, list boxes and buttons, rename existing fields, and set their order\. Coordinates are in points from the bottom-left of the page\. A new copy is written next to the original\.$/,
+		(m) =>
+			`${m[1]}: añade campos de texto, casillas, grupos de opción, menús desplegables, listas y botones, renombra campos existentes y fija su orden. Las coordenadas están en puntos desde la esquina inferior izquierda de la página. Se escribe una copia nueva junto al original.`,
+	],
+	[
+		/^(Page number|Header|Footer|Date) (text|position)$/,
+		(m) => {
+			const label =
+				{ "Page number": "Número de página", Header: "Encabezamiento", Footer: "Pie de página", Date: "Fecha" }[
+					m[1]
+				] ?? m[1];
+			return `${m[2] === "text" ? "Texto" : "Posición"}: ${label}`;
+		},
+	],
+	[/^Page (\d+) draws an inline image\. This slice cannot edit inline images, so no objects were listed\.$/,
 		(m) => `La página ${m[1]} dibuja una imagen en línea. Esta entrega no puede editar imágenes en línea, así que no se listó ningún objeto.`,
 	],
 	[
