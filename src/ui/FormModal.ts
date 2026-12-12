@@ -1,5 +1,6 @@
 import { App, Modal } from "obsidian";
-import { FormFieldInfo, isEditableField, validateFieldValue } from "../pdf/forms";
+import { translate } from "../i18n";
+import { FormFieldInfo, isEditableField, isFieldFilled, validateFieldValue } from "../pdf/forms";
 import { FormCalculation, calculateFormValues } from "../pdf/form-calc";
 import { createLabeledCheckbox, createLabeledInput, createLabeledSelect } from "./controls";
 
@@ -41,7 +42,6 @@ const TYPE_LABELS: Record<FormFieldInfo["kind"], string> = {
 export class FormModal extends Modal {
 	private options: FormModalOptions;
 	private values: Record<string, string> = {};
-	private initial: Record<string, string> = {};
 	private fillButton?: HTMLButtonElement;
 	private summaryEl!: HTMLElement;
 	private errorEl!: HTMLElement;
@@ -54,7 +54,6 @@ export class FormModal extends Modal {
 		this.options = options;
 		for (const field of options.fields) this.values[field.name] = field.value;
 		this.values = calculateFormValues(options.calculations ?? [], this.values);
-		this.initial = { ...this.values };
 		this.calculatedTargets = new Set((options.calculations ?? []).map((entry) => entry.target));
 	}
 
@@ -140,18 +139,26 @@ export class FormModal extends Modal {
 	}
 
 	private filledCount(): number {
-		return this.editableFields().filter((field) => {
-			const value = this.values[field.name] ?? "";
-			return value.trim() !== (this.initial[field.name] ?? "").trim();
-		}).length;
+		return this.editableFields().filter((field) =>
+			isFieldFilled(field, this.values[field.name] ?? ""),
+		).length;
+	}
+
+	private requiredEmptyCount(): number {
+		return this.editableFields().filter(
+			(field) => field.required && !isFieldFilled(field, this.values[field.name] ?? ""),
+		).length;
 	}
 
 	private updateSummary(): void {
 		const editable = this.editableFields().length;
 		const filled = this.filledCount();
+		const requiredEmpty = this.requiredEmptyCount();
 		if (this.summaryEl) {
 			this.summaryEl.setText(
-				`${filled} of ${editable} editable field${editable === 1 ? "" : "s"} changed.`,
+				`${filled} of ${editable} editable field${editable === 1 ? "" : "s"} filled${
+					requiredEmpty > 0 ? `; ${requiredEmpty} required field${requiredEmpty === 1 ? " is" : "s are"} empty` : ""
+				}.`,
 			);
 		}
 	}
@@ -164,15 +171,20 @@ export class FormModal extends Modal {
 				cls: "pdfbat-readonly-note",
 				text:
 					(field.value || "(empty)") +
-					(field.readOnly ? ` - ${TYPE_LABELS[field.kind]}, read-only` : " - not fillable here"),
+					(field.readOnly
+						? ` - ${TYPE_LABELS[field.kind]}, read-only, ${isFieldFilled(field, field.value) ? "filled" : "empty"}`
+						: " - not fillable here"),
 			});
 			if (this.calculatedTargets.has(field.name)) this.calculatedEls.set(field.name, value);
 			return;
 		}
 
-		const typeNote = TYPE_LABELS[field.kind];
-		const requiredNote = field.required ? "required" : "";
-		const suffix = [typeNote, requiredNote, field.name].filter(Boolean).join(" - ");
+		const typeNote = translate(TYPE_LABELS[field.kind]);
+		const requiredNote = field.required ? translate("required") : "";
+		const status = isFieldFilled(field, this.values[field.name] ?? "")
+			? translate("filled")
+			: translate("empty");
+		const suffix = [typeNote, requiredNote, status, field.name].filter(Boolean).join(" - ");
 
 		if (field.kind === "checkbox") {
 			const input = createLabeledCheckbox(parent, {
@@ -352,7 +364,7 @@ export class FormModal extends Modal {
 					: field.format
 						? validateFieldValue({ ...field, required: false }, value)
 						: null;
-			if (message) problems.push(`${field.label}: ${message}`);
+			if (message) problems.push(`${field.label}: ${translate(message)}`);
 		}
 		if (problems.length > 0) {
 			const shown = problems.slice(0, 3).join(" ");

@@ -2,11 +2,16 @@ import { App, Modal, TFile } from "obsidian";
 import { openPdfDocument } from "../pdf/pdfjs";
 import { describePdfError } from "../pdf/ops";
 import { XfaReport } from "../pdf/xfa";
+import type { XfaLayoutReport } from "../pdf/xfa-layout";
 
 export interface XfaModalOptions {
 	file: TFile;
 	bytes: Uint8Array;
 	report: XfaReport;
+	layout?: XfaLayoutReport;
+	onFill?: () => void;
+	onAddFields?: () => void;
+	onFlatten?: () => void;
 }
 
 /**
@@ -26,18 +31,37 @@ export class XfaModal extends Modal {
 	override onOpen(): void {
 		this.modalEl.addClass("pdfbat-modal");
 		this.modalEl.addClass("pdfbat-modal-wide");
-		this.titleEl.setText("XFA form data");
-		const { file, report } = this.options;
+		this.titleEl.setText("XFA form");
+		const { file, report, layout } = this.options;
 
 		this.contentEl.createEl("p", {
 			text: `${file.name} carries ${report.packets.length} XFA packet${report.packets.length === 1 ? "" : "s"} (${report.packets.join(", ")}). The values below are read from the file's datasets packet.`,
 			cls: "pdfbat-description",
 		});
-		const warning = this.contentEl.createEl("p", {
-			text: "Read-only. PDFBat cannot fill, change or save XFA forms, and it does not run Adobe's XFA layout engine. A field can look different in Acrobat. The preview below shows only the page content the file already draws.",
-			cls: "pdfbat-error",
-		});
-		warning.setAttribute("role", "note");
+		if (layout) {
+			const status = this.contentEl.createEl("p", {
+				text: layout.reason,
+				cls: layout.layout === "dynamic" ? "pdfbat-error" : "pdfbat-description",
+			});
+			status.setAttribute("role", layout.layout === "dynamic" ? "alert" : "note");
+			if (layout.layout === "static") {
+				this.contentEl.createEl("p", {
+					text: `${layout.acroFields} AcroForm field${layout.acroFields === 1 ? "" : "s"} can carry the answers. PDFBat removes the XFA layer after filling, so Acrobat and Preview show the AcroForm widgets instead of laying out the template again.`,
+					cls: "pdfbat-field-hint",
+				});
+			} else {
+				this.contentEl.createEl("p", {
+					text: "PDFBat can create fields on the printable page, or flatten the page content to a print copy. It will not draw a guessed XFA layout.",
+					cls: "pdfbat-field-hint",
+				});
+			}
+		} else {
+			const warning = this.contentEl.createEl("p", {
+				text: "Read-only. PDFBat cannot fill, change or save XFA forms, and it does not run Adobe's XFA layout engine. A field can look different in Acrobat. The preview below shows only the page content the file already draws.",
+				cls: "pdfbat-error",
+			});
+			warning.setAttribute("role", "note");
+		}
 
 		this.contentEl.createEl("h3", { text: "Fields and values" });
 		if (report.fields.length === 0) {
@@ -65,16 +89,50 @@ export class XfaModal extends Modal {
 			}
 		}
 
-		this.contentEl.createEl("h3", { text: "Flattened page content" });
-		this.contentEl.createEl("p", {
-			text: "These are the pages as the PDF stores them, without XFA layout. If the file has no static content, the pages are blank even though Acrobat can build a form from the template.",
-			cls: "pdfbat-field-hint",
-		});
-		const preview = this.contentEl.createDiv({ cls: "pdfbat-xfa-preview" });
-		preview.createEl("p", { text: "Rendering pages…", cls: "pdfbat-muted" });
-		void this.renderPages(preview);
+		if (layout?.layout === "dynamic") {
+			this.contentEl.createEl("p", {
+				text: "The page has no static content to preview. Use Create fields or Flatten printable pages above.",
+				cls: "pdfbat-field-hint",
+			});
+		} else {
+			this.contentEl.createEl("h3", { text: "Flattened page content" });
+			this.contentEl.createEl("p", {
+				text: "These are the pages as the PDF stores them, without XFA layout. If the file has no static content, the pages are blank even though Acrobat can build a form from the template.",
+				cls: "pdfbat-field-hint",
+			});
+			const preview = this.contentEl.createDiv({ cls: "pdfbat-xfa-preview" });
+			preview.createEl("p", { text: "Rendering pages…", cls: "pdfbat-muted" });
+			void this.renderPages(preview);
+		}
 
 		const footer = this.contentEl.createDiv({ cls: "pdfbat-footer" });
+		if (layout?.layout === "static" && layout.acroFields > 0 && this.options.onFill) {
+			const fill = footer.createEl("button", {
+				text: "Fill static form",
+				cls: "pdfbat-button mod-cta",
+			});
+			fill.type = "button";
+			fill.onclick = () => {
+				this.close();
+				this.options.onFill?.();
+			};
+		}
+		if (this.options.onAddFields) {
+			const add = footer.createEl("button", { text: "Create fields", cls: "pdfbat-button" });
+			add.type = "button";
+			add.onclick = () => {
+				this.close();
+				this.options.onAddFields?.();
+			};
+		}
+		if (this.options.onFlatten) {
+			const flatten = footer.createEl("button", { text: "Flatten printable pages", cls: "pdfbat-button" });
+			flatten.type = "button";
+			flatten.onclick = () => {
+				this.close();
+				this.options.onFlatten?.();
+			};
+		}
 		const close = footer.createEl("button", { text: "Close", cls: "pdfbat-button" });
 		close.type = "button";
 		close.onclick = () => this.close();

@@ -15,6 +15,8 @@ import {
 import { PdfOpError, loadPdf } from "./ops";
 import { PdfAnnotationProxy, openPdfDocument } from "./pdfjs";
 import { assertStandardFontText } from "./text";
+import { DYNAMIC_XFA_REFUSAL, readXfaLayout } from "./xfa-layout";
+import { readXfaForm, stripXfa } from "./xfa";
 
 export type FormFieldKind =
 	| "text"
@@ -44,6 +46,12 @@ export interface FormFieldInfo {
 	format: FormFieldFormat | null;
 	/** Maximum text length declared by the field, or 0 when unlimited. */
 	maxLength: number;
+	/** Widget width in PDF points, or 0 when the field has no widget. */
+	width: number;
+	/** Widget height in PDF points, or 0 when the field has no widget. */
+	height: number;
+	/** Fixed font size from /DA; 0 means the viewer auto-sizes the text. */
+	fontSize: number;
 }
 
 export type FormValues = Record<string, string>;
@@ -52,6 +60,57 @@ const EDITABLE: FormFieldKind[] = ["text", "date", "checkbox", "radio", "dropdow
 
 export function isEditableField(field: FormFieldInfo): boolean {
 	return EDITABLE.includes(field.kind) && !field.readOnly;
+}
+
+/** True when the current value is a real answer, not an empty control. */
+export function isFieldFilled(field: FormFieldInfo, value: string): boolean {
+	if (field.kind === "checkbox") return value === "on" || value === "true";
+	return value.trim().length > 0;
+}
+
+function fontSizeFromAppearance(source: string | undefined): number {
+	if (!source) return 12;
+	const match = /(?:^|\s)(\d+(?:\.\d+)?)\s+Tf\b/.exec(source);
+	if (!match) return 12;
+	const size = Number(match[1]);
+	return Number.isFinite(size) && size >= 0 ? size : 12;
+}
+
+function widgetSize(annotation: PdfAnnotationProxy): { width: number; height: number } {
+	const rect = annotation.rect;
+	if (!rect || rect.length < 4) return { width: 0, height: 0 };
+	return {
+		width: Math.abs((rect[2] ?? 0) - (rect[0] ?? 0)),
+		height: Math.abs((rect[3] ?? 0) - (rect[1] ?? 0)),
+	};
+}
+
+/**
+ * Report a value that the field's own box cannot show. The check is
+ * deliberately conservative: auto-sized fields are skipped, and the width is
+ * an estimate for Helvetica, which is the face PDFBat writes for appearances.
+ */
+export function fieldFitProblem(field: FormFieldInfo, value: string): string | null {
+	if (value.trim() === "" || field.width <= 0) return null;
+	if (field.maxLength > 0 && value.length > field.maxLength) {
+		return `This value is longer than the field's ${field.maxLength}-character limit.`;
+	}
+	if (field.fontSize <= 0) return null;
+	const usable = Math.max(1, field.width - 6);
+	const perLine = Math.max(1, Math.floor(usable / (field.fontSize * 0.52)));
+	if (field.multiline) {
+		const lines = value
+			.split("\n")
+			.reduce((count, line) => count + Math.max(1, Math.ceil(line.length / perLine)), 0);
+		if (field.height > 0 && lines * field.fontSize * 1.2 > field.height - 4) {
+			return `This value needs ${lines} lines, but the field is only ${Math.round(field.height)} pt high.`;
+		}
+		return null;
+	}
+	if (value.length > perLine) {
+		return `This value is too wide for the field (about ${perLine} characters fit).`;
+	}
+	return null;
 }
 
 function fieldDict(field: PDFField): PDFDict | null {
@@ -196,6 +255,8 @@ function describeAnnotation(
 		multiline: annotation.multiLine ?? (field instanceof PDFTextField ? field.isMultiline() : false),
 		format,
 		maxLength: typeof annotation.maxLen === "number" && annotation.maxLen > 0 ? annotation.maxLen : 0,
+		...widgetSize(annotation),
+		fontSize: fontSizeFromAppearance(annotation.defaultAppearance),
 	};
 }
 
@@ -216,6 +277,9 @@ function describeField(field: PDFField): FormFieldInfo {
 		multiline: field instanceof PDFTextField ? field.isMultiline() : false,
 		format,
 		maxLength: field instanceof PDFTextField ? (field.getMaxLength() ?? 0) : 0,
+		width: 0,
+		height: 0,
+		fontSize: fontSizeFromAppearance(field.acroField.getDefaultAppearance()),
 	};
 }
 
@@ -254,13 +318,16 @@ function readOptions(field: PDFField): string[] {
 	return [];
 }
 
-async function openForm(bytes: Uint8Array): Promise<PDFDocument> {
+async function openForm(
+	bytes: Uint8Array,
+	options: { allowXfa?: boolean } = {},
+): Promise<PDFDocument> {
 	const doc = await loadPdf(bytes);
 	if (doc.getPageCount() === 0) throw new PdfOpError("This PDF has no pages.");
 	const form = doc.getForm();
-	if (form.hasXFA()) {
+	if (form.hasXFA() && options.allowXfa !== true) {
 		throw new PdfOpError(
-			"This PDF uses an XFA form. PDFBat cannot fill or save XFA. Use Read XFA form data to see its field names, values and flattened page content.",
+			"This PDF uses an XFA form. Use Fill form fields to classify it, or Read XFA form data to see its field names and values.",
 		);
 	}
 	return doc;
@@ -275,8 +342,11 @@ async function openForm(bytes: Uint8Array): Promise<PDFDocument> {
  * flattening below use pdf-lib's form API; pdf-lib also supplies tooltips and
  * the radio option labels that pdf.js reports only as export values.
  */
-export async function readFormFields(bytes: Uint8Array): Promise<FormFieldInfo[]> {
-	const doc = await openForm(bytes);
+export async function readFormFields(
+	bytes: Uint8Array,
+	options: { allowXfa?: boolean } = {},
+): Promise<FormFieldInfo[]> {
+	const doc = await openForm(bytes, options);
 	const libraryFields = doc.getForm().getFields();
 	const byName = new Map<string, FormFieldInfo>();
 
@@ -343,7 +413,7 @@ export function validateFieldValue(field: FormFieldInfo, value: string): string 
 			if (Number.isNaN(date.getTime())) return "That is not a real date.";
 		}
 	}
-	return null;
+	return fieldFitProblem(field, value);
 }
 
 function chooseOption(name: string, value: string, options: string[], editable: boolean): void {
@@ -419,9 +489,21 @@ function applyValues(
 export async function fillForm(
 	bytes: Uint8Array,
 	values: FormValues,
-	options: { fillReadOnly?: boolean } = {},
+	options: { fillReadOnly?: boolean; dropXfa?: boolean } = {},
 ): Promise<Uint8Array> {
-	const doc = await openForm(bytes);
+	if (options.dropXfa) {
+		const layout = await readXfaLayout(bytes);
+		if (layout.layout === "dynamic") throw new PdfOpError(DYNAMIC_XFA_REFUSAL);
+		if (layout.layout === "static") {
+			const stripped = await stripXfa(bytes);
+			return fillForm(stripped, values, { ...options, dropXfa: false });
+		}
+	} else if ((await readXfaForm(bytes)).present) {
+		throw new PdfOpError(
+			"This PDF uses an XFA form. Use Fill form fields to classify it before saving.",
+		);
+	}
+	const doc = await openForm(bytes, { allowXfa: options.dropXfa === true });
 	if (doc.getForm().getFields().length === 0) {
 		throw new PdfOpError("This PDF has no form fields to fill.");
 	}
@@ -434,8 +516,24 @@ export async function fillForm(
  * remove the interactive fields, so the result prints and shares the same way
  * everywhere.
  */
-export async function flattenForm(bytes: Uint8Array, values: FormValues = {}): Promise<Uint8Array> {
-	const doc = await openForm(bytes);
+export async function flattenForm(
+	bytes: Uint8Array,
+	values: FormValues = {},
+	options: { dropXfa?: boolean } = {},
+): Promise<Uint8Array> {
+	if (options.dropXfa) {
+		const layout = await readXfaLayout(bytes);
+		if (layout.layout === "dynamic") throw new PdfOpError(DYNAMIC_XFA_REFUSAL);
+		if (layout.layout === "static") {
+			const stripped = await stripXfa(bytes);
+			return flattenForm(stripped, values, { dropXfa: false });
+		}
+	} else if ((await readXfaForm(bytes)).present) {
+		throw new PdfOpError(
+			"This PDF uses an XFA form. Use Fill form fields to classify it before saving.",
+		);
+	}
+	const doc = await openForm(bytes, { allowXfa: options.dropXfa === true });
 	const form = doc.getForm();
 	if (form.getFields().length === 0) {
 		throw new PdfOpError("This PDF has no form fields to flatten.");

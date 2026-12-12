@@ -1,0 +1,69 @@
+{
+  "tag": "1280-en-dark",
+  "width": 1280,
+  "mobile": false,
+  "lang": "en",
+  "theme": "dark",
+  "staticXfa": {
+    "title": "XFA form",
+    "text": "XFA form\n\nxfa-static.pdf carries 2 XFA packets (template, datasets). The values below are read from the file's datasets packet.\n\nThis XFA form has static page content, so PDFBat can fill its AcroForm fields and remove the XFA layer.\n\n3 AcroForm fields can carry the answers. PDFBat removes the XFA layer after filling, so Acrobat and Preview show the AcroForm widgets instead of laying out the template again.\n\nFields and values\nField\tValue\tType\nform1.employeeName\tAda Lovelace\ttext\nform1.department\tAnalytical Engine\ttext\nform1.startDate\t1843-01-01\tdate\nform1.approved\ttrue\tcheckbox\nFlattened page content\n\nThese are the pages as the PDF stores them, without XFA layout. If the file has no static content, the pages are blank even though Acrobat can build a form from the template.\n\nPage 1\nFill static form\nCreate fields\nFlatten printable pages\nClose",
+    "buttons": [
+      "Fill static form",
+      "Create fields",
+      "Flatten printable pages",
+      "Close"
+    ],
+    "rows": []
+  },
+  "dynamicXfa": {
+    "title": "XFA form",
+    "text": "XFA form\n\nxfa-dynamic.pdf carries 2 XFA packets (template, datasets). The values below are read from the file's datasets packet.\n\nThis is a dynamic XFA form: its page content is not the real layout, so PDFBat cannot fill it without showing the wrong fields.\n\nPDFBat can create fields on the printable page, or flatten the page content to a print copy. It will not draw a guessed XFA layout.\n\nFields and values\nField\tValue\tType\nform1.employeeName\tAda Lovelace\ttext\nform1.department\tAnalytical Engine\ttext\nform1.startDate\t1843-01-01\tdate\nform1.approved\ttrue\tcheckbox\n\nThe page has no static content to preview. Use Create fields or Flatten printable pages above.\n\nCreate fields\nFlatten printable pages\nClose",
+    "buttons": [
+      "Create fields",
+      "Flatten printable pages",
+      "Close"
+    ],
+    "rows": []
+  },
+  "builder": {
+    "title": "Create and arrange form fields",
+    "proposals": [
+      "Text field\nname\npage 1 · 240 × 22 pt\nAccept",
+      "Text field\nemail\npage 1 · 240 × 22 pt\nAccept",
+      "Checkbox\nagree\npage 1 · 18 × 18 pt\nAccept"
+    ],
+    "canvas": true,
+    "buttons": [
+      "Find label rows and boxes",
+      "Accept all",
+      "Accept",
+      "Accept",
+      "Accept",
+      "Add to plan",
+      "Cancel",
+      "Create copy"
+    ]
+  },
+  "fill": {
+    "title": "Fill form fields",
+    "text": "Fill form fields\n\nfill-demo.pdf: 4 fields, 4 editable, 3 required. A new copy is written.\n\nname\ntext - required - filled - name\nemail\ntext - required - empty - email\nnotes\ntext - filled - notes\nagree\ncheckbox - required - filled - agree\n\n3 of 4 editable fields filled; 1 required field is empty.\n\nCancel\nData format\nXFDF\nFDF\nImport data\nExport data\nReset to defaults\nSave flattened copy\nSave filled copy",
+    "buttons": [
+      "Cancel",
+      "Import data",
+      "Export data",
+      "Reset to defaults",
+      "Save flattened copy",
+      "Save filled copy"
+    ],
+    "rows": [
+      "name",
+      "email",
+      "notes"
+    ]
+  },
+  "tooWide": {
+    "error": "email: This field is required. notes: This value is too wide for the field (about 12 characters fit).",
+    "summary": "3 of 4 editable fields filled; 1 required field is empty."
+  },
+  "errors": []
+}

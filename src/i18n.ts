@@ -83,6 +83,49 @@ export const SPANISH: Record<string, string> = {
 	"No comment text.": "Sin texto de comentario.",
 
 	"Fill form fields": "Rellenar campos del formulario",
+	"filled": "rellenado",
+	"empty": "vacío",
+	"required": "obligatorio",
+	"text": "texto",
+	"date": "fecha",
+	"Checkbox": "Casilla",
+	"checkbox": "casilla",
+	"radio group": "grupo de opciones",
+	"dropdown": "menú desplegable",
+	"list box": "cuadro de lista",
+	"push button": "botón",
+	"signature": "firma",
+	"unsupported field": "campo no compatible",
+	"XFA form": "Formulario XFA",
+	"Dynamic XFA forms": "Formularios XFA dinámicos",
+	"A static XFA form is filled through its AcroForm fields and saved without the XFA layer. A dynamic XFA form is refused by name with one sentence and offers create-fields or flatten-to-print. PDFBat does not run Adobe's XFA layout engine and never draws a guessed layout.":
+		"Un formulario XFA estático se rellena mediante sus campos AcroForm y se guarda sin la capa XFA. Un formulario XFA dinámico se rechaza por su nombre con una frase y ofrece crear campos o aplanar para imprimir. PDFBat no ejecuta el motor de diseño XFA de Adobe y nunca dibuja un diseño adivinado.",
+	"Fill static form": "Rellenar formulario estático",
+	"Create fields": "Crear campos",
+	"Flatten printable pages": "Aplanar páginas imprimibles",
+	"Place fields on the page": "Colocar campos en la página",
+	"Preview page": "Página de vista previa",
+	"Find label rows and boxes": "Buscar filas de etiquetas y recuadros",
+	"Accept": "Aceptar",
+	"Accept all": "Aceptar todo",
+	"Rendering page…": "Dibujando la página…",
+	"Scanning…": "Escaneando…",
+	"Drag a box on the page to set its position and size, then name it below. Or scan the page for label rows and empty boxes and accept the proposals you want. Nothing is created until you choose Create copy.":
+		"Arrastra un recuadro en la página para fijar su posición y tamaño, y luego ponle un nombre abajo. O escanea la página para encontrar filas de etiquetas y recuadros vacíos y acepta las propuestas que quieras. No se crea nada hasta que elijas Crear copia.",
+	"Drag on the page to set a field box. The form below shows the coordinates and asks for a name.":
+		"Arrastra en la página para fijar el recuadro del campo. El formulario de abajo muestra las coordenadas y pide un nombre.",
+	"No label rows or empty boxes found on this page. Draw a field box instead.":
+		"No se encontraron filas de etiquetas ni recuadros vacíos en esta página. Dibuja un recuadro de campo.",
+	"The page has no static content to preview. Use Create fields or Flatten printable pages above.":
+		"La página no tiene contenido estático que previsualizar. Usa Crear campos o Aplanar páginas imprimibles arriba.",
+	"PDFBat can create fields on the printable page, or flatten the page content to a print copy. It will not draw a guessed XFA layout.":
+		"PDFBat puede crear campos en la página imprimible o aplanar el contenido de la página en una copia para imprimir. No dibujará un diseño XFA adivinado.",
+	"PDFBat: this PDF has no form fields. Opening Add fields.":
+		"PDFBat: este PDF no tiene campos de formulario. Abriendo Añadir campos.",
+	"This is a dynamic XFA form: its page content is not the real layout, so PDFBat cannot fill it without showing the wrong fields.":
+		"Este es un formulario XFA dinámico: el contenido de la página no es el diseño real, así que PDFBat no puede rellenarlo sin mostrar campos incorrectos.",
+	"This XFA form has static page content, so PDFBat can fill its AcroForm fields and remove the XFA layer.":
+		"Este formulario XFA tiene contenido de página estático, así que PDFBat puede rellenar sus campos AcroForm y quitar la capa XFA.",
 	"Data format": "Formato de datos",
 	"Import data": "Importar datos",
 	"Export data": "Exportar datos",
@@ -460,6 +503,34 @@ const KIND_ES: Record<string, string> = {
 };
 
 const PATTERNS: Array<[RegExp, (match: RegExpMatchArray) => string]> = [
+	[
+		/^(\d+) proposed fields?$/,
+		(m) => `${m[1]} campo${m[1] === "1" ? " propuesto" : "s propuestos"}`,
+	],
+	[
+		/^page (\d+) · (\d+) × (\d+) pt$/,
+		(m) => `página ${m[1]} · ${m[2]} × ${m[3]} pt`,
+	],
+	[
+		/^(.+): (\d+) fields?, (\d+) editable(?:, (\d+) required)?\. A new copy is written\.$/,
+		(m) =>
+			`${m[1]}: ${m[2]} campos, ${m[3]} editables${m[4] ? `, ${m[4]} obligatorios` : ""}. Se escribe una copia nueva.`,
+	],
+	[
+		/^(.+) carries (\d+) XFA packets? \((.+)\)\. The values below are read from the file's datasets packet\.$/,
+		(m) =>
+			`${m[1]} contiene ${m[2]} ${m[2] === "1" ? "paquete XFA" : "paquetes XFA"} (${m[3]}). Los valores de abajo se leen del paquete datasets del archivo.`,
+	],
+	[/^This field is required\.$/, () => "Este campo es obligatorio."],
+	[
+		/^This value is too wide for the field \(about (\d+) characters fit\)\.$/,
+		(m) => `Este valor es demasiado ancho para el campo (caben unos ${m[1]} caracteres).`,
+	],
+	[
+		/^(\d+) of (\d+) editable fields? filled(?:; (\d+) required fields? (?:is|are) empty)?\.$/,
+		(m) =>
+			`${m[1]} de ${m[2]} campos editables rellenados${m[3] ? `; ${m[3]} campo${m[3] === "1" ? " obligatorio vacío" : "s obligatorios vacíos"}` : ""}.`,
+	],
 	[/^(\d+) of (\d+) editable fields? changed\.$/, (m) => `${m[1]} de ${m[2]} campos editables cambiados.`],
 	[/^(\d+) pages? with text changes, (\d+) added, (\d+) removed\.$/, (m) => `${m[1]} ${m[1] === "1" ? "página" : "páginas"} con cambios de texto, ${m[2]} añadidas, ${m[3]} quitadas.`],
 	[/^(\d+) changed pages?, (\d+) added, (\d+) removed\.$/, (m) => `${m[1]} ${m[1] === "1" ? "página cambiada" : "páginas cambiadas"}, ${m[2]} añadidas, ${m[3]} quitadas.`],

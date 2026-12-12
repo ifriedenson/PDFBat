@@ -3,6 +3,29 @@
 All notable changes to PDFBat. Every entry is a released version; the detailed
 capability contract lives in [docs/plan.md](docs/plan.md).
 
+## 0.43.0
+
+Forms in the wild: static XFA, dynamic refusal and fields on a form with none.
+
+- **Static XFA.** A form whose page content already holds the layout is filled through its
+  nearest AcroForm fields. The XFA layer is removed after filling, so Acrobat, Preview and
+  pdf.js show the saved values instead of laying out the template again.
+- **Dynamic XFA.** A form whose page content is not the real layout is refused by name
+  with one sentence. The dialog offers **Create fields** or **Flatten printable pages**;
+  PDFBat never draws a guessed layout and calls it filled.
+- **Fields on a form with none.** The form builder has a page preview: drag a box, size it,
+  name it, and it becomes a real text field, checkbox or dropdown. **Find label rows and
+  boxes** proposes fields from visible labels and empty drawn boxes; every proposal is
+  shown before creation, and the user accepts one or all.
+- **Filling quality.** Each field row says filled or empty, required fields are marked, the
+  summary counts required fields still empty, tab order follows the page, and a value that
+  will not fit is reported as too wide instead of being clipped.
+- **Proof.** Three static-XFA values read back from `/V` and pdf.js, two created fields
+  filled on a form with none, and the exact dynamic refusal sentence, in
+  `docs/screenshots/0.43.0/proof`.
+- **Kept behaviour.** Search, fonts, shaping, bidi, colour, nested forms, clips, undo/redo
+  and complete Spanish still pass.
+
 ## 0.42.0
 
 Search in the open PDF and across the vault.

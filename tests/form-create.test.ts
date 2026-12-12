@@ -7,6 +7,7 @@ import {
 	addFormFields,
 	formPlanChanged,
 	listFields,
+	pageFieldOrder,
 	renameField,
 	reorderFields,
 	NewField,
@@ -236,6 +237,17 @@ describe("field rename and order", () => {
 
 		const reloaded = await PDFDocument.load(renamed);
 		expect(reloaded.getForm().getFields().map((field) => field.getName())).toContain("contact.fullName");
+	});
+
+	it("sorts fields by page and top-to-bottom for tab order", async () => {
+		const base = sampleFields()[0];
+		if (!base) throw new Error("fixture missing");
+		const output = await addFormFields(await blankPdf(), [
+			{ ...base, name: "bottom", y: 100 },
+			{ ...base, name: "top", y: 700 },
+			{ ...base, name: "middle", y: 400 },
+		]);
+		expect(await pageFieldOrder(output)).toEqual(["top", "middle", "bottom"]);
 	});
 
 	it("reorders /Fields, sets the tab order, and keeps every field", async () => {

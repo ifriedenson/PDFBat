@@ -168,6 +168,8 @@ import { downloadFontPack } from "./fonts/download";
 import { FontPackStatus } from "./fonts/pack";
 import { setFontPackReader } from "./pdf/font-data";
 import { readXfaForm } from "./pdf/xfa";
+import { readXfaLayout } from "./pdf/xfa-layout";
+import { flattenXfaPrint } from "./pdf/xfa-print";
 import { XfaModal } from "./ui/XfaModal";
 import { extractPdfImages } from "./pdf/extract-images";
 import { PdfMetadata, readPdfMetadata, writePdfMetadata } from "./pdf/metadata";
@@ -214,6 +216,7 @@ import {
 import {
 	addFormFields,
 	listFields,
+	pageFieldOrder,
 	renameField,
 	reorderFields,
 } from "./pdf/form-create";
@@ -2058,7 +2061,16 @@ export default class PdfBatPlugin extends Plugin {
 				);
 				return;
 			}
-			new XfaModal(this.app, { file, bytes, report }).open();
+			const layout = await readXfaLayout(bytes);
+			new XfaModal(this.app, {
+				file,
+				bytes,
+				report,
+				layout,
+				onFill: () => void this.fillFormFields(file),
+				onAddFields: () => void this.openFormBuilder(file),
+				onFlatten: () => void this.flattenXfa(file),
+			}).open();
 		} catch (error) {
 			this.fail(error);
 		}
@@ -2067,26 +2079,77 @@ export default class PdfBatPlugin extends Plugin {
 	private async fillFormFields(file: TFile): Promise<void> {
 		try {
 			const bytes = await this.bytes(file);
-			const fields = await readFormFields(bytes);
-			if (fields.length === 0) {
-				new Notice("PDFBat: this PDF has no AcroForm fields to fill.");
+			const layout = await readXfaLayout(bytes);
+			if (layout.present) {
+				const report = await readXfaForm(bytes);
+				if (layout.layout === "dynamic") {
+					new XfaModal(this.app, {
+						file,
+						bytes,
+						report,
+						layout,
+						onAddFields: () => void this.openFormBuilder(file),
+						onFlatten: () => void this.flattenXfa(file),
+					}).open();
+					return;
+				}
+				const fields = await readFormFields(bytes, { allowXfa: true });
+				if (fields.length === 0) {
+					new XfaModal(this.app, {
+						file,
+						bytes,
+						report,
+						layout,
+						onAddFields: () => void this.openFormBuilder(file),
+						onFlatten: () => void this.flattenXfa(file),
+					}).open();
+					return;
+				}
+				await this.openFillForm(file, bytes, fields, true);
 				return;
 			}
-			const pageCount = await countPages(bytes);
-			const calculations = await readFormCalculations(bytes, {
-				includeReadOnly: true,
-				ignoreUnsupported: true,
-			}).catch(() => []);
-			new FormModal(this.app, {
-				fileName: file.name,
-				pageCount,
-				fields,
-				calculations,
-				onSubmit: (action, values) => void this.submitForm(file, bytes, action, values),
-				onReset: () => void this.resetFormFields(file),
-				onImport: (format) => void this.importFormData(file, format),
-				onExport: (format) => void this.exportFormData(file, format),
-			}).open();
+			const fields = await readFormFields(bytes);
+			if (fields.length === 0) {
+				new Notice("PDFBat: this PDF has no form fields. Opening Add fields.");
+				await this.openFormBuilder(file);
+				return;
+			}
+			await this.openFillForm(file, bytes, fields, false);
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async openFillForm(
+		file: TFile,
+		bytes: Uint8Array,
+		fields: Awaited<ReturnType<typeof readFormFields>>,
+		dropXfa: boolean,
+	): Promise<void> {
+		const pageCount = await countPages(bytes);
+		const calculations = await readFormCalculations(bytes, {
+			includeReadOnly: true,
+			ignoreUnsupported: true,
+		}).catch(() => []);
+		new FormModal(this.app, {
+			fileName: file.name,
+			pageCount,
+			fields,
+			calculations,
+			onSubmit: (action, values) => void this.submitForm(file, bytes, action, values, dropXfa),
+			onReset: () => void this.resetFormFields(file),
+			onImport: (format) => void this.importFormData(file, format),
+			onExport: (format) => void this.exportFormData(file, format),
+		}).open();
+	}
+
+	private async flattenXfa(file: TFile): Promise<void> {
+		try {
+			const bytes = await this.bytes(file);
+			const output = await flattenXfaPrint(bytes, this.canvasFactory);
+			const saved = await this.saveEdit(file, "XFA print", output);
+			new Notice(`PDFBat: created ${saved.name} from the printable page content.`);
+			await this.open(saved);
 		} catch (error) {
 			this.fail(error);
 		}
@@ -2097,12 +2160,13 @@ export default class PdfBatPlugin extends Plugin {
 		bytes: Uint8Array,
 		action: FormAction,
 		values: FormValues,
+		dropXfa = false,
 	): Promise<void> {
 		try {
 			const output =
 				action === "flatten"
-					? await flattenFormPdf(bytes, values)
-					: await fillFormPdf(bytes, values, { fillReadOnly: true });
+					? await flattenFormPdf(bytes, values, { dropXfa })
+					: await fillFormPdf(bytes, values, { fillReadOnly: true, dropXfa });
 			const label = action === "flatten" ? "flattened" : "filled";
 			const saved = await this.saveEdit(
 			file, label, output);
@@ -5296,6 +5360,7 @@ export default class PdfBatPlugin extends Plugin {
 				fileName: file.name,
 				pageCount,
 				fields,
+				bytes,
 				onSubmit: (plan) => void this.applyFormPlan(file, bytes, plan),
 			}).open();
 		} catch (error) {
@@ -5314,7 +5379,10 @@ export default class PdfBatPlugin extends Plugin {
 				output = await renameField(output, rename.from, rename.to);
 			}
 			if (plan.added.length > 0) output = await addFormFields(output, plan.added);
-			if (plan.order.length > 0) {
+			if (plan.added.length > 0) {
+				// New widgets must follow the page, not the order they were drawn.
+				output = await reorderFields(output, await pageFieldOrder(output));
+			} else if (plan.order.length > 0) {
 				const current = await listFields(output);
 				const names = current.map((field) => field.name);
 				const wanted = plan.order.filter((name) => names.includes(name));

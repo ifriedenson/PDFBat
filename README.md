@@ -1,7 +1,13 @@
 # PDFBat
 
 Acrobat-style PDF tools inside Obsidian, so the vault is the only place you need to be.
-Version 0.40.0 makes **text work in every script**. Arabic and Hebrew join and run in the
+Version 0.43.0 makes **forms in the wild work**. A static XFA form is filled through its
+AcroForm fields and saved without the XFA layer, so Acrobat, Preview and pdf.js show the
+values. A dynamic XFA form is refused by name with one sentence and offers create-fields
+or flatten-to-print instead. A PDF with no fields gets a page preview with drag-to-place
+boxes and a reviewed proposal list from visible label rows and empty boxes. Filling now
+shows filled/empty and required status, follows page order for the tab key, and reports a
+value that will not fit instead of clipping it. Version 0.40.0 makes **text work in every script**. Arabic and Hebrew join and run in the
 right direction, Devanagari, Bengali and Thai marks sit on their base, and Chinese and
 Japanese can be set down a vertical column. **Add text** and **Edit text** shape with the
 font's own GSUB/GPOS tables through fontkit, write positioned glyphs in visual order, and
@@ -128,10 +134,13 @@ network request is the OCR add-on download you explicitly click. See
   locally; nothing is fetched at load. A PDF that needs a CJK CMap or a standard 14 font
   stops showing the missing-font warning. A vault zip works offline, and Remove deletes
   only `fonts/`.
-- **Read XFA form data** - lists the field names, values and template types from the
-  file's own XML packets and renders the flattened page content. PDFBat cannot run
-  Adobe's XFA layout engine and cannot fill, change or save an XFA form; the dialog and
-  Settings say so.
+- **XFA forms** - **Read XFA form data** lists the field names, values and template
+  types from the file's own XML packets and renders the flattened page content. A static
+  XFA whose page content already holds the layout is filled through its AcroForm fields;
+  the XFA layer is removed after filling so any viewer shows the saved values. A dynamic
+  XFA is refused by name with one sentence and offers **Create fields** or **Flatten
+  printable pages**. PDFBat does not run Adobe's XFA layout engine and never draws a
+  guessed layout.
 - **Limits in the reader** - the **Limits** button shows what works, what needs the font
   pack and what is still unsupported. Settings has the same list.
 
@@ -186,8 +195,10 @@ Forms:
   checkbox, radio group, dropdown, list box, push button and signature, each shown with
   its type, its current value and whether it is required or read-only. Text, checkboxes,
   radios, dropdowns and list boxes are real controls; number fields declared with
-  `AFNumber_Format` and dates declared with `AFDate_Format(Ex)` are checked before saving;
-  a live line counts how many editable fields you have filled.
+  `AFNumber_Format` and dates declared with `AFDate_Format(Ex)` are checked before saving.
+  Every row says **filled** or **empty**, the summary counts required fields still empty,
+  the tab order follows the page, and a value that will not fit its field is reported as
+  **too wide** instead of being clipped without a word.
 - **Sign a PDF** - type a name (Times-Italic, with size, colour and position) or place an
   image of a signature, on one page, into a new copy. The typed signature is remembered
   in plugin data and prefilled next time. It is a visual signature only: it proves
@@ -463,8 +474,11 @@ Markup and editing:
   through the page's z-order (front, back, up, down), and change colour, opacity and
   stroke width. FreeText and Stamp keep their fixed appearance and are refused.
 - **Form fields** - create text, checkbox, radio group and dropdown fields with names,
-  tooltips, required flags and defaults; rename fields and reorder them. Widget and tab
-  order follow the new field order.
+  tooltips, required flags and defaults; rename fields and reorder them. A page preview
+  lets you drag a box, size it and name it. **Find label rows and boxes** proposes fields
+  from visible labels and empty drawn boxes; every proposal is shown before creation, and
+  you accept one or all. Widget and tab order follow the page, then top-to-bottom and
+  left-to-right.
 - **Links** - add an internal go-to-page link over a chosen text line or a rectangle, add
   an http/https/mailto web link, retarget an existing link, or delete links. Dangerous
   schemes such as `javascript:` are refused.
@@ -669,11 +683,12 @@ These are the honest limits of what ships today; the reasons are in
 - **Find hit rectangles are approximate** on justified or tightly kerned text, because
   they are built from text-run positions. Flattened appearance-only annotations on a
   page with a non-zero `/Rotate` are unverified (rows 12, 51).
-- **XFA forms are read-only** (row 17). **Read XFA form data** shows the field names,
-  values, template types and flattened page content, but PDFBat cannot run Adobe's XFA
-  layout engine and cannot fill, change or save an XFA form. Classic AcroForm filling and
-  flattening still work, and PDF JavaScript is never run. Regenerating appearances for
-  every filled field is partial (row 15).
+- **Dynamic XFA forms are refused** (row 17). A static XFA is filled through its
+  AcroForm fields and saved without the XFA layer. A dynamic XFA, whose page content is
+  not the real layout, is refused by name with one sentence and offers create-fields or
+  flatten-to-print. PDFBat cannot run Adobe's XFA layout engine, so it never draws a
+  guessed layout. Classic AcroForm filling and flattening still work, and PDF JavaScript
+  is never run. Regenerating appearances for every filled field is partial (row 15).
 - **Compression only touches plain JPEG images** (rows 31-32). It can downsample those to
   a chosen long side and drops unreachable objects, but leaves CMYK, transparent and
   non-JPEG images alone, does not re-subset fonts, and writes nothing if the result would
@@ -793,13 +808,13 @@ There is no remaining backlog disguised as a partial feature. The boundaries nam
 concrete loss: image-only PDF/A rather than PDF/X (row 37), one-line text editing
 (row 38), the six Latin OCR packs (rows 25, 27), local-only signature integrity (rows
 21-22), and standard-font creation (row 57). Named refusals that will not change are
-written once in the plan: JavaScript form scripting, XFA layout and filling, Adobe Sign /
-Document Cloud, licensed preflight profiles, Office-to-PDF, and CA issuance or trust
-chains.
+written once in the plan: JavaScript form scripting, dynamic XFA layout and filling,
+Adobe Sign / Document Cloud, licensed preflight profiles, Office-to-PDF, and CA issuance
+or trust chains.
 
 - OCR languages outside the six Latin packs, rotated-page text layers, or repairing text
   extraction for fonts without a ToUnicode map (rows 25, 27, 28).
-- XFA form layout, filling and saving; PDF JavaScript execution; Adobe Sign / Document
+- Dynamic XFA layout and filling; PDF JavaScript execution; Adobe Sign / Document
   Cloud; licensed preflight profiles; Office-to-PDF; or certificate trust chains and
   revocation (rows 17, 18, 22, 37, 39; see the named refusals in the plan).
 - Editing existing page text in place (row 38).
@@ -808,8 +823,8 @@ chains.
   recompression (row 32).
 - Word, Excel or other Office formats to PDF (row 39), or controlled printing (row 36).
 - Certification signatures and DocMDP permissions (row 23), certificate chain building,
-  trust stores and revocation checks (rows 21-22), and PDF JavaScript or XFA forms
-  (rows 17, 18).
+  trust stores and revocation checks (rows 21-22), and PDF JavaScript or dynamic XFA
+  forms (rows 17, 18).
 - Editing annotations whose appearance is a fixed stream, or deleting another app's
   annotations without supporting their appearance (row 11).
 - Poster tiling and crop/bleed marks (row 8), and in-document search outside the PDF

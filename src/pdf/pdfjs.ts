@@ -156,6 +156,7 @@ export interface PdfAnnotationProxy {
 	readOnly?: boolean;
 	options?: Array<string | { exportValue?: string; displayValue?: string }>;
 	maxLen?: number;
+	defaultAppearance?: string;
 }
 
 export interface PdfPageProxy {
@@ -164,7 +165,11 @@ export interface PdfPageProxy {
 		height: number;
 		/** pdf.js maps a PDF-space rectangle into viewport CSS pixels. */
 		convertToViewportRectangle?: (rect: number[]) => number[];
+		/** pdf.js maps a viewport point back into PDF points. */
+		convertToPdfPoint?: (x: number, y: number) => number[];
 	};
+	/** Operator list is optional so small test doubles do not need to implement it. */
+	getOperatorList?: () => Promise<{ fnArray: number[]; argsArray: unknown[][] }>;
 	getTextContent(): Promise<{ items: PdfTextItem[] }>;
 	getAnnotations(): Promise<PdfAnnotationProxy[]>;
 	render(params: {

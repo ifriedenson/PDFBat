@@ -1,0 +1,69 @@
+{
+  "tag": "1280-es-dark",
+  "width": 1280,
+  "mobile": false,
+  "lang": "es",
+  "theme": "dark",
+  "staticXfa": {
+    "title": "Formulario XFA",
+    "text": "Formulario XFA\n\nxfa-static.pdf contiene 2 paquetes XFA (template, datasets). Los valores de abajo se leen del paquete datasets del archivo.\n\nEste formulario XFA tiene contenido de página estático, así que PDFBat puede rellenar sus campos AcroForm y quitar la capa XFA.\n\n3 AcroForm fields can carry the answers. PDFBat removes the XFA layer after filling, so Acrobat and Preview show the AcroForm widgets instead of laying out the template again.\n\nCampos y valores\nCampo\tValor\tTipo\nform1.employeeName\tAda Lovelace\ttexto\nform1.department\tAnalytical Engine\ttexto\nform1.startDate\t1843-01-01\tfecha\nform1.approved\ttrue\tcasilla\nContenido de página aplanado\n\nEstas son las páginas tal como las almacena el PDF, sin diseño XFA. Si el archivo no tiene contenido estático, las páginas estarán en blanco aunque Acrobat pueda crear un formulario a partir de la plantilla.\n\nPágina 1\nRellenar formulario estático\nCrear campos\nAplanar páginas imprimibles\nCerrar",
+    "buttons": [
+      "Rellenar formulario estático",
+      "Crear campos",
+      "Aplanar páginas imprimibles",
+      "Cerrar"
+    ],
+    "rows": []
+  },
+  "dynamicXfa": {
+    "title": "Formulario XFA",
+    "text": "Formulario XFA\n\nxfa-dynamic.pdf contiene 2 paquetes XFA (template, datasets). Los valores de abajo se leen del paquete datasets del archivo.\n\nEste es un formulario XFA dinámico: el contenido de la página no es el diseño real, así que PDFBat no puede rellenarlo sin mostrar campos incorrectos.\n\nPDFBat puede crear campos en la página imprimible o aplanar el contenido de la página en una copia para imprimir. No dibujará un diseño XFA adivinado.\n\nCampos y valores\nCampo\tValor\tTipo\nform1.employeeName\tAda Lovelace\ttexto\nform1.department\tAnalytical Engine\ttexto\nform1.startDate\t1843-01-01\tfecha\nform1.approved\ttrue\tcasilla\n\nLa página no tiene contenido estático que previsualizar. Usa Crear campos o Aplanar páginas imprimibles arriba.\n\nCrear campos\nAplanar páginas imprimibles\nCerrar",
+    "buttons": [
+      "Crear campos",
+      "Aplanar páginas imprimibles",
+      "Cerrar"
+    ],
+    "rows": []
+  },
+  "builder": {
+    "title": "Crear y organizar campos de formulario",
+    "proposals": [
+      "Campo de texto\nname\npágina 1 · 240 × 22 pt\nAceptar",
+      "Campo de texto\nemail\npágina 1 · 240 × 22 pt\nAceptar",
+      "Casilla\nagree\npágina 1 · 18 × 18 pt\nAceptar"
+    ],
+    "canvas": true,
+    "buttons": [
+      "Buscar filas de etiquetas y recuadros",
+      "Aceptar todo",
+      "Aceptar",
+      "Aceptar",
+      "Aceptar",
+      "Añadir al plan",
+      "Cancelar",
+      "Crear copia"
+    ]
+  },
+  "fill": {
+    "title": "Rellenar campos del formulario",
+    "text": "Rellenar campos del formulario\n\nfill-demo.pdf: 4 campos, 4 editables, 3 obligatorios. Se escribe una copia nueva.\n\nname\ntexto - obligatorio - rellenado - name\nemail\ntexto - obligatorio - vacío - email\nnotes\ntexto - rellenado - notes\nagree\ncasilla - obligatorio - rellenado - agree\n\n3 de 4 campos editables rellenados; 1 campo obligatorio vacío.\n\nCancelar\nFormato de datos\nXFDF\nFDF\nImportar datos\nExportar datos\nRestablecer valores\nGuardar copia aplanada\nGuardar copia rellenada",
+    "buttons": [
+      "Cancelar",
+      "Importar datos",
+      "Exportar datos",
+      "Restablecer valores",
+      "Guardar copia aplanada",
+      "Guardar copia rellenada"
+    ],
+    "rows": [
+      "name",
+      "email",
+      "notes"
+    ]
+  },
+  "tooWide": {
+    "error": "email: Este campo es obligatorio. notes: Este valor es demasiado ancho para el campo (caben unos 12 caracteres).",
+    "summary": "3 de 4 campos editables rellenados; 1 campo obligatorio vacío."
+  },
+  "errors": []
+}

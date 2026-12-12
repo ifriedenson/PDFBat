@@ -39,9 +39,18 @@ export interface XfaReport {
 	hasData: boolean;
 	/** XFA version from the packet wrapper, or null. */
 	version: string | null;
+	/** True when the template uses a flowing table/flow layout, not fixed positions. */
+	dynamicLayout: boolean;
 }
 
-const EMPTY: XfaReport = { present: false, packets: [], fields: [], hasData: false, version: null };
+const EMPTY: XfaReport = {
+	present: false,
+	packets: [],
+	fields: [],
+	hasData: false,
+	version: null,
+	dynamicLayout: false,
+};
 
 function decodeEntities(text: string): string {
 	return text
@@ -176,6 +185,33 @@ function xfaVersion(xml: string): string | null {
 	return version ? decodeEntities(version[1] ?? "") : null;
 }
 
+/**
+ * Remove the XFA layer while keeping the AcroForm fields. This is only used
+ * after the layout has been classified as static; the page content already
+ * carries the visible form, so an Acrobat or Preview reader must use the
+ * AcroForm widgets instead of trying to lay out the XFA template again.
+ */
+export async function stripXfa(bytes: Uint8Array): Promise<Uint8Array> {
+	const doc = await PDFDocument.load(bytes, {
+		updateMetadata: false,
+		throwOnInvalidObject: false,
+		preserveXFA: true,
+	});
+	const form = doc.getForm();
+	if (!form.hasXFA()) return bytes;
+	const before = form.getFields().length;
+	form.deleteXFA();
+	const output = await doc.save({ updateFieldAppearances: false });
+	const check = await PDFDocument.load(output, { throwOnInvalidObject: false });
+	if (check.getForm().hasXFA()) {
+		throw new PdfOpError("The XFA layer could not be removed, so no file was written.");
+	}
+	if (check.getForm().getFields().length !== before) {
+		throw new PdfOpError("Removing the XFA layer changed the form fields, so no file was written.");
+	}
+	return output;
+}
+
 export async function readXfaForm(bytes: Uint8Array): Promise<XfaReport> {
 	let doc: PDFDocument;
 	try {
@@ -215,6 +251,7 @@ export async function readXfaForm(bytes: Uint8Array): Promise<XfaReport> {
 	}
 	const version = xfaVersion(packets.get("xfa") ?? templateXml ?? "") ??
 		xfaVersion([...packets.values()].join("\n"));
+	const dynamicLayout = /<subform\b[^>]*\blayout="(?:tb|flow)"/i.test(templateXml);
 
 	return {
 		present: true,
@@ -222,5 +259,6 @@ export async function readXfaForm(bytes: Uint8Array): Promise<XfaReport> {
 		fields,
 		hasData: packets.has("datasets") || dataFields.length > 0,
 		version: version || null,
+		dynamicLayout,
 	};
 }

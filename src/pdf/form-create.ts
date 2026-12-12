@@ -14,6 +14,7 @@ import {
 	PDFTextField,
 } from "pdf-lib";
 import { PdfOpError, loadPdf } from "./ops";
+import { openPdfDocument } from "./pdfjs";
 import { assertStandardFontText } from "./text";
 
 /**
@@ -271,6 +272,43 @@ function setTooltip(field: PDFField, tooltip: string): void {
 }
 
 /** Rename one field. The old name must be gone and the new one readable afterwards. */
+/**
+ * Field names in page order: page, then top-to-bottom, then left-to-right.
+ * Widgets without a page annotation are appended in AcroForm order.
+ */
+export async function pageFieldOrder(bytes: Uint8Array): Promise<string[]> {
+	const pdf = await openPdfDocument(bytes);
+	const found: Array<{ name: string; page: number; x: number; y: number }> = [];
+	try {
+		for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
+			const page = await pdf.getPage(pageNumber);
+			for (const annotation of await page.getAnnotations()) {
+				if (!annotation.fieldName) continue;
+				const rect = annotation.rect ?? [0, 0, 0, 0];
+				found.push({
+					name: annotation.fieldName,
+					page: pageNumber,
+					x: Math.min(rect[0] ?? 0, rect[2] ?? 0),
+					y: Math.max(rect[1] ?? 0, rect[3] ?? 0),
+				});
+			}
+		}
+	} finally {
+		await pdf.destroy().catch(() => undefined);
+	}
+	const seen = new Set<string>();
+	const ordered = found
+		.sort((a, b) => a.page - b.page || b.y - a.y || a.x - b.x)
+		.map((entry) => entry.name)
+		.filter((name) => {
+			if (seen.has(name)) return false;
+			seen.add(name);
+			return true;
+		});
+	const all = (await listFields(bytes)).map((field) => field.name);
+	return [...ordered, ...all.filter((name) => !seen.has(name))];
+}
+
 export async function renameField(
 	bytes: Uint8Array,
 	oldName: string,

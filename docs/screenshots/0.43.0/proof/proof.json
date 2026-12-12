@@ -1,0 +1,50 @@
+{
+  "version": "0.43.0",
+  "staticXfa": {
+    "layout": "static",
+    "acroFields": 3,
+    "values": {
+      "employeeName": "Grace Hopper",
+      "department": "United States Navy",
+      "startDate": "1944-01-01"
+    },
+    "xfaAfterSave": false,
+    "pdfjs": {
+      "employeeName": "Grace Hopper",
+      "department": "United States Navy",
+      "startDate": "1944-01-01"
+    },
+    "pdfLib": {
+      "employeeName": "Grace Hopper",
+      "department": "United States Navy",
+      "startDate": "1944-01-01"
+    },
+    "rawV": [
+      "Grace Hopper",
+      "United States Navy",
+      "1944-01-01"
+    ],
+    "sha256": "dca81bf40488467308c9da2522715eb7aeab9656cf58a667049645df444ee395"
+  },
+  "dynamicXfa": {
+    "layout": "dynamic",
+    "sentence": "This is a dynamic XFA form: its page content is not the real layout, so PDFBat cannot fill it without showing the wrong fields.",
+    "refused": true
+  },
+  "createdFields": {
+    "count": 2,
+    "values": {
+      "name": "Ada Lovelace",
+      "email": "ada@example.test"
+    },
+    "pdfjs": {
+      "name": "Ada Lovelace",
+      "email": "ada@example.test"
+    },
+    "order": [
+      "name",
+      "email"
+    ]
+  },
+  "crop": "filled-fields-crop.png"
+}\n

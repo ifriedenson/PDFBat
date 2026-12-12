@@ -72,6 +72,6 @@ describe("stated renderer limits", () => {
 		expect(READER_LIMIT_TEXT).toContain("CMaps");
 		expect(READER_LIMIT_TEXT).toContain("Font data pack");
 		expect(READER_LIMIT_TEXT).toContain("XFA");
-		expect(READER_LIMIT_TEXT).toContain("cannot fill");
+		expect(READER_LIMIT_TEXT).toContain("refused by name");
 	});
 });

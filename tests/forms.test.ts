@@ -206,6 +206,13 @@ describe("validateFieldValue", () => {
 		expect(validateFieldValue(fields["applicant.id"]!, "")).toMatch(/required/i);
 		expect(validateFieldValue(fields["applicant.name"]!, "  ")).toBeNull();
 	});
+
+	it("reports a value that is too wide for its field instead of clipping it", async () => {
+		const fields = byName(await readFormFields(await buildRichForm()));
+		const name = fields["applicant.name"]!;
+		expect(validateFieldValue(name, "x".repeat(80))).toMatch(/too wide/i);
+		expect(validateFieldValue(name, "Ada Lovelace")).toBeNull();
+	});
 });
 
 describe("fillForm", () => {

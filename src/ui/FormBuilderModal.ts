@@ -1,6 +1,8 @@
 import { App, Modal } from "obsidian";
 import { assertStandardFontText } from "../pdf/text";
 import { FieldEntry, formPlanChanged, NewField, NewFieldKind } from "../pdf/form-create";
+import { proposeFields } from "../pdf/form-proposals";
+import { openPdfDocument, PdfDocumentProxy } from "../pdf/pdfjs";
 import {
 	createLabeledCheckbox,
 	createLabeledInput,
@@ -22,6 +24,7 @@ export interface FormBuilderModalOptions {
 	fileName: string;
 	pageCount: number;
 	fields: FieldEntry[];
+	bytes: Uint8Array;
 	onSubmit: (plan: FormPlan) => void;
 }
 
@@ -71,6 +74,16 @@ export class FormBuilderModal extends Modal {
 	private addRequired!: HTMLInputElement;
 	private addMultiline!: HTMLInputElement;
 	private optionsField!: HTMLElement;
+	private previewEl!: HTMLElement;
+	private proposalEl!: HTMLElement;
+	private previewPage = 1;
+	private pdf: PdfDocumentProxy | null = null;
+	private previewViewport: { convertToPdfPoint?: (x: number, y: number) => number[] } | null = null;
+	private previewScale = 1;
+	private previewPageHeight = 0;
+	private proposals: NewField[] = [];
+	private dragStart: { x: number; y: number } | null = null;
+	private dragBox: HTMLElement | null = null;
 
 	constructor(app: App, options: FormBuilderModalOptions) {
 		super(app);
@@ -92,6 +105,36 @@ export class FormBuilderModal extends Modal {
 			text: `${this.options.fileName}: add text fields, checkboxes, radio groups, dropdowns, list boxes and buttons, rename existing fields, and set their order. Coordinates are in points from the bottom-left of the page. A new copy is written next to the original.`,
 			cls: "pdfbat-description",
 		});
+
+		this.contentEl.createEl("h3", { text: "Place fields on the page" });
+		this.contentEl.createEl("p", {
+			text: "Drag a box on the page to set its position and size, then name it below. Or scan the page for label rows and empty boxes and accept the proposals you want. Nothing is created until you choose Create copy.",
+			cls: "pdfbat-field-hint",
+		});
+		const previewTools = this.contentEl.createDiv({ cls: "pdfbat-form-preview-tools" });
+		const pageSelect = createLabeledSelect(previewTools, {
+			label: "Preview page",
+			choices: Array.from({ length: this.options.pageCount }, (_, index) => ({
+				value: String(index + 1),
+				label: `Page ${index + 1}`,
+			})),
+			value: "1",
+		});
+		pageSelect.onchange = () => {
+			this.previewPage = Number(pageSelect.value) || 1;
+			this.proposals = [];
+			this.renderProposals();
+			void this.renderPreview();
+		};
+		const scan = previewTools.createEl("button", {
+			text: "Find label rows and boxes",
+			cls: "pdfbat-button",
+		});
+		scan.type = "button";
+		scan.onclick = () => void this.scanPage(scan);
+		this.previewEl = this.contentEl.createDiv({ cls: "pdfbat-form-preview" });
+		this.previewEl.createEl("p", { text: "Rendering page…", cls: "pdfbat-muted" });
+		this.proposalEl = this.contentEl.createDiv({ cls: "pdfbat-form-proposals" });
 
 		this.contentEl.createEl("h3", { text: "Existing fields" });
 		this.rowsEl = this.contentEl.createDiv({ cls: "pdfbat-form-body" });
@@ -193,10 +236,197 @@ export class FormBuilderModal extends Modal {
 		apply.onclick = () => this.submit();
 
 		this.updateKindFields();
+		this.renderProposals();
+		void this.renderPreview();
 	}
 
 	override onClose(): void {
 		this.contentEl.empty();
+		if (this.pdf) {
+			void this.pdf.destroy().catch(() => undefined);
+			this.pdf = null;
+		}
+	}
+
+	private async renderPreview(): Promise<void> {
+		if (!this.previewEl) return;
+		try {
+			if (!this.pdf) this.pdf = await openPdfDocument(this.options.bytes);
+			const page = await this.pdf.getPage(this.previewPage);
+			const base = page.getViewport({ scale: 1 });
+			const scale = Math.min(1.2, 640 / Math.max(1, base.width));
+			const viewport = page.getViewport({ scale });
+			this.previewViewport = viewport;
+			this.previewScale = scale;
+			this.previewPageHeight = base.height;
+			this.previewEl.empty();
+			const holder = this.previewEl.createDiv({ cls: "pdfbat-form-preview-holder" });
+			const canvas = holder.createEl("canvas");
+			canvas.width = Math.max(1, Math.ceil(viewport.width));
+			canvas.height = Math.max(1, Math.ceil(viewport.height));
+			canvas.className = "pdfbat-form-preview-canvas";
+			const context = canvas.getContext("2d");
+			if (!context) throw new Error("This device could not create a drawing surface.");
+			context.fillStyle = "#ffffff";
+			context.fillRect(0, 0, canvas.width, canvas.height);
+			await page.render({ canvasContext: context, viewport }).promise;
+			this.attachDrawing(canvas, holder);
+			this.previewEl.createEl("p", {
+				text: "Drag on the page to set a field box. The form below shows the coordinates and asks for a name.",
+				cls: "pdfbat-field-hint",
+			});
+		} catch (error) {
+			this.previewEl.empty();
+			this.previewEl.createEl("p", {
+				text: error instanceof Error ? error.message : String(error),
+				cls: "pdfbat-error",
+			});
+		}
+	}
+
+	private attachDrawing(canvas: HTMLCanvasElement, holder: HTMLElement): void {
+		let last: { x: number; y: number } | null = null;
+		const local = (event: PointerEvent): { x: number; y: number } => {
+			const rect = canvas.getBoundingClientRect();
+			return {
+				x: ((event.clientX - rect.left) / Math.max(1, rect.width)) * canvas.width,
+				y: ((event.clientY - rect.top) / Math.max(1, rect.height)) * canvas.height,
+			};
+		};
+		canvas.addEventListener("pointerdown", (event) => {
+			event.preventDefault();
+			canvas.setPointerCapture(event.pointerId);
+			this.dragStart = local(event);
+			last = this.dragStart;
+			this.dragBox?.remove();
+			this.dragBox = holder.createDiv({ cls: "pdfbat-form-drag-box" });
+		});
+		canvas.addEventListener("pointermove", (event) => {
+			if (!this.dragStart || !this.dragBox) return;
+			last = local(event);
+			const x = Math.min(this.dragStart.x, last.x);
+			const y = Math.min(this.dragStart.y, last.y);
+			this.dragBox.style.left = `${x}px`;
+			this.dragBox.style.top = `${y}px`;
+			this.dragBox.style.width = `${Math.abs(last.x - this.dragStart.x)}px`;
+			this.dragBox.style.height = `${Math.abs(last.y - this.dragStart.y)}px`;
+		});
+		canvas.addEventListener("pointerup", (event) => {
+			if (!this.dragStart) return;
+			last = local(event);
+			const start = this.dragStart;
+			this.dragStart = null;
+			this.dragBox?.remove();
+			this.dragBox = null;
+			this.setDraftFromBox(start, last);
+		});
+	}
+
+	private setDraftFromBox(start: { x: number; y: number }, end: { x: number; y: number }): void {
+		const left = Math.min(start.x, end.x);
+		const top = Math.min(start.y, end.y);
+		const width = Math.abs(end.x - start.x);
+		const height = Math.abs(end.y - start.y);
+		const x = width < 4 ? start.x : left;
+		const y = height < 4 ? start.y : top;
+		const w = width < 4 ? 140 : width;
+		const h = height < 4 ? 22 : height;
+		const viewport = this.previewViewport;
+		const toPdf = (px: number, py: number): [number, number] => {
+			if (viewport?.convertToPdfPoint) {
+				const point = viewport.convertToPdfPoint(px, py);
+				return [point[0] ?? 0, point[1] ?? 0];
+			}
+			return [px / this.previewScale, this.previewPageHeight - py / this.previewScale];
+		};
+		const corners = [toPdf(x, y), toPdf(x + w, y), toPdf(x, y + h), toPdf(x + w, y + h)];
+		const xs = corners.map(([value]) => value);
+		const ys = corners.map(([, value]) => value);
+		const pdfX = Math.min(...xs);
+		const pdfY = Math.min(...ys);
+		this.addPage.value = String(this.previewPage);
+		this.addX.value = String(Math.round(pdfX * 10) / 10);
+		this.addY.value = String(Math.round(pdfY * 10) / 10);
+		this.addWidth.value = String(Math.round((Math.max(...xs) - pdfX) * 10) / 10);
+		this.addHeight.value = String(Math.round((Math.max(...ys) - pdfY) * 10) / 10);
+		this.addName.value = "";
+		this.addName.placeholder = `field_${this.pending.length + 1}`;
+		this.addName.focus();
+		this.addName.scrollIntoView({ block: "center" });
+	}
+
+	private async scanPage(button: HTMLButtonElement): Promise<void> {
+		button.disabled = true;
+		const previous = button.textContent;
+		button.setText("Scanning…");
+		try {
+			this.proposals = await proposeFields(this.options.bytes, this.previewPage);
+			this.renderProposals();
+		} catch (error) {
+			this.proposals = [];
+			this.proposalEl.empty();
+			this.proposalEl.createEl("p", {
+				text: error instanceof Error ? error.message : String(error),
+				cls: "pdfbat-error",
+			});
+		} finally {
+			button.disabled = false;
+			button.setText(previous ?? "Find label rows and boxes");
+		}
+	}
+
+	private renderProposals(): void {
+		if (!this.proposalEl) return;
+		this.proposalEl.empty();
+		if (this.proposals.length === 0) {
+			this.proposalEl.createEl("p", {
+				text: "No label rows or empty boxes found on this page. Draw a field box instead.",
+				cls: "pdfbat-muted",
+			});
+			return;
+		}
+		const heading = this.proposalEl.createDiv({ cls: "pdfbat-form-proposal-heading" });
+		heading.createEl("strong", { text: `${this.proposals.length} proposed field${this.proposals.length === 1 ? "" : "s"}` });
+		const all = heading.createEl("button", { text: "Accept all", cls: "pdfbat-button" });
+		all.type = "button";
+		all.onclick = () => this.acceptAllProposals();
+		this.proposals.forEach((field, index) => {
+			const row = this.proposalEl.createDiv({ cls: "pdfbat-form-proposal" });
+			row.createSpan({ text: kindLabel(field.kind), cls: "pdfbat-file-detail" });
+			row.createSpan({ text: field.name, cls: "pdfbat-file-name" });
+			row.createSpan({
+				text: `page ${field.page} · ${Math.round(field.width)} × ${Math.round(field.height)} pt`,
+				cls: "pdfbat-file-detail",
+			});
+			const accept = row.createEl("button", { text: "Accept", cls: "pdfbat-button" });
+			accept.type = "button";
+			accept.onclick = () => this.acceptProposal(index);
+		});
+	}
+
+	private acceptProposal(index: number): void {
+		const field = this.proposals[index];
+		if (!field) return;
+		if (this.pending.some((item) => item.name === field.name)) {
+			this.errorEl.setText(`A field named "${field.name}" is already in the plan.`);
+			return;
+		}
+		this.proposals.splice(index, 1);
+		this.pending.push(field);
+		this.renderPending();
+		this.renderProposals();
+	}
+
+	private acceptAllProposals(): void {
+		const names = new Set(this.pending.map((field) => field.name));
+		for (const field of this.proposals) {
+			if (names.has(field.name)) continue;
+			names.add(field.name);
+			this.pending.push(field);
+		}
+		this.proposals = [];
+		this.renderPending();
+		this.renderProposals();
 	}
 
 	private updateKindFields(): void {
@@ -309,7 +539,7 @@ export class FormBuilderModal extends Modal {
 			return;
 		}
 		const options = this.parseOptions();
-		if ((this.kind === "radio" || this.kind === "dropdown") && options.length < 2) {
+		if ((this.kind === "radio" || this.kind === "dropdown" || this.kind === "list") && options.length < 2) {
 			this.errorEl.setText("A radio group or dropdown needs at least two options.");
 			return;
 		}
@@ -322,7 +552,7 @@ export class FormBuilderModal extends Modal {
 			width,
 			height,
 			value: this.addValue.value.trim() || undefined,
-			options: this.kind === "radio" || this.kind === "dropdown" ? options : undefined,
+			options: this.kind === "radio" || this.kind === "dropdown" || this.kind === "list" ? options : undefined,
 			tooltip: this.addTooltip.value.trim() || undefined,
 			required: this.addRequired.checked,
 			multiline: this.kind === "text" ? this.addMultiline.checked : undefined,

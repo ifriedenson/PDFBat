@@ -228,9 +228,9 @@ export const READER_LIMIT_ITEMS: ReadonlyArray<ReaderLimitItem> = [
 	},
 	{
 		status: "unsupported",
-		title: "XFA forms",
+		title: "Dynamic XFA forms",
 		detail:
-			"Read XFA form data shows the field names, values and flattened page content, but PDFBat cannot fill, change or save XFA forms and does not run Adobe's XFA layout engine.",
+			"A static XFA form is filled through its AcroForm fields and saved without the XFA layer. A dynamic XFA form is refused by name with one sentence and offers create-fields or flatten-to-print. PDFBat does not run Adobe's XFA layout engine and never draws a guessed layout.",
 	},
 	{
 		status: "unsupported",

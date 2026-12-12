@@ -203,20 +203,20 @@ reader is pdf.js. It never runs PDF JavaScript and never asks an AI service abou
 
 | Action | Status | Evidence | Plan and reason |
 |---|---|---|---|
-| Fill form fields | Yes | `pdfbat-form-fill`, `src/pdf/forms.ts` | Shipped. Text, checkbox, radio, dropdown, list box, button and signature state. |
+| Fill form fields | Yes | `pdfbat-form-fill`, `src/pdf/forms.ts` | Shipped. Text, checkbox, radio, dropdown, list box, button and signature state. 0.43.0 shows filled/empty and required status, follows page order for the tab key, and reports a value that will not fit instead of clipping it. |
 | Save filled form | Yes | Form fill writes a new PDF | Shipped. Save a copy, or use Save edits in place when enabled. |
 | Flatten form fields | Yes | `pdfbat-form-flatten` | Shipped. Answers become page content and fields are removed. |
 | Reset form | Yes | `pdfbat-form-reset`, `src/pdf/form-reset.ts` | **Shipped in 0.29.0.** Restores `/DV` for text, checkbox, radio, dropdown and list box. |
 | Import form data | Yes | `pdfbat-import-fdf`, `pdfbat-import-xfdf` | **Shipped in 0.29.0.** FDF and XFDF form values; XFDF can also carry annotations. |
 | Export form data | Yes | `pdfbat-export-fdf`, `pdfbat-export-xfdf` | **Shipped in 0.29.0.** FDF and XFDF form values. |
-| Create form fields | Yes | `pdfbat-form-builder` | Shipped. Text, checkbox, radio, dropdown, list box, button and signature. |
-| Auto-recognize form fields | No | - | Later. Needs a field-detection heuristic over page geometry and labels; it would guess, so it must be reviewed. |
+| Create form fields | Yes | `pdfbat-form-builder` | Shipped. Text, checkbox, radio, dropdown, list box, button and signature. 0.43.0 adds a page preview with drag-to-place boxes. |
+| Auto-recognize form fields | Partial | `src/pdf/form-proposals.ts` | **Shipped in 0.43.0 as proposals.** Scans visible label rows and empty drawn boxes, then shows every proposed field before creation; the user accepts one or all. It does not create anything silently. |
 | Validate fields | Partial | Number and date validation in form fill | Shipped for `AFNumber_Format` and `AFDate_Format(Ex)`. No calculation or custom validation script. |
 | Field calculations | Partial | `src/pdf/form-calc.ts` | **Shipped in 0.29.0.** AFSimple_Calculate SUM/AVG/PRD/MIN/MAX and safe simplified notation, on load and on change. Other scripts are skipped, never executed. |
-| XFA form fill / save | No | `pdfbat-xfa` read-only | Cannot: needs Adobe's XFA layout engine. Reading keeps the XFA packets and never strips them. |
+| XFA form fill / save | Partial | `pdfbat-xfa`, `src/pdf/xfa-layout.ts` | **Static XFA fills in 0.43.0.** Static page content is filled through its AcroForm fields, then the XFA layer is removed so any viewer shows the values. Dynamic XFA is refused by name with one sentence and offers create-fields or flatten-to-print. PDFBat still does not run Adobe's XFA layout engine. |
 | Request signatures | No | - | Cannot: network signing service. |
 | Barcode fields | No | - | Later. Needs a barcode encoder and field appearance support. |
-| Form accessibility / tab order | No | - | Later. Needs a form structure editor; basic tab order follows field order only. |
+| Form accessibility / tab order | Partial | `pageFieldOrder` in `src/pdf/form-create.ts` | **Shipped in 0.43.0.** New fields are sorted by page, then top-to-bottom and left-to-right, and `/Tabs /S` is set. A full form structure editor is still later. |
 
 ## Tools and All tools
 
