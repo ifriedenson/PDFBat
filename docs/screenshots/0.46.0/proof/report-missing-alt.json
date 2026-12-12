@@ -1,0 +1,113 @@
+{
+  "tagged": true,
+  "language": "en-US",
+  "title": "Well-tagged fixture",
+  "xmpTitle": "",
+  "displayTitle": true,
+  "figureCount": 1,
+  "checks": [
+    {
+      "id": "tagged",
+      "pass": true,
+      "detail": "A structure tree exists.",
+      "failures": []
+    },
+    {
+      "id": "language",
+      "pass": true,
+      "detail": "Language: en-US",
+      "failures": []
+    },
+    {
+      "id": "title",
+      "pass": true,
+      "detail": "Title: Well-tagged fixture",
+      "failures": []
+    },
+    {
+      "id": "display",
+      "pass": true,
+      "detail": "The viewer shows the document title.",
+      "failures": []
+    },
+    {
+      "id": "figures",
+      "pass": false,
+      "detail": "1 figure checked.",
+      "failures": [
+        {
+          "page": 1,
+          "message": "Figure on page 1 has no alt text.",
+          "structId": "13 0 R"
+        }
+      ]
+    },
+    {
+      "id": "headings",
+      "pass": true,
+      "detail": "1 heading checked.",
+      "failures": []
+    },
+    {
+      "id": "tables",
+      "pass": true,
+      "detail": "1 table checked.",
+      "failures": []
+    },
+    {
+      "id": "untagged",
+      "pass": true,
+      "detail": "1 page checked.",
+      "failures": []
+    },
+    {
+      "id": "links",
+      "pass": true,
+      "detail": "Link annotations checked.",
+      "failures": []
+    }
+  ],
+  "readingOrder": [
+    {
+      "page": 1,
+      "outOfOrder": 0,
+      "items": [
+        {
+          "mcid": 0,
+          "text": "Accessible title",
+          "tagIndex": 0,
+          "visualIndex": 0,
+          "outOfOrder": false
+        },
+        {
+          "mcid": 1,
+          "text": "Body text in reading order.",
+          "tagIndex": 1,
+          "visualIndex": 1,
+          "outOfOrder": false
+        },
+        {
+          "mcid": 2,
+          "text": "",
+          "tagIndex": 2,
+          "visualIndex": -1,
+          "outOfOrder": false
+        },
+        {
+          "mcid": 3,
+          "text": "Name",
+          "tagIndex": 3,
+          "visualIndex": 2,
+          "outOfOrder": false
+        },
+        {
+          "mcid": 4,
+          "text": "Value",
+          "tagIndex": 4,
+          "visualIndex": 3,
+          "outOfOrder": false
+        }
+      ]
+    }
+  ]
+}

@@ -27,6 +27,11 @@ export const RIBBON_GROUPS: RibbonGroup[] = [
 		title: "Read",
 		items: [
 			{ commandId: "pdfbat-find", label: "Find in PDF", target: "find" },
+			{
+				commandId: "pdfbat-accessibility",
+				label: "Check accessibility and document structure",
+				target: "accessibility",
+			},
 			{ commandId: "pdfbat-annotate", label: "Highlight or annotate text", target: "annotate" },
 			{ commandId: "pdfbat-measure", label: "Measure distance, perimeter or area", target: "measure" },
 			{

@@ -569,6 +569,7 @@ file menu.
 - **Redact text**
 - **Redact an area or picture**
 - **Edit page objects**
+- **Check accessibility and document structure**
 - **Undo the last PDFBat edit**
 - **Redo the last PDFBat edit**
 - **Protect with a password**

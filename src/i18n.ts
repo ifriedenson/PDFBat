@@ -979,6 +979,58 @@ const PATTERNS: Array<[RegExp, (match: RegExpMatchArray) => string]> = [
 		/^The glyph for "(.+)" is missing from font (.+)\. Nothing was written\.$/,
 		(m) => `Falta el glifo de «${m[1]}» en la fuente ${m[2]}. No se escribió nada.`,
 	],
+	[
+		/^Figure on page (\d+) has no alt text\.$/,
+		(m) => `La figura de la página ${m[1]} no tiene texto alternativo.`,
+	],
+	[
+		/^Heading (H[1-6]) on page (\d+) skips from H(\d+)\.$/,
+		(m) => `El encabezado ${m[1]} de la página ${m[2]} salta desde H${m[3]}.`,
+	],
+	[
+		/^Table on page (\d+) has no header cell \(TH\)\.$/,
+		(m) => `La tabla de la página ${m[1]} no tiene celda de encabezado (TH).`,
+	],
+	[
+		/^Page (\d+) has no marked content\.$/,
+		(m) => `La página ${m[1]} no tiene contenido marcado.`,
+	],
+	[
+		/^Page (\d+) has no parent-tree entry for its marked content\.$/,
+		(m) => `La página ${m[1]} no tiene entrada en el árbol padre para su contenido marcado.`,
+	],
+	[
+		/^Page (\d+) marked content (\d+) has no structure element\.$/,
+		(m) => `El contenido marcado ${m[2]} de la página ${m[1]} no tiene elemento de estructura.`,
+	],
+	[
+		/^Link on page (\d+) has no text\.$/,
+		(m) => `El enlace de la página ${m[1]} no tiene texto.`,
+	],
+	[
+		/^Language: (.+)$/,
+		(m) => `Idioma: ${m[1]}`,
+	],
+	[
+		/^Title: (.+)$/,
+		(m) => `Título: ${m[1]}`,
+	],
+	[
+		/^(\d+) figures? checked\.$/,
+		(m) => `${m[1]} figura${m[1] === "1" ? "" : "s"} comprobada${m[1] === "1" ? "" : "s"}.`,
+	],
+	[
+		/^(\d+) headings? checked\.$/,
+		(m) => `${m[1]} encabezado${m[1] === "1" ? "" : "s"} comprobado${m[1] === "1" ? "" : "s"}.`,
+	],
+	[
+		/^(\d+) tables? checked\.$/,
+		(m) => `${m[1]} tabla${m[1] === "1" ? "" : "s"} comprobada${m[1] === "1" ? "" : "s"}.`,
+	],
+	[
+		/^(\d+) pages? checked\.$/,
+		(m) => `${m[1]} página${m[1] === "1" ? "" : "s"} comprobada${m[1] === "1" ? "" : "s"}.`,
+	],
 ];
 
 function patterned(text: string): string | null {

@@ -1,0 +1,318 @@
+{
+  "tag": "1280x800-es-light",
+  "viewport": {
+    "width": 1280,
+    "height": 800,
+    "lang": "es",
+    "theme": "light"
+  },
+  "panels": [
+    {
+      "name": "01-report-well-tagged",
+      "title": "Accesibilidad y estructura del documento",
+      "modal": {
+        "x": 260,
+        "y": 60,
+        "w": 760,
+        "h": 680,
+        "sw": 758,
+        "cw": 758,
+        "sh": 678,
+        "ch": 678
+      },
+      "content": {
+        "x": 277,
+        "y": 109.796875,
+        "w": 726,
+        "h": 613.203125,
+        "sw": 726,
+        "cw": 726,
+        "sh": 613,
+        "ch": 613
+      },
+      "controls": 6,
+      "small": [],
+      "cut": [],
+      "doc": {
+        "sw": 1280,
+        "cw": 1280,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Accesibilidad y estructura del documento\n\naccessibility-well-tagged-046.pdf: Lee el árbol de etiquetas, el orden de lectura y el informe de accesibilidad. Las correcciones se escriben como una actualización incremental en una copia nueva.\n\nInforme\nÁrbol de etiquetas\nOrden de lectura\nCorrecciones\n\n9/9 comprobaciones correctas\n\nCORRECTO\nEl documento tiene etiquetas\n\nExiste un árbol de estructura.\n\nCORRECTO\nEl idioma del documento está establecido\n\nIdioma: en-US\n\nCORRECTO\nEl título del documento es"
+    },
+    {
+      "name": "02-tag-tree",
+      "title": "Accesibilidad y estructura del documento",
+      "modal": {
+        "x": 260,
+        "y": 73.796875,
+        "w": 760,
+        "h": 652.390625,
+        "sw": 758,
+        "cw": 758,
+        "sh": 650,
+        "ch": 650
+      },
+      "content": {
+        "x": 277,
+        "y": 123.59375,
+        "w": 726,
+        "h": 585.59375,
+        "sw": 726,
+        "cw": 726,
+        "sh": 586,
+        "ch": 586
+      },
+      "controls": 6,
+      "small": [],
+      "cut": [],
+      "doc": {
+        "sw": 1280,
+        "cw": 1280,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Accesibilidad y estructura del documento\n\naccessibility-well-tagged-046.pdf: Lee el árbol de etiquetas, el orden de lectura y el informe de accesibilidad. Las correcciones se escriben como una actualización incremental en una copia nueva.\n\nInforme\nÁrbol de etiquetas\nOrden de lectura\nCorrecciones\nDocumento\nPágina 1\nH1\nPágina 1\nMCID\nPágina 1\nAccessible title\nP\nPágina 1\nMCID\nPágina 1\nBody text in reading order.\nFigure\nPágina 1\nAlternativo: A blue square\nMCID\nPágina 1\nTable\nPágina 1\nTR\nPágina 1\nTH\nP"
+    },
+    {
+      "name": "03-fixes",
+      "title": "Accesibilidad y estructura del documento",
+      "modal": {
+        "x": 260,
+        "y": 60,
+        "w": 760,
+        "h": 680,
+        "sw": 758,
+        "cw": 758,
+        "sh": 678,
+        "ch": 678
+      },
+      "content": {
+        "x": 277,
+        "y": 109.796875,
+        "w": 726,
+        "h": 613.203125,
+        "sw": 726,
+        "cw": 726,
+        "sh": 613,
+        "ch": 613
+      },
+      "controls": 13,
+      "small": [],
+      "cut": [],
+      "doc": {
+        "sw": 1280,
+        "cw": 1280,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Accesibilidad y estructura del documento\n\naccessibility-well-tagged-046.pdf: Lee el árbol de etiquetas, el orden de lectura y el informe de accesibilidad. Las correcciones se escriben como una actualización incremental en una copia nueva.\n\nInforme\nÁrbol de etiquetas\nOrden de lectura\nCorrecciones\n\nEstas correcciones añaden una actualización incremental. El archivo original nunca cambia. Guarda una copia nueva al terminar.\n\nTítulo del documento\nEstablecer título\nIdioma del documento\nEstablecer idi"
+    },
+    {
+      "name": "04-report-again",
+      "title": "Accesibilidad y estructura del documento",
+      "modal": {
+        "x": 260,
+        "y": 60,
+        "w": 760,
+        "h": 680,
+        "sw": 758,
+        "cw": 758,
+        "sh": 678,
+        "ch": 678
+      },
+      "content": {
+        "x": 277,
+        "y": 109.796875,
+        "w": 726,
+        "h": 613.203125,
+        "sw": 726,
+        "cw": 726,
+        "sh": 613,
+        "ch": 613
+      },
+      "controls": 6,
+      "small": [],
+      "cut": [],
+      "doc": {
+        "sw": 1280,
+        "cw": 1280,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Accesibilidad y estructura del documento\n\naccessibility-well-tagged-046.pdf: Lee el árbol de etiquetas, el orden de lectura y el informe de accesibilidad. Las correcciones se escriben como una actualización incremental en una copia nueva.\n\nInforme\nÁrbol de etiquetas\nOrden de lectura\nCorrecciones\n\n9/9 comprobaciones correctas\n\nCORRECTO\nEl documento tiene etiquetas\n\nExiste un árbol de estructura.\n\nCORRECTO\nEl idioma del documento está establecido\n\nIdioma: en-US\n\nCORRECTO\nEl título del documento es"
+    },
+    {
+      "name": "05-reading-order",
+      "title": "Accesibilidad y estructura del documento",
+      "modal": {
+        "x": 260,
+        "y": 164.015625,
+        "w": 760,
+        "h": 471.96875,
+        "sw": 758,
+        "cw": 758,
+        "sh": 470,
+        "ch": 470
+      },
+      "content": {
+        "x": 277,
+        "y": 213.8125,
+        "w": 726,
+        "h": 405.171875,
+        "sw": 726,
+        "cw": 726,
+        "sh": 405,
+        "ch": 405
+      },
+      "controls": 6,
+      "small": [],
+      "cut": [],
+      "doc": {
+        "sw": 1280,
+        "cw": 1280,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Accesibilidad y estructura del documento\n\naccessibility-order-046.pdf: Lee el árbol de etiquetas, el orden de lectura y el informe de accesibilidad. Las correcciones se escriben como una actualización incremental en una copia nueva.\n\nInforme\nÁrbol de etiquetas\nOrden de lectura\nCorrecciones\nPágina 1\n3 elementos fuera de orden\n1\nAccessible title\nEl orden de etiquetas difiere de la posición en la página en más de una línea.\n2\nBody text in reading order.\n3\n(sin texto)\n4\nNombre\nEl orden de etiquetas "
+    },
+    {
+      "name": "06-report-missing-alt",
+      "title": "Accesibilidad y estructura del documento",
+      "modal": {
+        "x": 260,
+        "y": 60,
+        "w": 760,
+        "h": 680,
+        "sw": 758,
+        "cw": 758,
+        "sh": 678,
+        "ch": 678
+      },
+      "content": {
+        "x": 277,
+        "y": 109.796875,
+        "w": 726,
+        "h": 613.203125,
+        "sw": 726,
+        "cw": 726,
+        "sh": 613,
+        "ch": 613
+      },
+      "controls": 7,
+      "small": [],
+      "cut": [],
+      "doc": {
+        "sw": 1280,
+        "cw": 1280,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Accesibilidad y estructura del documento\n\naccessibility-missing-alt-046.pdf: Lee el árbol de etiquetas, el orden de lectura y el informe de accesibilidad. Las correcciones se escriben como una actualización incremental en una copia nueva.\n\nInforme\nÁrbol de etiquetas\nOrden de lectura\nCorrecciones\n\n8/9 comprobaciones correctas\n\nCORRECTO\nEl documento tiene etiquetas\n\nExiste un árbol de estructura.\n\nCORRECTO\nEl idioma del documento está establecido\n\nIdioma: en-US\n\nCORRECTO\nEl título del documento es"
+    },
+    {
+      "name": "07-fixes-missing-alt",
+      "title": "Accesibilidad y estructura del documento",
+      "modal": {
+        "x": 260,
+        "y": 60,
+        "w": 760,
+        "h": 680,
+        "sw": 758,
+        "cw": 758,
+        "sh": 678,
+        "ch": 678
+      },
+      "content": {
+        "x": 277,
+        "y": 109.796875,
+        "w": 726,
+        "h": 613.203125,
+        "sw": 726,
+        "cw": 726,
+        "sh": 613,
+        "ch": 613
+      },
+      "controls": 13,
+      "small": [],
+      "cut": [],
+      "doc": {
+        "sw": 1280,
+        "cw": 1280,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Accesibilidad y estructura del documento\n\naccessibility-missing-alt-046.pdf: Lee el árbol de etiquetas, el orden de lectura y el informe de accesibilidad. Las correcciones se escriben como una actualización incremental en una copia nueva.\n\nInforme\nÁrbol de etiquetas\nOrden de lectura\nCorrecciones\n\nEstas correcciones añaden una actualización incremental. El archivo original nunca cambia. Guarda una copia nueva al terminar.\n\nTítulo del documento\nEstablecer título\nIdioma del documento\nEstablecer idi"
+    },
+    {
+      "name": "08-report-untagged",
+      "title": "Accesibilidad y estructura del documento",
+      "modal": {
+        "x": 260,
+        "y": 60,
+        "w": 760,
+        "h": 680,
+        "sw": 758,
+        "cw": 758,
+        "sh": 678,
+        "ch": 678
+      },
+      "content": {
+        "x": 277,
+        "y": 109.796875,
+        "w": 726,
+        "h": 613.203125,
+        "sw": 726,
+        "cw": 726,
+        "sh": 613,
+        "ch": 613
+      },
+      "controls": 7,
+      "small": [],
+      "cut": [],
+      "doc": {
+        "sw": 1280,
+        "cw": 1280,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Accesibilidad y estructura del documento\n\naccessibility-untagged-046.pdf: Lee el árbol de etiquetas, el orden de lectura y el informe de accesibilidad. Las correcciones se escriben como una actualización incremental en una copia nueva.\n\nInforme\nÁrbol de etiquetas\nOrden de lectura\nCorrecciones\n\n4/9 comprobaciones correctas\n\nEste PDF no tiene árbol de etiquetas. PDFBat puede informarlo, pero no puede crear un árbol de estructura. Hace falta un editor de estructura completo.\n\nFALLO\nEl documento tie"
+    },
+    {
+      "name": "09-no-tag-tree",
+      "title": "Accesibilidad y estructura del documento",
+      "modal": {
+        "x": 260,
+        "y": 226.609375,
+        "w": 760,
+        "h": 346.78125,
+        "sw": 758,
+        "cw": 758,
+        "sh": 345,
+        "ch": 345
+      },
+      "content": {
+        "x": 277,
+        "y": 276.40625,
+        "w": 726,
+        "h": 279.984375,
+        "sw": 726,
+        "cw": 726,
+        "sh": 280,
+        "ch": 280
+      },
+      "controls": 6,
+      "small": [],
+      "cut": [],
+      "doc": {
+        "sw": 1280,
+        "cw": 1280,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Accesibilidad y estructura del documento\n\naccessibility-untagged-046.pdf: Lee el árbol de etiquetas, el orden de lectura y el informe de accesibilidad. Las correcciones se escriben como una actualización incremental en una copia nueva.\n\nInforme\nÁrbol de etiquetas\nOrden de lectura\nCorrecciones\n\nSin árbol de etiquetas. Este archivo no tiene /StructTreeRoot, así que no hay roles, orden de lectura ni texto alternativo que mostrar.\n\nCerrar\nGuardar nueva copia"
+    }
+  ],
+  "errors": []
+}

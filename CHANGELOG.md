@@ -3,6 +3,31 @@
 All notable changes to PDFBat. Every entry is a released version; the detailed
 capability contract lives in [docs/plan.md](docs/plan.md).
 
+## 0.46.0
+
+Accessibility and document structure.
+
+- **Tag tree.** Reads `/StructTreeRoot`, `/K`, `/StructElem`, `/S`, `/Alt`,
+  `/Lang`, `/T`, `/Pg` and the parent tree, including indirect `/K`, child arrays,
+  MCIDs and OBJR entries. The clickable tree shows role, page, text and alt text.
+  An untagged file says so instead of showing an empty tree.
+- **Reading order.** Lists text in tag order per page and marks items whose visual
+  rank differs by more than one line.
+- **Report.** Pass/fail for tagged document, language, title, display title,
+  figure alt text, heading order, table header cells, untagged content and link
+  text. Each failure names its page and can jump there.
+- **Safe fixes.** Figure alt text, document title (`/Info` and XMP), document
+  language and display title, each as an incremental update on a new copy. The
+  source stays untouched.
+- **Named refusals.** Creating a tag tree, inventing tags, changing a role, moving
+  content between elements, assigning table header cells and PDF/UA or WCAG
+  conformance claims need a full structure editor. PDFBat refuses each by name.
+- **Proof.** Fixture PDFs, reports, a fixed file and byte/read-back proof are in
+  `docs/screenshots/0.46.0/proof`; 72 screenshots cover 1280×800 and 390×844,
+  light/dark, English/Spanish.
+- **Kept behaviour.** Pure JavaScript, desktop and mobile, no AI, no mcq-tracker
+  tie-in, complete Spanish with no English fallback.
+
 ## 0.45.0
 
 The page-object editor is closed.

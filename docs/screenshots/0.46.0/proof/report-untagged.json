@@ -1,0 +1,92 @@
+{
+  "tagged": false,
+  "language": "",
+  "title": "",
+  "xmpTitle": "",
+  "displayTitle": false,
+  "figureCount": 0,
+  "checks": [
+    {
+      "id": "tagged",
+      "pass": false,
+      "detail": "No structure tree exists.",
+      "failures": [
+        {
+          "message": "This PDF has no /StructTreeRoot. It has no tag tree."
+        }
+      ]
+    },
+    {
+      "id": "language",
+      "pass": false,
+      "detail": "No /Lang value.",
+      "failures": [
+        {
+          "message": "The document language is not set."
+        }
+      ]
+    },
+    {
+      "id": "title",
+      "pass": false,
+      "detail": "No /Info or XMP title.",
+      "failures": [
+        {
+          "message": "The document title is not set in /Info or XMP."
+        }
+      ]
+    },
+    {
+      "id": "display",
+      "pass": false,
+      "detail": "The viewer shows the file name.",
+      "failures": [
+        {
+          "message": "The viewer is not told to show the document title instead of the file name."
+        }
+      ]
+    },
+    {
+      "id": "figures",
+      "pass": true,
+      "detail": "0 figures checked.",
+      "failures": []
+    },
+    {
+      "id": "headings",
+      "pass": true,
+      "detail": "0 headings checked.",
+      "failures": []
+    },
+    {
+      "id": "tables",
+      "pass": true,
+      "detail": "0 tables checked.",
+      "failures": []
+    },
+    {
+      "id": "untagged",
+      "pass": false,
+      "detail": "1 page checked.",
+      "failures": [
+        {
+          "page": 1,
+          "message": "Page 1 has no parent-tree entry for its marked content."
+        }
+      ]
+    },
+    {
+      "id": "links",
+      "pass": true,
+      "detail": "Link annotations checked.",
+      "failures": []
+    }
+  ],
+  "readingOrder": [
+    {
+      "page": 1,
+      "outOfOrder": 0,
+      "items": []
+    }
+  ]
+}

@@ -1,0 +1,318 @@
+{
+  "tag": "390x844-en-dark",
+  "viewport": {
+    "width": 390,
+    "height": 844,
+    "lang": "en",
+    "theme": "dark"
+  },
+  "panels": [
+    {
+      "name": "01-report-well-tagged",
+      "title": "Accessibility and document structure",
+      "modal": {
+        "x": 0,
+        "y": 0,
+        "w": 390,
+        "h": 844,
+        "sw": 390,
+        "cw": 390,
+        "sh": 844,
+        "ch": 844
+      },
+      "content": {
+        "x": 0,
+        "y": 60.796875,
+        "w": 390,
+        "h": 783.203125,
+        "sw": 390,
+        "cw": 390,
+        "sh": 783,
+        "ch": 783
+      },
+      "controls": 6,
+      "small": [],
+      "cut": [],
+      "doc": {
+        "sw": 390,
+        "cw": 390,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Accessibility and document structure\n\naccessibility-well-tagged-046.pdf: Read the tag tree, reading order and accessibility report. Fixes are written as an incremental update to a new copy.\n\nReport\nTag tree\nReading order\nFixes\n\n9/9 checks pass\n\nPASS\nDocument is tagged\n\nA structure tree exists.\n\nPASS\nDocument language is set\n\nLanguage: en-US\n\nPASS\nDocument title is set\n\nTitle: Well-tagged fixture\n\nPASS\nDisplay title is on\n\nThe viewer shows the document title.\n\nPASS\nEvery figure has alt text\n\n1 fi"
+    },
+    {
+      "name": "02-tag-tree",
+      "title": "Accessibility and document structure",
+      "modal": {
+        "x": 0,
+        "y": 0,
+        "w": 390,
+        "h": 844,
+        "sw": 390,
+        "cw": 390,
+        "sh": 844,
+        "ch": 844
+      },
+      "content": {
+        "x": 0,
+        "y": 60.796875,
+        "w": 390,
+        "h": 783.203125,
+        "sw": 390,
+        "cw": 390,
+        "sh": 783,
+        "ch": 783
+      },
+      "controls": 6,
+      "small": [],
+      "cut": [],
+      "doc": {
+        "sw": 390,
+        "cw": 390,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Accessibility and document structure\n\naccessibility-well-tagged-046.pdf: Read the tag tree, reading order and accessibility report. Fixes are written as an incremental update to a new copy.\n\nReport\nTag tree\nReading order\nFixes\nDocument\nPage 1\nH1\nPage 1\nMCID\nPage 1\nAccessible title\nP\nPage 1\nMCID\nPage 1\nBody text in reading order.\nFigure\nPage 1\nAlt: A blue square\nMCID\nPage 1\nTable\nPage 1\nTR\nPage 1\nTH\nPage 1\nMCID\nPage 1\nName\nTD\nPage 1\nMCID\nPage 1\nValue\nClose\nSave new copy"
+    },
+    {
+      "name": "03-fixes",
+      "title": "Accessibility and document structure",
+      "modal": {
+        "x": 0,
+        "y": 0,
+        "w": 390,
+        "h": 844,
+        "sw": 390,
+        "cw": 390,
+        "sh": 844,
+        "ch": 844
+      },
+      "content": {
+        "x": 0,
+        "y": 60.796875,
+        "w": 390,
+        "h": 783.203125,
+        "sw": 390,
+        "cw": 390,
+        "sh": 783,
+        "ch": 783
+      },
+      "controls": 13,
+      "small": [],
+      "cut": [],
+      "doc": {
+        "sw": 390,
+        "cw": 390,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Accessibility and document structure\n\naccessibility-well-tagged-046.pdf: Read the tag tree, reading order and accessibility report. Fixes are written as an incremental update to a new copy.\n\nReport\nTag tree\nReading order\nFixes\n\nThese fixes append an incremental update. The original file is never changed. Save a new copy when you are done.\n\nDocument title\nSet title\nDocument language\nSet language\nDisplay title\nTurn off display title\nFigure alt text\nPage 1\nSet alt text\nNot in this release\n\nThese ne"
+    },
+    {
+      "name": "04-report-again",
+      "title": "Accessibility and document structure",
+      "modal": {
+        "x": 0,
+        "y": 0,
+        "w": 390,
+        "h": 844,
+        "sw": 390,
+        "cw": 390,
+        "sh": 844,
+        "ch": 844
+      },
+      "content": {
+        "x": 0,
+        "y": 60.796875,
+        "w": 390,
+        "h": 783.203125,
+        "sw": 390,
+        "cw": 390,
+        "sh": 783,
+        "ch": 783
+      },
+      "controls": 6,
+      "small": [],
+      "cut": [],
+      "doc": {
+        "sw": 390,
+        "cw": 390,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Accessibility and document structure\n\naccessibility-well-tagged-046.pdf: Read the tag tree, reading order and accessibility report. Fixes are written as an incremental update to a new copy.\n\nReport\nTag tree\nReading order\nFixes\n\n9/9 checks pass\n\nPASS\nDocument is tagged\n\nA structure tree exists.\n\nPASS\nDocument language is set\n\nLanguage: en-US\n\nPASS\nDocument title is set\n\nTitle: Well-tagged fixture\n\nPASS\nDisplay title is on\n\nThe viewer shows the document title.\n\nPASS\nEvery figure has alt text\n\n1 fi"
+    },
+    {
+      "name": "05-reading-order",
+      "title": "Accessibility and document structure",
+      "modal": {
+        "x": 0,
+        "y": 0,
+        "w": 390,
+        "h": 844,
+        "sw": 390,
+        "cw": 390,
+        "sh": 844,
+        "ch": 844
+      },
+      "content": {
+        "x": 0,
+        "y": 60.796875,
+        "w": 390,
+        "h": 783.203125,
+        "sw": 390,
+        "cw": 390,
+        "sh": 783,
+        "ch": 783
+      },
+      "controls": 6,
+      "small": [],
+      "cut": [],
+      "doc": {
+        "sw": 390,
+        "cw": 390,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Accessibility and document structure\n\naccessibility-order-046.pdf: Read the tag tree, reading order and accessibility report. Fixes are written as an incremental update to a new copy.\n\nReport\nTag tree\nReading order\nFixes\nPage 1\n3 items out of order\n1\nAccessible title\nTag order differs from the page position by more than one line.\n2\nBody text in reading order.\n3\n(no text)\n4\nName\nTag order differs from the page position by more than one line.\n5\nValue\nTag order differs from the page position by mor"
+    },
+    {
+      "name": "06-report-missing-alt",
+      "title": "Accessibility and document structure",
+      "modal": {
+        "x": 0,
+        "y": 0,
+        "w": 390,
+        "h": 844,
+        "sw": 390,
+        "cw": 390,
+        "sh": 844,
+        "ch": 844
+      },
+      "content": {
+        "x": 0,
+        "y": 60.796875,
+        "w": 390,
+        "h": 783.203125,
+        "sw": 390,
+        "cw": 390,
+        "sh": 783,
+        "ch": 783
+      },
+      "controls": 7,
+      "small": [],
+      "cut": [],
+      "doc": {
+        "sw": 390,
+        "cw": 390,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Accessibility and document structure\n\naccessibility-missing-alt-046.pdf: Read the tag tree, reading order and accessibility report. Fixes are written as an incremental update to a new copy.\n\nReport\nTag tree\nReading order\nFixes\n\n8/9 checks pass\n\nPASS\nDocument is tagged\n\nA structure tree exists.\n\nPASS\nDocument language is set\n\nLanguage: en-US\n\nPASS\nDocument title is set\n\nTitle: Well-tagged fixture\n\nPASS\nDisplay title is on\n\nThe viewer shows the document title.\n\nFAIL\nEvery figure has alt text\n\n1 fi"
+    },
+    {
+      "name": "07-fixes-missing-alt",
+      "title": "Accessibility and document structure",
+      "modal": {
+        "x": 0,
+        "y": 0,
+        "w": 390,
+        "h": 844,
+        "sw": 390,
+        "cw": 390,
+        "sh": 844,
+        "ch": 844
+      },
+      "content": {
+        "x": 0,
+        "y": 60.796875,
+        "w": 390,
+        "h": 783.203125,
+        "sw": 390,
+        "cw": 390,
+        "sh": 783,
+        "ch": 783
+      },
+      "controls": 13,
+      "small": [],
+      "cut": [],
+      "doc": {
+        "sw": 390,
+        "cw": 390,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Accessibility and document structure\n\naccessibility-missing-alt-046.pdf: Read the tag tree, reading order and accessibility report. Fixes are written as an incremental update to a new copy.\n\nReport\nTag tree\nReading order\nFixes\n\nThese fixes append an incremental update. The original file is never changed. Save a new copy when you are done.\n\nDocument title\nSet title\nDocument language\nSet language\nDisplay title\nTurn off display title\nFigure alt text\nPage 1\nSet alt text\nNot in this release\n\nThese ne"
+    },
+    {
+      "name": "08-report-untagged",
+      "title": "Accessibility and document structure",
+      "modal": {
+        "x": 0,
+        "y": 0,
+        "w": 390,
+        "h": 844,
+        "sw": 390,
+        "cw": 390,
+        "sh": 844,
+        "ch": 844
+      },
+      "content": {
+        "x": 0,
+        "y": 60.796875,
+        "w": 390,
+        "h": 783.203125,
+        "sw": 390,
+        "cw": 390,
+        "sh": 783,
+        "ch": 783
+      },
+      "controls": 7,
+      "small": [],
+      "cut": [],
+      "doc": {
+        "sw": 390,
+        "cw": 390,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Accessibility and document structure\n\naccessibility-untagged-046.pdf: Read the tag tree, reading order and accessibility report. Fixes are written as an incremental update to a new copy.\n\nReport\nTag tree\nReading order\nFixes\n\n4/9 checks pass\n\nThis PDF has no tag tree. PDFBat can report that, but it cannot create a structure tree. A full structure editor is needed.\n\nFAIL\nDocument is tagged\n\nNo structure tree exists.\n\nThis PDF has no /StructTreeRoot. It has no tag tree.\nFAIL\nDocument language is se"
+    },
+    {
+      "name": "09-no-tag-tree",
+      "title": "Accessibility and document structure",
+      "modal": {
+        "x": 0,
+        "y": 0,
+        "w": 390,
+        "h": 844,
+        "sw": 390,
+        "cw": 390,
+        "sh": 844,
+        "ch": 844
+      },
+      "content": {
+        "x": 0,
+        "y": 60.796875,
+        "w": 390,
+        "h": 783.203125,
+        "sw": 390,
+        "cw": 390,
+        "sh": 783,
+        "ch": 783
+      },
+      "controls": 6,
+      "small": [],
+      "cut": [],
+      "doc": {
+        "sw": 390,
+        "cw": 390,
+        "body": 0
+      },
+      "bodyScrollX": 0,
+      "text": "Accessibility and document structure\n\naccessibility-untagged-046.pdf: Read the tag tree, reading order and accessibility report. Fixes are written as an incremental update to a new copy.\n\nReport\nTag tree\nReading order\nFixes\n\nNo tag tree. This file has no /StructTreeRoot, so there are no roles, reading order or alt text to show.\n\nClose\nSave new copy"
+    }
+  ],
+  "errors": []
+}

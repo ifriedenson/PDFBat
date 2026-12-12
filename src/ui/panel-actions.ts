@@ -58,6 +58,7 @@ export type PanelActionId =
 	| "redact"
 	| "redact-area"
 	| "object-edit"
+	| "accessibility"
 	| "protect"
 	| "page-labels"
 	| "outline-edit"
@@ -87,6 +88,11 @@ export const PANEL_ACTION_GROUPS: PanelActionGroup[] = [
 		title: "Read",
 		actions: [
 			{ id: "find", label: "Find in PDF", description: "Search the text layer and highlight hits" },
+			{
+				id: "accessibility",
+				label: "Accessibility and structure",
+				description: "Check tags, reading order and common accessibility problems",
+			},
 			{ id: "outline", label: "Extract outline", description: "Write the bookmarks as a Markdown note" },
 			{ id: "highlights", label: "Highlights summary", description: "List every annotation in a note" },
 			{ id: "flashcards", label: "Flashcards", description: "Turn explicit pairs into MCQ Tracker cards" },

@@ -1,0 +1,151 @@
+{
+  "source": {
+    "file": "missing-alt.pdf",
+    "bytes": 1611,
+    "sha256": "5ec14feee505da97105938db786fba8e81b78e6c8e3f8ba83d491d38067385df",
+    "sha256AfterFixes": "5ec14feee505da97105938db786fba8e81b78e6c8e3f8ba83d491d38067385df",
+    "unchanged": true
+  },
+  "steps": [
+    {
+      "step": "set alt text",
+      "bytes": 4705,
+      "grewBy": 3094
+    },
+    {
+      "step": "set title",
+      "bytes": 6403,
+      "grewBy": 1698
+    },
+    {
+      "step": "set language",
+      "bytes": 6893,
+      "grewBy": 490
+    },
+    {
+      "step": "set display title",
+      "bytes": 7383,
+      "grewBy": 490
+    }
+  ],
+  "prefixPreserved": true,
+  "raw": {
+    "infoTitle": "Accessible report",
+    "xmpHasTitle": true,
+    "lang": "en-US",
+    "displayTitle": true,
+    "figureAlt": "A blue square"
+  },
+  "secondParser": {
+    "name": "pdf.js",
+    "pages": 1,
+    "title": "Accessible report"
+  },
+  "reportAfterFixes": {
+    "tagged": true,
+    "language": "en-US",
+    "title": "Accessible report",
+    "xmpTitle": "Accessible report",
+    "displayTitle": true,
+    "figureCount": 1,
+    "checks": [
+      {
+        "id": "tagged",
+        "pass": true,
+        "detail": "A structure tree exists.",
+        "failures": []
+      },
+      {
+        "id": "language",
+        "pass": true,
+        "detail": "Language: en-US",
+        "failures": []
+      },
+      {
+        "id": "title",
+        "pass": true,
+        "detail": "Title: Accessible report",
+        "failures": []
+      },
+      {
+        "id": "display",
+        "pass": true,
+        "detail": "The viewer shows the document title.",
+        "failures": []
+      },
+      {
+        "id": "figures",
+        "pass": true,
+        "detail": "1 figure checked.",
+        "failures": []
+      },
+      {
+        "id": "headings",
+        "pass": true,
+        "detail": "1 heading checked.",
+        "failures": []
+      },
+      {
+        "id": "tables",
+        "pass": true,
+        "detail": "1 table checked.",
+        "failures": []
+      },
+      {
+        "id": "untagged",
+        "pass": true,
+        "detail": "1 page checked.",
+        "failures": []
+      },
+      {
+        "id": "links",
+        "pass": true,
+        "detail": "Link annotations checked.",
+        "failures": []
+      }
+    ],
+    "readingOrder": [
+      {
+        "page": 1,
+        "outOfOrder": 0,
+        "items": [
+          {
+            "mcid": 0,
+            "text": "Accessible title",
+            "tagIndex": 0,
+            "visualIndex": 0,
+            "outOfOrder": false
+          },
+          {
+            "mcid": 1,
+            "text": "Body text in reading order.",
+            "tagIndex": 1,
+            "visualIndex": 1,
+            "outOfOrder": false
+          },
+          {
+            "mcid": 2,
+            "text": "",
+            "tagIndex": 2,
+            "visualIndex": -1,
+            "outOfOrder": false
+          },
+          {
+            "mcid": 3,
+            "text": "Name",
+            "tagIndex": 3,
+            "visualIndex": 2,
+            "outOfOrder": false
+          },
+          {
+            "mcid": 4,
+            "text": "Value",
+            "tagIndex": 4,
+            "visualIndex": 3,
+            "outOfOrder": false
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -233,6 +233,8 @@ import { CompressModal, CompressValues } from "./ui/CompressModal";
 import { RedactModal } from "./ui/RedactModal";
 import { AreaRedactModal } from "./ui/AreaRedactModal";
 import { ObjectEditModal } from "./ui/ObjectEditModal";
+import { AccessibilityModal } from "./ui/AccessibilityModal";
+import { readAccessibility } from "./pdf/accessibility";
 import { loadStoredHistory, storeObjectHistory } from "./pdf/object-history";
 import { ReplacePagesModal } from "./ui/ReplacePagesModal";
 import { ProtectModal } from "./ui/ProtectModal";
@@ -692,6 +694,11 @@ export default class PdfBatPlugin extends Plugin {
 			callback: () => void this.withPdf(this.activePdf(), (file) => this.editPageObjects(file)),
 		});
 		this.addCommand({
+			id: "pdfbat-accessibility",
+			name: translate("Check accessibility and document structure"),
+			callback: () => void this.withPdf(this.activePdf(), (file) => this.showAccessibility(file)),
+		});
+		this.addCommand({
 			id: "pdfbat-undo-edit",
 			name: translate("Undo the last PDFBat edit"),
 			callback: () => void this.historyStep("undo"),
@@ -866,6 +873,7 @@ export default class PdfBatPlugin extends Plugin {
 					["Redact text\u2026", () => void this.redact(file)],
 					["Redact an area or picture\u2026", () => void this.redactArea(file)],
 					["Edit page objects\u2026", () => void this.editPageObjects(file)],
+					["Check accessibility and document structure\u2026", () => void this.showAccessibility(file)],
 					["Protect with a password\u2026", () => void this.protect(file)],
 					["Edit page labels\u2026", () => void this.editPageLabels(file)],
 					["Edit bookmarks\u2026", () => void this.editBookmarks(file)],
@@ -2985,6 +2993,9 @@ export default class PdfBatPlugin extends Plugin {
 			case "object-edit":
 				void this.editPageObjects(file);
 				break;
+			case "accessibility":
+				void this.showAccessibility(file);
+				break;
 			case "protect":
 				void this.protect(file);
 				break;
@@ -4689,6 +4700,32 @@ export default class PdfBatPlugin extends Plugin {
 				initialRedo: history.redo,
 				onSubmit: (output, nextHistory, nextRedo) => void this.runObjectEdit(file, output, nextHistory, nextRedo),
 			}).open();
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async showAccessibility(file: TFile): Promise<void> {
+		try {
+			const bytes = await this.bytes(file);
+			const report = await readAccessibility(bytes);
+			new AccessibilityModal(this.app, {
+				fileName: file.name,
+				bytes,
+				report,
+				onJump: (page) => void this.openReader(file, page),
+				onSave: (output) => void this.saveAccessibilityCopy(file, output),
+			}).open();
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	private async saveAccessibilityCopy(file: TFile, output: Uint8Array): Promise<void> {
+		try {
+			const saved = await this.saveNextTo(this.folderOf(file), file.basename, "accessible", output);
+			new Notice(`PDFBat: created ${saved.name}. The original file was not changed.`);
+			await this.open(saved);
 		} catch (error) {
 			this.fail(error);
 		}
